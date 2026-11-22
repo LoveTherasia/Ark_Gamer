@@ -17,7 +17,7 @@
 - [x] 规则候选生成 + 硬约束 + 排序 + 终端呈现。
 - [x] 版本化 SQLite 知识库与关系子图。
 - [x] PC 端坐标转换、命中测试、截图接口、保守增量同步状态机。
-- [x] 73 项单元/CLI 测试通过；ruff 检查通过。
+- [x] 79 项单元/CLI 测试通过；ruff 检查通过。
 - [x] `sandbox probe` 已对真实 stronghold-mcp 验证 stdio 传输与 10 个工具。
 - [x] 在本地 Stronghold-Protocol 0.3.3 服务器上验证完整准备期 + 作战 + 结算 + 下一回合。
 - [x] 战斗模拟：`stronghold-agent` 插件 + MCP 本地战斗运行器已加载 0.3.3 sim。
@@ -60,20 +60,21 @@
 - [x] 接入动态敌人属性（真实 `enemies.json` + `config.json` 回合倍率）。
 - [x] 实现动作空间与决策轨迹记录（`Action` + `TrainingStep` + JSONL）。
 - [x] 用上游 0.3.3 战斗模拟跑通真实回合并记录战斗结果。
-- [x] 用同一回合真实 observation + battle result 校准 Python core：当前 2/5 vs 5/5，误差大。
+- [x] 用同一回合真实 observation + battle result 校准 Python core：baseline 4/5、effects 5/5，真实 5/5；伤害结构仍待校准。
 - [x] 运行 2 个真实回合 smoke test（训练闭环链路可用）。
 - [x] 运行 30 个固定种子 episode 的反事实部署评估（84 候选/回合）。
 - [x] 全量真实数据读取与知识库导入（1671 实体/2223 关系，含技能/效果/驻防/召唤物）。
 - [x] 多干员/多路径/不同 gate 场景（wave1/wave5，lower/upper/split）。
-- [ ] 补齐技能/盟约/装备/敌人技能，使 Python core 的误差达到可用阈值。
-- [ ] 扩展多干员/多路径场景，重新评估策略稳定性。
+- [x] 从真实数据执行天赋/装备/盟约数值与选中技能（`simulator/effects.py`）。
+- [ ] 补齐敌人技能/异常状态与非数值效果，校准伤害结构。
+- [ ] 在更高难度、多路径场景上重新评估策略稳定性。
 
 验收：
 
 - 固定局面下，本地模拟漏怪/扣血与真实结算误差可接受；
 - 智能体能完成整局并记录每次决策的模拟反馈。
 
-当前说明：Python core 只覆盖基础战斗；真实雷蛇使用技能「反击电弧」时 5/5 清场，Python core 只有 2/5，因此**校准未通过**。30 个固定种子评估中 rule/planner 均为 -2.0 reward，说明单干员单路径场景没有区分度，不能据此评价策略优劣。训练反馈仍应以上游 JS sim 为准。0.3.3 服务器没有可用的 `train=True` 秒算训练房，本次使用普通 solo 房间 + realtime 战斗。
+当前说明：Python core 已执行雷蛇「反击电弧」与战术防御，同回合 effects 为 5/5，baseline 为 4/5，真实为 5/5；击杀/漏怪/扣血一致，但伤害结构仍偏离（预测法术占比过高），因此**校准部分通过**。30 个固定种子在 effects 下全部 5.0 reward，wave1 已失去区分度；baseline 下 planner 可把 rule 的 4.0 提升到 5.0。训练反馈仍应以上游 JS sim 为准。0.3.3 服务器没有可用的 `train=True` 秒算训练房，本次使用普通 solo 房间 + realtime 战斗。
 
 ## 3. 阶段 2：知识库与决策层
 

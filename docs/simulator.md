@@ -1,8 +1,8 @@
-# Python 确定性模拟器（阶段 1 核心）
+# Python 确定性模拟器（阶段 1 核心 + 数据驱动效果）
 
 ## 1. 边界
 
-本版本实现规划稿阶段 1 的**核心战斗循环**：
+本版本实现规划稿阶段 1 的核心战斗循环，并开始执行真实数据中已记录的数值效果：
 
 - 网格路径与多波次生成；
 - 地面阻挡（block 容量）；
@@ -10,73 +10,89 @@
 - 物理 / 法术 / 真伤基础伤害；
 - 干员 HP、敌人 HP、攻击间隔；
 - 漏怪与目标生命扣除；
-- 固定时间步、无随机数，`seed` 只用于外部场景生成。
+- 固定时间步、无随机数，`seed` 只用于外部场景生成；
+- 天赋 / 装备 / 盟约 / 策略的数值 blackboard；
+- 干员当前选中技能：SP 回复、持续时间、攻击力/攻击间隔、多目标、法术伤害覆盖；
+- 装备自伤（如源石溶剂）；
+- 结果记录 `damage_by_type` 与 `applied_effects`，便于和真实结算核对。
 
-**尚未实现**（因此不能称为完整游戏模拟器）：
+**尚未实现**（因此仍不能称为完整游戏模拟器）：
 
-- 干员技能、天赋、精英化/潜能/练度；
-- 盟约层数效果、装备、策略；
-- 敌人技能、飞行路径、地图装置、传送门；
+- 敌人技能、天赋、召唤物行为；
+- 眩晕/恐惧/冻结等异常状态；
+- 精确技能触发规则、手动开启时机、攻击前摇/弹道/动画；
+- 大部分非数值盟约/装备效果（复活、商店、经济、特殊召唤）；
 - 再部署、费用、商店经济、合成；
-- 完整的索敌规则、攻击前摇/弹道、异常状态。
+- 地图装置、传送门、复杂索敌。
 
 ## 2. 代码
 
 | 文件 | 作用 |
 |---|---|
-| `simulator/scenario.py` | `SimScenario` / `SimOperator` / `SimEnemy` |
-| `simulator/deterministic.py` | 帧步进引擎 |
-| `simulator/stronghold_scenario.py` | 真实 observation + `enemies.json`/`chess.json`/`config.json` → 场景 |
+| `simulator/scenario.py` | `SimScenario` / `SimOperator` / `SimEnemy` / `SimSkill` / `SimEffect` |
+| `simulator/effects.py` | 从 `chess/items/bonds/bands` 的 `bb` 提取引擎可执行效果 |
+| `simulator/deterministic.py` | 帧步进引擎：基础战斗 + 静态效果 + 技能状态 |
+| `simulator/stronghold_scenario.py` | 真实 observation → 场景，并装入技能/天赋/装备/盟约/策略 |
+| `simulator/wave_scenario.py` | 真实 wave → 多路径场景；默认技能/天赋/盟约可开关 |
 | `simulator/evaluation.py` | 候选部署的反事实模拟与策略对比 |
 | `ark-gamer simulate` | 从真实 observation 运行 Python core |
-| `scripts/evaluate_deployment_policy.py` | 30/50 个固定种子 episode 评估 |
-| `scripts/calibrate_simulator.py` | 与真实 `battle.lastResult` 对比 |
+| `scripts/evaluate_deployment_policy.py` | 30/50 个固定种子 episode 评估；`--no-effects` 可跑基线 |
+| `scripts/calibrate_simulator.py` | 与真实 `battle.lastResult` 对比，输出 baseline/effects 两套结果 |
 
 ## 3. 使用
 
 ```powershell
-# 单个真实观察场景
+# 单个真实观察场景（默认执行数值效果）
 ark-gamer simulate `
   --observation .external/round-verification/precombat.observation.json `
   --data-dir .external/Stronghold-Protocol-033/data
 
-# 30 个固定种子、每个 84 个候选部署
+# 30 个固定种子、每个 84 个候选部署（执行效果）
 .\.venv\Scripts\python.exe scripts\evaluate_deployment_policy.py --seeds 30
 
-# 与同回合真实战斗结果对比
+# 同一评估的基线（关闭存储效果）
+.\.venv\Scripts\python.exe scripts\evaluate_deployment_policy.py `
+  --seeds 30 --no-effects `
+  --output data/processed/sim_eval/deployment_policy-baseline.json
+
+# 与同回合真实战斗结果对比（baseline + effects）
 .\.venv\Scripts\python.exe scripts\calibrate_simulator.py
 ```
 
 输出：
 
-- `data/processed/sim_eval/calibration.json`
-- `data/processed/sim_eval/deployment_policy.json`
+- `data/processed/sim_eval/calibration-effects.json`
+- `data/processed/sim_eval/deployment_policy-effects.json`
+- `data/processed/sim_eval/wave_scenarios-effects.json`
 
 ## 4. 多干员 / 多路径 / 不同 gate
 
-新增 `simulator/wave_scenario.py`，直接从真实 `waves.json` 构建多路线场景：
+`simulator/wave_scenario.py` 从真实 `waves.json` 构建多路线场景：
 
 - `routes` / `checkpoints` 展开为正交路径；
 - `spawns` 的 `routeIndex` 对应不同路线；
 - `motion=FLY` / `isFlyEnemy` 标记飞行，飞行敌人不会被地面阻挡；
 - `config.modes[mode].enemyScale[round]` 计算本回合 HP/ATK/speed；
-- `chess.json` 的 `rangeGrid` / `stats` 构建干员。
+- `chess.json` 的 `rangeGrid` / `stats` 构建干员；
+- 默认装入干员默认技能、天赋；按场上干员数激活盟约基础层；
+- `apply_effects=False` 可关闭全部效果做基线。
 
-用 `scripts/evaluate_wave_scenarios.py` 跑了同一波次的不同 gate 布局：
+用 `scripts/evaluate_wave_scenarios.py` 跑同一波次的 gate 布局，输出 baseline 与 effects 两栏：
 
-| 场景 | 干员 | 敌人 | 击杀 | 漏怪 |
+| 场景 | 干员 | 敌人 | 基线击杀/漏怪/存活 | 效果击杀/漏怪/存活 |
 |---|---:|---:|---:|---:|
-| wave1 单路线 | 2 | 6 | 6 | 0 |
-| wave5 lower gate | 2 | 32 | 15 | 16 |
-| wave5 upper gate | 2 | 32 | 7 | 25 |
-| wave5 split | 2 | 32 | 12 | 18 |
-| wave5 多路线 | 4 | 32 | 15 | 17 |
+| wave1 单路线 | 2 | 6 | 6 / 0 / 0 | 6 / 0 / 0 |
+| wave5 lower gate | 2 | 32 | 9 / 10 / 13 | 9 / 10 / 13 |
+| wave5 upper gate | 2 | 32 | 13 / 11 / 8 | 14 / 11 / 7 |
+| wave5 split | 2 | 32 | 13 / 8 / 11 | 14 / 7 / 11 |
+| wave5 多路线 | 4 | 32 | 15 / 7 / 10 | 16 / 6 / 10 |
 
 结论：
 
-- 不同 gate 的覆盖率差异很大：同一套干员守 lower 明显好于 upper；split 居中。
-- 4 干员没有比 2 干员更好，说明当前 core 的阻挡/索敌/技能缺失导致结果不可信；不能据此判断“多干员一定更强”。
-- 该结果可用于定位引擎缺陷，但不能作为真实游戏结论。
+- 数值效果在 upper / split / 4 干员场景各带来 1 个击杀提升，说明数据确实进入了引擎；
+- lower 场景效果没有改变结果，说明当前技能触发时机/索敌/阻挡仍是主要瓶颈；
+- wave5 仍有大量敌人存活（32 个中 8–13 个），当前 core 仍不能当作真实通关结论；
+- 4 干员现在优于 2 干员，但仍不足以证明多干员策略稳定。
 
 ## 5. 真实数据完整性
 
@@ -95,7 +111,7 @@ ark-gamer knowledge import-stronghold --data-dir .external/Stronghold-Protocol-0
 
 实测导入：**1671 个实体，2223 条关系**（干员/盟约/装备/敌人/领袖/波次/关卡/策略/技能/效果/驻防/召唤物）。
 
-注意：这证明“信息可读取、可检索”，**不等于所有技能/盟约/装备/敌人效果都已在 Python 引擎中生效**。当前 core 仍只执行基础攻击；效果建模是下一阶段工作。
+注意：知识库“可读取、可检索”与引擎“已执行”是两件事。当前只执行数值 blackboard 和选中技能的基础状态，敌人技能/异常/非数值效果仍未实现。
 
 PRTS 核对见 [`data-sources.md`](data-sources.md) 与 [`verification/2026-11-22-prts-audit.md`](verification/2026-11-22-prts-audit.md)：0.3.3 数据完整，638 条技能数值 0 差异，仅有描述/质量等级 2 处待确认。
 
@@ -103,19 +119,28 @@ PRTS 核对见 [`data-sources.md`](data-sources.md) 与 [`verification/2026-11-2
 
 使用同一回合的 `precombat.observation.json` 与 `battle.raw.json`：
 
-| 指标 | Python core | 真实服务器 |
-|---|---|---|
-| 击杀 | 2 | 5 |
-| 漏怪 | 3 | 0 |
-| 扣血 | 3 | 0 |
+| 指标 | 基线（效果关闭） | 数据效果开启 | 真实服务器 |
+|---|---:|---:|---:|
+| 击杀 | 4 | **5** | **5** |
+| 漏怪 | 0 | 0 | 0 |
+| 扣血 | 0 | 0 | 0 |
+| 物理伤害 | 6325 | 2059 | 5544 |
+| 法术伤害 | 0 | 5319.5 | 3354 |
 
-差异原因：
+应用到的效果：
 
-- 真实干员雷蛇使用了技能「反击电弧」（攻击力 +105%、最多 3 目标、法术伤害），Python core 只做普通物理攻击。
-- 真实战斗还有盟约、天赋、攻击前摇/弹道等未建模内容。
-- 因此当前 core **不能**直接替代真实战斗反馈，也不能作为训练奖励的唯一来源。
+```text
+skill:反击电弧
+talent:战术防御
+```
 
-这是一个有意义的校准结果：核心机制可运行，但保真度不足，下一阶段必须补技能/盟约或继续使用上游 JS sim。
+结论：
+
+- 技能/天赋进入引擎后，击杀、漏怪、扣血与真实结算完全一致；
+- 伤害结构仍不一致：预测法术占比过高、物理占比过低，说明技能开启时机/持续时间/目标选择仍偏乐观；
+- 这次校准还暴露并修复了一个旧 bug：敌人在 `spawn_at` 之前就开始移动，导致提前漏怪。修复后基线从 2/5 提升到 4/5，效果开启后达到 5/5。
+
+因此当前 core 可以作为“有数据依据的反事实评估器”，但仍不能替代上游 JS sim 作为训练奖励的唯一来源。
 
 ## 7. 30 个固定种子 episode
 
@@ -126,38 +151,49 @@ PRTS 核对见 [`data-sources.md`](data-sources.md) 与 [`verification/2026-11-2
 - `rule` 使用真实 observation 中的位置/朝向；
 - `planner` 用 Python 模拟器对每个候选做反事实评估，取 reward 最高者。
 
-结果：
+效果开启：
 
 ```text
 episodes: 30
 candidates/episode: 84
-rule_mean_reward: -2.00
-rule_std_reward: 1.19
-planner_mean_reward: -2.00
-planner_std_reward: 1.19
+rule_mean_reward: 5.00
+rule_std_reward: 0.00
+planner_mean_reward: 5.00
+planner_std_reward: 0.00
 planner_improved_rate: 0.00
-rule_mean_leaks: 2.8
-planner_mean_leaks: 2.8
+rule_mean_leaks: 0
+planner_mean_leaks: 0
+```
+
+基线（`--no-effects`）：
+
+```text
+rule_mean_reward: 4.00
+planner_mean_reward: 5.00
+planner_improved_rate: 1.00
+rule_mean_leaks: 0
+planner_mean_leaks: 0
 ```
 
 解释：
 
-- 该场景只有一个干员、一条主要路径；在这个简化引擎里，所有候选部署的反事实结果相同（都挡不住高血量敌人），所以 planner 没有改进。
-- 这不是“策略很稳定”，而是**场景不具备区分度**；也说明缺少技能/多干员/多路径时，反事实信用分配无法体现价值。
-- 训练仍应继续使用上游 JS sim 作为战斗反馈；等 Python core 补齐技能/盟约并通过误差门槛后再替换。
+- 基线中 rule 位置会留下 1 个敌人未击杀（reward 4），planner 能找到全清位置（reward 5）；
+- 效果开启后，所有 84 个候选都能清场，场景失去区分度，planner 无法再体现优势；
+- 这说明“效果已生效”，但也说明当前 wave1 场景太简单，不适合评估策略质量；
+- 下一阶段应使用更高难度、多路径、多干员场景重新做信用分配。
 
 ## 8. 测试
 
 ```text
-73 passed
+79 passed
 ```
 
-覆盖：基本阻挡/击杀、block 容量导致漏怪、无干员全漏、确定性重复结果、路径连续性、真实 observation → 场景构建、真实数据回合倍率。
+覆盖：基本阻挡/击杀、block 容量导致漏怪、无干员全漏、确定性重复结果、路径连续性、spawn 时间、技能多目标/法术伤害/SP 充能、天赋/装备/盟约层数、装备自伤、真实 observation → 场景构建、真实数据回合倍率。
 
 ## 9. 下一步
 
-1. 增加多干员、多路径、ranged/melee 混合场景，让反事实评估有区分度。
-2. 从 `chess.json` 的 `rangeGrid` 与技能数据补齐基础攻击范围/技能参数。
-3. 增加盟约/装备/天赋的最小模型，或明确只用于“基本战斗”评估。
-4. 用 0.3.3 真实战斗结果建立误差报告，达到可接受阈值后才接入训练奖励。
-5. 将固定种子扩展到 50 episode，并记录 planner vs rule 的置信区间。
+1. 用 0.3.3 真实战斗的逐秒/逐单位数据校准技能开启时机与目标选择，缩小伤害结构误差。
+2. 增加敌人技能/天赋的最小模型（至少 implements 当前 wave 中实际出现的敌人）。
+3. 将盟约/装备的非数值效果分类：可执行、需要事件钩子、暂不支持。
+4. 在 wave5 多路径/多干员场景上做 20–50 episode 稳定性评估。
+5. 误差达到门槛后，才把 Python core 接入训练奖励；之前继续用上游 JS sim。

@@ -214,6 +214,13 @@ def render_simulation(result: SimulationResult, console: Console | None = None) 
     table.add_row("漏怪", str(leaks))
     table.add_row("扣血", str(result.hp_lost))
     table.add_row("存活敌人", str(result.surviving_enemies))
+    if result.damage_by_type:
+        table.add_row(
+            "伤害",
+            ", ".join(f"{key}={value:g}" for key, value in result.damage_by_type.items()),
+        )
+    if result.applied_effects:
+        table.add_row("已执行效果", ", ".join(result.applied_effects))
     console.print(table)
     if result.warnings:
         console.print(Text("；".join(result.warnings), style="yellow"))

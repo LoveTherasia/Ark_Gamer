@@ -19,7 +19,7 @@ from ark_gamer.simulator.stronghold_scenario import (
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OBS = ROOT / ".external" / "round-verification" / "precombat.observation.json"
 DEFAULT_DATA = ROOT / ".external" / "Stronghold-Protocol-033" / "data"
-DEFAULT_OUT = ROOT / "data" / "processed" / "sim_eval" / "deployment_policy.json"
+DEFAULT_OUT = ROOT / "data" / "processed" / "sim_eval" / "deployment_policy-effects.json"
 
 
 def main() -> int:
@@ -27,6 +27,11 @@ def main() -> int:
     parser.add_argument("--observation", type=Path, default=DEFAULT_OBS)
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
     parser.add_argument("--seeds", type=int, default=30)
+    parser.add_argument(
+        "--no-effects",
+        action="store_true",
+        help="Disable stored talents/skills/bonds/equipment for a baseline run.",
+    )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args()
     if args.seeds < 1:
@@ -37,6 +42,7 @@ def main() -> int:
         args.observation,
         args.data_dir,
         scenario_id="deployment-eval",
+        apply_effects=not args.no_effects,
     )
     tiles = melee_tiles_from_observation(raw)
     result = evaluate_deployment_policy(

@@ -2,7 +2,7 @@
 
 面向《明日方舟》卫戍协议玩法的智能体助手：先在沙盒中完整复现游玩与战斗结算，让模型基于“当前局面 + 模拟结果”学习决策；再在 PC 端真实对局中做**只读**局面同步与实时建议。
 
-> v0.3.0 · 阶段 0 收尾 / 阶段 1 smoke test
+> v0.3.1 · 阶段 0 收尾 / 阶段 1 数据效果校准
 >
 > 这是陪玩辅助，不是代打。PC 端只读：不注入、不修改游戏、不发送输入、不对抗反作弊。
 
@@ -36,7 +36,7 @@
 | 决策层 | 🟡 | 规则候选 + 真实波次 HP/ATK；LLM/RAG 待接入 |
 | 沙盒训练闭环 | 🟡 | 真实战斗结果 + 2 回合 bandit smoke test；策略质量未评估 |
 | 知识库 | ✅ | SQLite 实体/关系表，版本为强制检索条件 |
-| 战斗模拟器 | 🟡 | Python 确定性核心 v0.1 已实现（阻挡/索敌/基础伤害/漏怪）；技能/盟约/装备未建模，校准误差仍大 |
+| 战斗模拟器 | 🟡 | v0.2 已执行天赋/装备/盟约数值与选中技能；同回合校准 baseline 4/5、effects 5/5，伤害结构仍待校准 |
 | PC 端视觉/行为 | 🟡 | 坐标转换、命中测试、截图接口与 mss 基础后端；Raw Input/OCR 待阶段 3 |
 | 呈现层 | ✅ | Rich 终端输出；覆盖窗口待 P2 |
 
@@ -46,7 +46,7 @@
 - 本地 **Stronghold-Protocol 0.3.3**：建房 → 开局 → INFO_CHECK → BAND_DRAFT → 第 1 回合准备 → 购买/部署/装备 → 作战 → 真实战斗结算 → 第 2 回合准备。战斗模拟通过 `stronghold-agent` 插件加载。
 - 真实数据：`enemy_1007_slime` 第 1 回合计算 HP 412.5 / ATK 91，与服务器 `hp_now=413` / `atk_now=91` 一致。
 - 最小训练：2 个真实回合写入 `trajectory.jsonl`，按战斗奖励更新 `ActionTypeBandit` 权重。
-- Python core：wave1 单路线 2 干员 6/6；wave5 多路径/不同 gate 下 lower 15/32、upper 7/32、split 12/32；4 干员没有优于 2 干员，说明技能/阻挡交互仍需校准。
+- Python core：同回合真实校准 baseline 4/5、数据效果开启 5/5（真实 5/5）；技能「反击电弧」和天赋已实际执行。wave5 多路径/不同 gate：lower 9/32、upper 14/32、split 14/32、4 干员 16/32；效果开启后 upper/split/4 干员各提升 1 杀，但仍不能作为真实通关结论。
 - 全量真实数据：266 干员、249 敌人、115 装备、23 盟约、10 领袖、38 波次、361 效果；知识库导入 1671 实体/2223 关系。
 - PRTS 核对：同赛季 266/266 干员、115/115 装备、40/40 策略、23/23 盟约、10/10 领袖、361/361 效果；638 条技能数值 0 差异；敌人仅 2 项 `massLevel` 待确认。详见 [`docs/verification/2026-11-22-prts-audit.md`](docs/verification/2026-11-22-prts-audit.md)。
 - 0.4.0、组队、完整 14 回合与策略质量仍待验证。
@@ -217,7 +217,7 @@ Ark_Gamer/
 | 优先级 | 里程碑 | 状态 |
 |---|---|---|
 | P0 | 沙盒连通与敌人属性计算 | ✅ 0.3.3 真实服务器与真实数据 |
-| P0 | 模拟器校准 | 🟡 Python core 已跑通；真实场景 2/5 vs 5/5，技能/盟约未建模 |
+| P0 | 模拟器校准 | 🟡 同回合 baseline 4/5、effects 5/5；技能/天赋已执行，伤害结构与敌人技能仍待校准 |
 | P1 | 沙盒训练闭环 | 🟡 2 回合 bandit smoke test；30 个固定种子反事实评估 |
 | P1 | 知识库 v0.1 + 决策流水线 | 🟡 知识库/规则候选已就绪 |
 | P2 | PC 端最小状态同步 | ⛔ 阶段 3 |
@@ -243,6 +243,7 @@ Ark_Gamer/
 - [验证记录：stronghold-mcp 适配（2026-11-22）](docs/verification/2026-11-22-stronghold-adapter.md)
 - [验证记录：本地真实游戏服务器（2026-11-22）](docs/verification/2026-11-22-live-server.md)
 - [验证记录：PRTS 多来源数据核对（2026-11-22）](docs/verification/2026-11-22-prts-audit.md)
+- [验证记录：数据效果进入 Python 引擎（2026-11-22）](docs/verification/2026-11-22-effects-engine.md)
 - [ADR：src 布局与 schema-first](docs/adr/0001-src-layout-and-schema-first.md)
 - [ADR：PC 端只读适配](docs/adr/0002-read-only-pc-adapter.md)
 - [ADR：上游版本锁定](docs/adr/0003-upstream-version-pinning.md)

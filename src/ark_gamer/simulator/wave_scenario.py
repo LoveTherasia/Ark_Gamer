@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
 from ..data.stronghold_data import StrongholdData, load_stronghold_data
 from ..errors import DataValidationError
 from ..schemas.common import GridPosition
+from .effects import bond_effect, select_skill, talent_effects
 from .scenario import SimEnemy, SimOperator, SimScenario
 
 
@@ -49,12 +51,15 @@ def make_operator(
     chess_id: str,
     position: GridPosition,
     direction: str = "RIGHT",
+    *,
+    apply_effects: bool = True,
 ) -> SimOperator:
     raw = data.chess.get(chess_id)
     if not isinstance(raw, dict):
         raise DataValidationError(f"unknown chess id {chess_id}")
     stats = raw.get("stats") or {}
     range_grid = raw.get("rangeGrid") or [[0, 0]]
+    skill = select_skill(raw) if apply_effects else None
     return SimOperator(
         operator_id=chess_id,
         name=str(raw.get("name") or chess_id),
@@ -68,6 +73,9 @@ def make_operator(
         position=position,
         range_offsets=[(int(d_row), int(d_col)) for d_row, d_col in range_grid],
         direction=direction,
+        sp_recovery=float(stats.get("spRecovery") or 1),
+        skills=[skill] if skill is not None else [],
+        talents=talent_effects(raw) if apply_effects else [],
     )
 
 
@@ -79,6 +87,9 @@ def build_wave_scenario(
     mode_id: str = "mode_single_normal",
     round_number: int = 1,
     life: int = 28,
+    apply_effects: bool = True,
+    apply_bonds: bool = True,
+    bond_layers: dict[str, float] | None = None,
 ) -> SimScenario:
     data = load_stronghold_data(data_dir)
     wave = data.waves.get(wave_id)
@@ -125,10 +136,41 @@ def build_wave_scenario(
     if not enemies:
         raise DataValidationError(f"wave {wave_id} has no usable spawns")
 
+    placements = list(placements)
     operators = [
-        make_operator(data, chess_id, position, direction)
+        make_operator(
+            data,
+            chess_id,
+            position,
+            direction,
+            apply_effects=apply_effects,
+        )
         for chess_id, position, direction in placements
     ]
+    if apply_effects and apply_bonds:
+        counts = Counter(
+            str(bond_id)
+            for chess_id, _, _ in placements
+            for bond_id in (data.chess.get(chess_id) or {}).get("bonds") or []
+        )
+        layer_values = bond_layers or {}
+        for bond_id, count in counts.items():
+            bond_data = data.bonds.get(bond_id)
+            if not isinstance(bond_data, dict):
+                continue
+            if count < int(bond_data.get("activeCount") or 0):
+                continue
+            effect = bond_effect(
+                bond_data,
+                layers=float(layer_values.get(bond_id, 0)),
+                active=True,
+            )
+            if effect is None:
+                continue
+            for operator, (chess_id, _, _) in zip(operators, placements, strict=True):
+                raw = data.chess.get(chess_id) or {}
+                if bond_id in (raw.get("bonds") or []):
+                    operator.bonds.append(effect)
     return SimScenario(
         scenario_id=f"{wave_id}-{mode_id}-r{round_number}",
         life=life,
@@ -137,6 +179,12 @@ def build_wave_scenario(
         enemies=enemies,
         notes=[
             f"wave={wave_id} mode={mode_id} round={round_number}",
-            "phase-1 core: skills/talents/bonds/equipment not modeled",
+            (
+                "data-driven talents and default skills; active bond base tier applied"
+                if apply_effects
+                else "baseline scenario: stored effects intentionally disabled"
+            ),
+            "bond layers default to 0 unless bond_layers is supplied",
+            "enemy abilities, stuns, projectiles and map devices are not modeled",
         ],
     )

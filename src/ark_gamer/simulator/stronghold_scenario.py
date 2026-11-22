@@ -13,6 +13,13 @@ from typing import Any
 
 from ..errors import DataValidationError
 from ..schemas.common import GridPosition
+from .effects import (
+    band_effects,
+    bond_effect,
+    equipment_effect,
+    select_skill,
+    talent_effects,
+)
 from .scenario import SimEnemy, SimOperator, SimScenario
 
 
@@ -100,16 +107,71 @@ def _lane_for_gate(lanes: list[dict[str, Any]], gate: str | None) -> list[GridPo
     return [GridPosition(row=int(row), col=int(col)) for row, col in selected["tiles"]]
 
 
+def _piece_items(piece: dict[str, Any]) -> list[str]:
+    result: list[str] = []
+    for item in piece.get("items") or []:
+        if isinstance(item, str):
+            result.append(item)
+        elif isinstance(item, dict) and item.get("id"):
+            result.append(str(item["id"]))
+    return result
+
+
+def _piece_equipment(
+    piece: dict[str, Any],
+    items_data: dict[str, Any],
+) -> list[Any]:
+    effects = []
+    for item_id in _piece_items(piece):
+        item = items_data.get(item_id)
+        if isinstance(item, dict):
+            effect = equipment_effect(item)
+            if effect is not None:
+                effects.append(effect)
+    return effects
+
+
+def _piece_bonds(
+    raw: dict[str, Any],
+    bonds_data: dict[str, Any],
+    member_bonds: set[str],
+) -> list[Any]:
+    effects = []
+    for bond in raw.get("bonds") or []:
+        if not isinstance(bond, dict):
+            continue
+        bond_id = str(bond.get("id") or "")
+        if bond_id not in member_bonds:
+            continue
+        bond_data = bonds_data.get(bond_id)
+        if not isinstance(bond_data, dict):
+            continue
+        count = int(bond.get("count") or 0)
+        active = bool(bond.get("active")) or count >= int(bond_data.get("activeCount") or 0)
+        effect = bond_effect(
+            bond_data,
+            layers=float(bond.get("layers") or 0),
+            active=active,
+        )
+        if effect is not None:
+            effects.append(effect)
+    return effects
+
+
 def build_scenario_from_observation(
     raw: dict[str, Any],
     data_dir: str | Path,
     *,
     scenario_id: str = "stronghold-live",
+    apply_effects: bool = True,
 ) -> SimScenario:
     root = Path(data_dir)
     config = _read_json(root / "config.json")
     chess = _read_json(root / "chess.json")
     enemies_data = _read_json(root / "enemies.json")
+    items_data = _read_json(root / "items.json") if (root / "items.json").exists() else {}
+    bonds_data = _read_json(root / "bonds.json") if (root / "bonds.json").exists() else {}
+    bands_data = _read_json(root / "bands.json") if (root / "bands.json").exists() else {}
 
     field = raw.get("field") or {}
     lanes = field.get("lanes") or []
@@ -121,7 +183,11 @@ def build_scenario_from_observation(
         if not isinstance(piece, dict) or piece.get("row") is None:
             continue
         chess_id = str(piece.get("id"))
-        stats = (chess.get(chess_id) or {}).get("stats") or {}
+        chess_record = chess.get(chess_id) or {}
+        stats = chess_record.get("stats") or {}
+        shown_skill = piece.get("skill") or {}
+        skill_name = str(shown_skill.get("name") or "") if isinstance(shown_skill, dict) else ""
+        skill = select_skill(chess_record, skill_name=skill_name or None) if apply_effects else None
         operators.append(
             SimOperator(
                 uid=piece.get("uid"),
@@ -141,8 +207,28 @@ def build_scenario_from_observation(
                 range_tiles=_range_tiles(piece),
                 range_offsets=_range_offsets(piece),
                 direction=str(piece.get("dir") or "RIGHT"),
+                sp_recovery=float(stats.get("spRecovery") or 1.0),
+                skills=[skill] if skill is not None else [],
+                talents=talent_effects(chess_record) if apply_effects else [],
+                equipment=_piece_equipment(piece, items_data) if apply_effects else [],
+                bonds=(
+                    _piece_bonds(
+                        raw,
+                        bonds_data,
+                        set(chess_record.get("bonds") or []),
+                    )
+                    if apply_effects
+                    else []
+                ),
             )
         )
+
+    band_id = str((raw.get("me") or {}).get("band") or "")
+    band = bands_data.get(band_id)
+    if apply_effects and isinstance(band, dict):
+        effects = band_effects(band)
+        for operator in operators:
+            operator.band_effects.extend(effects)
 
     enemies: list[SimEnemy] = []
     for preview in raw.get("next_enemies") or []:
@@ -181,7 +267,12 @@ def build_scenario_from_observation(
         enemies=enemies,
         notes=[
             f"built from stronghold observation mode={mode_id} round={round_number}",
-            "phase-1 core: skills/talents/bonds/equipment/enemy abilities not modeled",
+            (
+                "data-driven numeric talents/equipment/bonds/band and selected skill are loaded"
+                if apply_effects
+                else "baseline scenario: stored effects intentionally disabled"
+            ),
+            "enemy abilities, stuns, projectiles and map devices are not modeled",
         ],
     )
 
@@ -191,9 +282,15 @@ def build_scenario_from_files(
     data_dir: str | Path,
     *,
     scenario_id: str = "stronghold-live",
+    apply_effects: bool = True,
 ) -> SimScenario:
     raw = _read_json(Path(observation_path))
-    return build_scenario_from_observation(raw, data_dir, scenario_id=scenario_id)
+    return build_scenario_from_observation(
+        raw,
+        data_dir,
+        scenario_id=scenario_id,
+        apply_effects=apply_effects,
+    )
 
 
 def melee_tiles_from_observation(raw: dict[str, Any]) -> list[GridPosition]:

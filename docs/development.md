@@ -183,7 +183,7 @@ ark-gamer simulate `
 .\.venv\Scripts\python.exe scripts\evaluate_deployment_policy.py --seeds 30
 ```
 
-当前 core 只覆盖基础战斗；校准 2/5 vs 5/5，技能/盟约未建模。详见 [`simulator.md`](simulator.md)。
+当前 core 已执行真实数据中的数值效果与选中技能；同回合 baseline 4/5、effects 5/5，但伤害结构仍偏离。详见 [`simulator.md`](simulator.md)。
 
 ## 10. Windows 终端编码
 

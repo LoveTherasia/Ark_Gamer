@@ -7,6 +7,8 @@ modeled yet and must be listed as limitations on every result.
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import Field, model_validator
 
 from ..schemas.base import SchemaModel
@@ -35,6 +37,39 @@ def unturn_offset(d_row: int, d_col: int, direction: str) -> tuple[int, int]:
     return d_row, d_col
 
 
+class SimEffect(SchemaModel):
+    """A numeric effect parsed from real chess/item/bond/band data."""
+
+    source_id: str = ""
+    name: str = ""
+    desc: str = ""
+    kind: str = "effect"
+    layers: float = Field(default=0.0, ge=0)
+    bb: dict[str, Any] = Field(default_factory=dict)
+
+
+class SimSkill(SchemaModel):
+    """The selected operator skill, with the engine-relevant fields parsed."""
+
+    skill_id: str
+    name: str = ""
+    level: int = Field(default=1, ge=1)
+    skill_type: str = "MANUAL"
+    duration: float = Field(default=0.0, ge=0)
+    sp_cost: float = Field(default=0.0, ge=0)
+    init_sp: float = Field(default=0.0, ge=0)
+    sp_type: str = "INCREASE_WITH_TIME"
+    trigger: str = "DEFAULT"
+    bb: dict[str, Any] = Field(default_factory=dict)
+    damage_type: str | None = None
+    max_targets: int = Field(default=1, ge=1)
+    atk_pct: float = 0.0
+    attack_interval_mult: float = Field(default=1.0, gt=0)
+    atk_scale: float = Field(default=1.0, ge=0)
+    hit_times: int = Field(default=1, ge=1)
+    active: bool = True
+
+
 class SimOperator(SchemaModel):
     uid: int | None = Field(default=None, ge=0)
     operator_id: str = Field(min_length=1)
@@ -50,6 +85,12 @@ class SimOperator(SchemaModel):
     range_tiles: list[GridPosition] = Field(default_factory=list)
     range_offsets: list[tuple[int, int]] = Field(default_factory=list)
     direction: str = "RIGHT"
+    sp_recovery: float = Field(default=1.0, ge=0)
+    skills: list[SimSkill] = Field(default_factory=list)
+    talents: list[SimEffect] = Field(default_factory=list)
+    equipment: list[SimEffect] = Field(default_factory=list)
+    bonds: list[SimEffect] = Field(default_factory=list)
+    band_effects: list[SimEffect] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _range_consistent(self) -> SimOperator:
@@ -117,6 +158,7 @@ class SimScenario(SchemaModel):
     operators: list[SimOperator] = Field(default_factory=list)
     enemies: list[SimEnemy] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+    auto_cast_skills: bool = True
 
     @model_validator(mode="after")
     def _unique_operator_tiles(self) -> SimScenario:

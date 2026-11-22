@@ -124,7 +124,7 @@ ark-gamer enemy real --data-dir .external/Stronghold-Protocol-033/data `
 - `simulator_version`、`fidelity`、`seed`；
 - `outcome`：win/partial/fail/unknown；
 - `kills[]`、`leaks[]`；
-- `hp_lost`、`surviving_enemies`、`warnings[]`。
+- `hp_lost`、`surviving_enemies`、`damage_by_type`、`applied_effects[]`、`warnings[]`。
 
 `CalibrationRecord` 保存预测结果与实际漏怪/扣血，派生 `hp_lost_delta` 与 `leak_delta`。阶段 1 才允许填入真实数据。
 
