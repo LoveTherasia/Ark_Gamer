@@ -2,6 +2,34 @@
 
 所有重要变更记录在此。格式参考 Keep a Changelog；版本遵循语义化版本。
 
+## [0.2.0] - 2026-11-22
+
+### Added
+
+- 真实沙盒全流程：0.3.3 服务器 + `stronghold-agent` 插件 + stronghold-mcp 本地战斗运行器；准备 → 作战 → 真实结算 → 下一回合。
+- 真实数据读取：`data/stronghold_data.py` 与 `ark-gamer enemy real`，读取 `enemies.json` + `config.json` 的回合倍率；新增 `ScalingProfile.rounds` / `EnemyContext.round`。
+- 决策建议接入真实 `next_enemies.hp_now/atk_now`，输出下一波总有效 HP / 最高 ATK。
+- 最小训练闭环：`ActionTypeBandit`、`TrainingStep`、JSONL 轨迹、`scripts/sandbox_train.py`；2 个真实回合 smoke test。
+- `GameState` 新增 `can_ready`、`hand_free`；`PieceState` 新增 `slot`；`WaveEnemy` 新增基础/生效 HP、ATK、防御、抗性、移动方式等字段。
+
+### Changed
+
+- 撤退动作使用真实手牌槽位 `hand_index`；无空位时不再生成撤退候选。
+- 只有一个场上棋子且手牌为空时，不生成撤退候选，避免空场进入战斗。
+- 测试增至 59 项。
+
+### Verified
+
+- 完整回合：战斗模拟加载 0.3.3 的 379 个模块，`cleared 3/3`、`5/5`、`8/8` 等结果来自真实 MCP 战斗运行器。
+- 真实数据：`enemy_1007_slime` 第 1 回合 HP 412.5 / ATK 91，与 observation `hp_now=413` / `atk_now=91` 一致。
+- 训练：2 回合轨迹写入 `trajectory.jsonl`；策略权重根据 `killed - leaks - 0.5*hp_lost` 更新。
+
+### Known limitations
+
+- 训练只跑了 2 个 episode，策略权重不稳定，不能作为胜率结论。
+- 本项目 Python 确定性模拟器仍未实现；训练使用上游 JS 战斗模拟。
+- 0.4.0、组队、完整 14 回合与 LLM 理由生成未验证。
+
 ## [0.1.1] - 2026-11-22
 
 ### Changed

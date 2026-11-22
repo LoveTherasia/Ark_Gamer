@@ -63,14 +63,17 @@ class CandidateGenerator:
         if self.rules.include_retreat_candidates:
             candidates.extend(self._retreat_candidates(state))
 
-        candidates.append(
-            ScoredAction(
-                action=EndPreparationAction(),
-                score=0.05,
-                reasons=["结束休整期并进入作战"],
-                warnings=[],
+        if state.can_ready is not False:
+            candidates.append(
+                ScoredAction(
+                    action=EndPreparationAction(),
+                    score=0.05,
+                    reasons=["结束休整期并进入作战"],
+                    warnings=[],
+                )
             )
-        )
+        else:
+            self.notes.append("当前不可就绪：请先清空暂存区或处理个人抉择")
         candidates.sort(key=_action_sort_key)
         return candidates
 
@@ -222,6 +225,16 @@ class CandidateGenerator:
         return result
 
     def _retreat_candidates(self, state: GameState) -> list[ScoredAction]:
+        if not state.board_pieces or state.hand_free == 0:
+            return []
+        if len(state.board_pieces) <= 1 and not state.hand:
+            self.notes.append("仅有一个场上棋子且手牌为空，不生成撤退候选")
+            return []
+        occupied_slots = {piece.slot for piece in state.hand if piece.slot is not None}
+        free_slot = next((index for index in range(10) if index not in occupied_slots), None)
+        if free_slot is None:
+            self.notes.append("没有可用的手牌槽位，未生成撤退候选")
+            return []
         result: list[ScoredAction] = []
         for piece in state.board_pieces:
             result.append(
@@ -229,9 +242,10 @@ class CandidateGenerator:
                     action=RetreatAction(
                         operator_id=piece.operator_id,
                         piece_uid=piece.uid,
+                        hand_index=free_slot,
                     ),
                     score=0.3,
-                    reasons=[f"撤退 {piece.name or piece.operator_id}，腾出部署位"],
+                    reasons=[f"撤退 {piece.name or piece.operator_id}，回到手牌槽位 {free_slot}"],
                 )
             )
         return result

@@ -138,6 +138,10 @@ def render_decision(result: DecisionResult, console: Console | None = None) -> N
     )
     features.add_row("激活盟约", "、".join(result.features.active_bond_ids) or "无")
     features.add_row("下一波敌人", str(result.features.next_wave_enemy_count))
+    if result.features.next_wave_total_hp is not None:
+        features.add_row("下一波总 HP", f"{result.features.next_wave_total_hp:.0f}")
+    if result.features.next_wave_max_atk is not None:
+        features.add_row("最高敌 ATK", f"{result.features.next_wave_max_atk:.0f}")
     console.print(features)
 
     table = Table(title="候选建议", show_lines=True)
@@ -169,7 +173,8 @@ def render_enemy_stats(
         Text(
             f"{enemy.name or enemy.enemy_id} ({enemy.enemy_id}) · "
             f"difficulty={context.difficulty} mode={context.mode} "
-            f"players={context.players} custom={context.custom_multiplier:g} "
+            f"players={context.players} round={context.round} "
+            f"custom={context.custom_multiplier:g} "
             f"· profile={stats.profile_id} data={stats.data_version}",
             style="bold",
         )

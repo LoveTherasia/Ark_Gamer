@@ -19,6 +19,7 @@
     "deploy_cap": 4,
     "lp": 12,
     "ready": false,
+    "can_ready": true,
     "band": "band.example.tempo"
   },
   "shop": [
@@ -51,8 +52,9 @@
       "empty": true
     }
   ],
-  "hand": [
+    "hand": [
     {
+      "slot": 0,
       "uid": 201,
       "kind": "chess",
       "id": "chess.example.guard",
@@ -64,6 +66,7 @@
       "items": []
     },
     {
+      "slot": 1,
       "uid": 202,
       "kind": "chess",
       "id": "chess.example.medic",
@@ -75,14 +78,15 @@
       "items": []
     },
     {
-      "uid": 301,
       "kind": "item",
+      "uid": 301,
       "id": "item.example.blade",
       "name": "示例装备·刃",
       "tier": 2,
       "use": "g.equip"
     }
   ],
+  "hand_free": 7,
   "board": [
     {
       "uid": 203,
@@ -122,12 +126,22 @@
     {
       "key": "enemy.example.husk",
       "name": "示例敌人·壳",
+      "hp": 1000,
+      "atk": 100,
+      "def": 50,
+      "res": 10,
+      "motion": "WALK",
+      "block": 1,
+      "boss_lp": 1,
+      "gate": "lower",
       "at_s": 2,
       "count": 3,
       "elite": false,
       "fly": false,
       "boss": false,
-      "bounty": false
+      "bounty": false,
+      "hp_now": 750,
+      "atk_now": 70
     }
   ],
   "field": {

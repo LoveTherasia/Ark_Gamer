@@ -166,10 +166,15 @@ def to_stronghold_action(action: Action) -> WireAction:
         )
     if isinstance(action, RetreatAction):
         _require_uid(action.piece_uid, "retreat")
-        target: dict[str, Any] = {"area": "hand"}
-        if action.hand_index is not None:
-            target["idx"] = action.hand_index
-        return WireAction("g.move", {"uid": action.piece_uid, "to": target})
+        if action.hand_index is None:
+            raise StrongholdActionError("retreat needs a hand_index for stronghold")
+        return WireAction(
+            "g.move",
+            {
+                "uid": action.piece_uid,
+                "to": {"area": "hand", "idx": action.hand_index},
+            },
+        )
     if isinstance(action, EndPreparationAction):
         return WireAction("g.ready", {"ready": True})
     raise StrongholdActionError(f"unsupported action: {type(action).__name__}")
@@ -287,6 +292,8 @@ def map_stronghold_observation(
         level_up_cost=_first_int(me, ("upgrade_price", "upgradePrice")),
         max_level=_first_int(me, ("max_level", "maxLevel")),
         free_refreshes=_first_int(me, ("free_refreshes", "freeRefreshes")),
+        can_ready=(me.get("can_ready") if isinstance(me.get("can_ready"), bool) else None),
+        hand_free=_first_int(obs, ("hand_free",)),
         board=board,
         deployable=deployable,
         shop=shop,
@@ -455,6 +462,7 @@ def _map_piece(
 
     return PieceState(
         uid=uid,
+        slot=_first_int(data, ("slot",)),
         kind=kind,
         operator_id=operator_id,
         name=_first_str(data, ("name",)) or operator_id,
@@ -680,6 +688,16 @@ def _map_wave_enemy(raw: Any) -> WaveEnemy | None:
         is_boss=bool(data.get("boss", data.get("isBoss", False))),
         bounty=bool(data.get("bounty", False)),
         path_id=_first_str(data, ("path", "pathId", "path_id")),
+        base_hp=_first_float(data, ("hp", "base_hp")),
+        base_atk=_first_float(data, ("atk", "base_atk")),
+        effective_hp=_first_float(data, ("hp_now", "effective_hp")),
+        effective_atk=_first_float(data, ("atk_now", "effective_atk")),
+        defense=_first_float(data, ("def", "defense")),
+        res=_first_float(data, ("res",)),
+        motion=_first_str(data, ("motion",)),
+        block=_first_int(data, ("block", "blockCnt")),
+        boss_lp=_first_int(data, ("boss_lp", "bossLp")),
+        gate=_first_str(data, ("gate",)),
     )
 
 

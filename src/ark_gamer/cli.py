@@ -15,6 +15,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .config import get_settings
+from .data import load_enemy_catalog_from_stronghold
 from .decision.pipeline import DecisionPipeline
 from .decision.rules import validate_action
 from .errors import ArkGamerError, SimulatorNotAvailableError
@@ -168,6 +169,7 @@ def enemy_stats(
     difficulty: str = typer.Option("normal", "--difficulty"),
     mode: str = typer.Option("standard", "--mode"),
     players: int = typer.Option(1, "--players", min=1, max=16),
+    round_number: int | None = typer.Option(None, "--round", min=1),
     custom: float = typer.Option(1.0, "--custom", min=0.0),
 ) -> None:
     """Compute effective stats for one enemy."""
@@ -182,10 +184,38 @@ def enemy_stats(
                 difficulty=difficulty,
                 mode=mode,
                 players=players,
+                round=round_number,
                 custom_multiplier=custom,
             ),
         )
     except (FileNotFoundError, KeyError, ArkGamerError, ValidationError, ValueError) as exc:
+        _fail(str(exc))
+    render_enemy_stats(enemy, stats, console)
+
+
+@enemy_app.command("real")
+def enemy_real(
+    data_dir: Path = typer.Option(
+        ...,
+        "--data-dir",
+        help="Stronghold-Protocol 的 data/ 目录。",
+        file_okay=False,
+    ),
+    enemy_id: str = typer.Option(..., "--id", help="敌人 ID，例如 enemy_1007_slime。"),
+    mode: str = typer.Option("mode_single_normal", "--mode", help="例如 mode_single_normal。"),
+    round_number: int = typer.Option(1, "--round", min=1),
+) -> None:
+    """Compute effective stats from real Stronghold-Protocol data."""
+
+    try:
+        catalog = load_enemy_catalog_from_stronghold(data_dir, mode)
+        enemy = catalog.get_enemy(enemy_id)
+        stats = compute_effective_stats(
+            enemy,
+            catalog.profile,
+            EnemyContext(round=round_number),
+        )
+    except (ArkGamerError, KeyError, ValidationError, ValueError) as exc:
         _fail(str(exc))
     render_enemy_stats(enemy, stats, console)
 

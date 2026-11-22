@@ -114,6 +114,8 @@ def validate_action(
     if state.phase is not Phase.PREPARATION:
         return [f"当前阶段 {state.phase.value} 不能执行休整期动作"]
     if isinstance(action, EndPreparationAction):
+        if state.can_ready is False:
+            return ["当前不可就绪：请先清空暂存区或处理个人抉择"]
         return []
 
     if isinstance(action, BuyAction):
@@ -209,6 +211,13 @@ def validate_action(
 
     if isinstance(action, RetreatAction):
         _, error = _resolve_piece(state, action.operator_id, action.piece_uid, location="board")
-        return [error] if error else []
+        if error:
+            return [error]
+        if state.hand_free == 0:
+            return ["手牌已满，无法撤退"]
+        occupied_slots = {piece.slot for piece in state.hand if piece.slot is not None}
+        if action.hand_index is not None and action.hand_index in occupied_slots:
+            return [f"手牌槽位 {action.hand_index} 已被占用"]
+        return []
 
     return [f"未知动作类型 {type(action).__name__}"]

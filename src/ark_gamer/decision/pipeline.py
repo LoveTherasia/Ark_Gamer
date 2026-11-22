@@ -48,6 +48,22 @@ class DecisionPipeline:
             notes.append(f"{rejected} 个候选动作被硬约束过滤")
         if not recommendations:
             notes.append("没有生成合法候选动作；需要补充状态字段或调整规则配置")
+        if features.next_wave_enemy_count:
+            hp_text = (
+                f"{features.next_wave_total_hp:.0f}"
+                if features.next_wave_total_hp is not None
+                else "?"
+            )
+            atk_text = (
+                f"{features.next_wave_max_atk:.0f}"
+                if features.next_wave_max_atk is not None
+                else "?"
+            )
+            boss_text = "（含领袖）" if features.next_wave_has_boss else ""
+            notes.append(
+                f"下一波 {features.next_wave_enemy_count} 只{boss_text}："
+                f"合计有效 HP {hp_text}，最高有效 ATK {atk_text}"
+            )
         notes.append("阶段 0 使用规则启发式排序；尚未接入知识库检索、LLM 理由生成与模拟器反馈。")
 
         return DecisionResult(

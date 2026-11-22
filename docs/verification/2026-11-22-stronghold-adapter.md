@@ -20,7 +20,7 @@
 | stronghold-mcp | `main` @ `c94612bf4a65f2422c6efa02cdc888bcf8be6448`（2026-11-02） |
 | stronghold-mcp 声明适配 | Stronghold-Protocol 0.3.x |
 | Stronghold-Protocol 最新发布 | 0.4.0（2026-11-15，规程·序列Ⅰ） |
-| 本仓库 | 0.1.1 / schema 0.1.1 |
+| 本仓库 | 0.2.0 / schema 0.2.0 |
 
 `stronghold-mcp` 放在 `.external/stronghold-mcp`，该目录已被 `.gitignore` 排除，不进入本仓库。
 
@@ -126,19 +126,19 @@ generated_count = 23
 ## 6. 本仓库验证
 
 ```text
-pytest: 54 passed
+pytest: 59 passed
 ruff check: All checks passed
-ruff format --check: 61 files already formatted
+ruff format --check: 71 files already formatted
 ```
 
-真实服务器验证：本地 Stronghold-Protocol 0.3.3，准备期观察 + 购买。详见 [`2026-11-22-live-server.md`](2026-11-22-live-server.md)。
+真实服务器验证：本地 Stronghold-Protocol 0.3.3，准备期 + 作战 + 结算 + 下一回合；真实数据与 2 回合训练轨迹。详见 [`2026-11-22-live-server.md`](2026-11-22-live-server.md) 与 [`training.md`](../training.md)。
 
 ## 7. 仍未完成
 
-- 作战期/战斗结算：需要启用 `stronghold-agent` 插件并运行本地战斗模拟。
 - 确认锁定 0.3.x 还是迁移 0.4.0；0.4.0 的规程规则与新字段尚未核对。
-- 导出真实 `enemies.json` / `bosses.json` 字段与数值，替换合成倍率表。
-- 完整多回合对局与决策轨迹。
+- 完整 14 回合、组队与策略质量评估。
+- 本项目 Python 确定性战斗模拟器与误差校准。
+- LLM 理由生成与知识库关系子图接入。
 
 ## 8. 复现命令
 

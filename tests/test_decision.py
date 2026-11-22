@@ -18,6 +18,9 @@ def test_pipeline_returns_legal_diverse_candidates(sandbox_state: GameState) -> 
     result = DecisionPipeline().run(sandbox_state, limit=5)
     assert len(result.recommendations) == 5
     assert result.generated_count > 5
+    assert result.features.next_wave_total_hp == 2250
+    assert result.features.next_wave_max_atk == 70
+    assert any("下一波 3 只" in note for note in result.notes)
     for candidate in result.recommendations:
         assert validate_action(sandbox_state, candidate.action) == []
 

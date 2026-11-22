@@ -2,65 +2,73 @@
 
 规划稿见 [`plan.md`](plan.md)。本文把阶段拆成可勾选的工作项，并标注当前仓库真实状态。状态以代码和测试为准，不以计划为准。
 
-## 1. 当前阶段：阶段 0
+## 1. 当前阶段：阶段 0 收尾 / 阶段 1 smoke test
 
-阶段 0 的目标：确认沙盒字段、敌人属性来源、复刻版模拟逻辑可复用程度，并固定 schema v0.1。
+阶段 0 的目标：确认沙盒字段、敌人属性来源、复刻版模拟逻辑可复用程度，并固定 schema v0.2。
 
 ### 已完成
 
 - [x] 建立 Python 工程骨架、CI、开发文档。
 - [x] 定义 `GameState` / `Action` / `EnemyDefinition` / `SimulationResult` / 知识库 schema。
-- [x] 实现敌人属性计算：难度 × 模式 × 人数 × 自定义倍率 + 绝对覆盖。
-- [x] 实现 stronghold-mcp observation 映射（`stronghold_observe`，full）。
+- [x] 实现敌人属性计算：难度 × 模式 × 人数 × 回合 × 自定义倍率 + 绝对覆盖。
+- [x] 实现 stronghold-mcp observation 映射（`stronghold_observe`，full + resync）。
 - [x] 实现动作翻译（`g.buy/g.sell/g.refresh/g.levelUp/g.equip/g.move/g.ready`）。
 - [x] 实现 MCP stdio 传输（可选 `mcp` 依赖）。
 - [x] 规则候选生成 + 硬约束 + 排序 + 终端呈现。
 - [x] 版本化 SQLite 知识库与关系子图。
 - [x] PC 端坐标转换、命中测试、截图接口、保守增量同步状态机。
-- [x] 54 项单元/CLI 测试通过；ruff 检查通过。
+- [x] 59 项单元/CLI 测试通过；ruff 检查通过。
 - [x] `sandbox probe` 已对真实 stronghold-mcp 验证 stdio 传输与 10 个工具。
-- [x] 在本地 Stronghold-Protocol 0.3.3 服务器上验证准备期观察 + 购买动作。
-- [x] 对照真实 observation 形状校准字段映射（`deploy_cap`、`field.region`、手牌装备、`sold`、`active`、`at_s/fly`、可部署格）。
+- [x] 在本地 Stronghold-Protocol 0.3.3 服务器上验证完整准备期 + 作战 + 结算 + 下一回合。
+- [x] 战斗模拟：`stronghold-agent` 插件 + MCP 本地战斗运行器已加载 0.3.3 sim。
+- [x] 真实数据读取：`enemy real` 读取 `enemies.json` + `config.json` 回合倍率。
+- [x] 决策建议接入真实 `next_enemies.hp_now/atk_now`。
+- [x] 最小训练闭环：2 回合轨迹 + 战斗奖励 + `ActionTypeBandit` 权重更新。
+- [x] 对照真实 observation 形状校准字段映射（`deploy_cap`、`field.region`、手牌装备、`sold`、`active`、`at_s/fly`、可部署格、`hand_free`、`can_ready`）。
 
 ### 待完成（阶段 0 验收）
 
-- [x] 连接一台本地 stronghold-mcp 游戏服务器，跑通 `sandbox observe` / `sandbox act`（0.3.3，准备期；作战期待验证）。
-- [ ] 对照真实 observation 修正字段映射（尤其 `items`、`field.region`、`next_enemies`、`bonds`）。
 - [ ] 确认 stronghold-mcp / Stronghold-Protocol 版本基线（0.3.x 还是 0.4.0）。
-- [ ] 导出真实 `enemies.json` / `bosses.json` 字段清单，替换示例倍率表。
-- [ ] 建立“基础值 + 难度/模式/人数修正”计算表，并与 PRTS 关键领袖血量核对。
-- [ ] 确认复刻版战斗模拟代码的复用方式：直接调用 / 参考重写 / Node 子进程。
-- [ ] 冻结 schema v0.1，并记录一次真实对局的状态帧样本（脱敏）。
+- [ ] 导出真实 `enemies.json` / `bosses.json` 字段清单，并与 PRTS 关键领袖血量核对。
+- [ ] 建立完整的“基础值 + 难度/模式/人数/回合修正”计算表（基础 loader 已具备）。
+- [ ] 确认复刻版战斗模拟代码的复用方式：直接调用 / 参考重写 / Node 子进程（当前用 Node/MCP）。
+- [ ] 冻结 schema v0.2，并记录一次完整对局的状态帧样本（脱敏）。
 
 阶段 0 验收判据：
 
 1. 能在沙盒中读取一局状态并输出一个合法动作。
 2. 能对一种敌人计算出当前难度下的生效血量。
 
-第 1 条已在本地 Stronghold-Protocol 0.3.3 真实服务器上验证（准备期 + 购买）；第 2 条已有代码与示例，但仍需替换为真实敌人数据。
+第 1 条已在本地 Stronghold-Protocol 0.3.3 真实服务器上验证（准备期 + 购买 + 完整作战回合）；第 2 条已用真实 `enemy_1007_slime` 验证：第 1 回合 HP 412.5 / ATK 91，与服务器 `hp_now=413` / `atk_now=91` 一致。
 
 ### 验证记录（2026-11-22）
 
-详见 [`verification/2026-11-22-stronghold-adapter.md`](verification/2026-11-22-stronghold-adapter.md) 与 [`verification/2026-11-22-live-server.md`](verification/2026-11-22-live-server.md)。
+详见 [`verification/2026-11-22-stronghold-adapter.md`](verification/2026-11-22-stronghold-adapter.md)、[`verification/2026-11-22-live-server.md`](verification/2026-11-22-live-server.md) 与 [`training.md`](training.md)。
 
 - `stronghold-mcp` 上游单测：228 pass / 2 fail / 1 skipped。2 个 fail 是 Windows 临时目录 rename EPERM，属于上游测试环境问题；1 个 skip 需要游戏源码。
 - `ark-gamer sandbox probe --command node --arg .external/stronghold-mcp/mcp/index.js`：成功列出 10 个 MCP 工具。
-- 本地 Stronghold-Protocol 0.3.3：建房、开局、INFO_CHECK、BAND_DRAFT、第 1 回合休整期、读取状态、生成建议、`g.buy`，资金 4→2 且槽位售出。
+- 本地 Stronghold-Protocol 0.3.3：建房、开局、INFO_CHECK、BAND_DRAFT、第 1 回合准备、购买/部署/装备、作战、真实战斗结算、第 2 回合准备。
+- 战斗结果示例：`cleared 3/3`、`cleared 5/5`、`cleared 8/8`；也出现过漏怪导致扣血的回合，说明结果由真实模拟决定。
+- 真实数据：`enemy_1007_slime` 第 1 回合 HP 412.5 / ATK 91，与 observation 一致。
+- 最小训练：2 个 episode 写入 `trajectory.jsonl`，按战斗奖励更新策略；策略质量尚未评估。
 - 无游戏服务器时 `sandbox observe` 返回 `connect ECONNREFUSED`，无 traceback。
-- 用上游 `observation()` 生成的 observation 验证映射：`deploy_cap`、`field.region`、手牌装备、`sold`、`active`、`at_s/fly`、可部署格均已修正。
 
 ## 2. 阶段 1：本地模拟器与沙盒训练闭环
 
-- [ ] 实现确定性帧步进模拟器：路径、阻挡、索敌、干员输出、位置/朝向、漏怪扣血。
-- [ ] 接入动态敌人属性。
-- [ ] 实现动作空间与决策轨迹记录。
-- [ ] 用训练房 `train=True` 校准模拟器。
-- [ ] 运行多局并分析失败模式。
+- [ ] 实现本项目 Python 确定性帧步进模拟器：路径、阻挡、索敌、干员输出、位置/朝向、漏怪扣血。
+- [x] 接入动态敌人属性（真实 `enemies.json` + `config.json` 回合倍率）。
+- [x] 实现动作空间与决策轨迹记录（`Action` + `TrainingStep` + JSONL）。
+- [x] 用上游 0.3.3 战斗模拟跑通真实回合并记录战斗结果。
+- [ ] 将上游 sim 的结算与本项目 Python sim 对比校准。
+- [x] 运行 2 个真实回合 smoke test（训练闭环链路可用）。
+- [ ] 运行 20–50 局并分析失败模式/策略稳定性。
 
 验收：
 
 - 固定局面下，本地模拟漏怪/扣血与真实结算误差可接受；
 - 智能体能完成整局并记录每次决策的模拟反馈。
+
+当前说明：训练闭环已使用上游 JS 战斗模拟跑通，但本项目 Python 模拟器尚未实现/校准；因此“模拟器校准”仍未完成。0.3.3 服务器没有可用的 `train=True` 秒算训练房，本次使用普通 solo 房间 + realtime 战斗（每回合约 30–60 秒）。
 
 ## 3. 阶段 2：知识库与决策层
 
@@ -114,9 +122,9 @@
 
 | 优先级 | 里程碑 | 完成标志 | 状态 |
 |---|---|---|---|
-| P0 | 沙盒连通与敌人属性计算 | 能读状态、算生效血量、发动作 | ✅ 0.3.3 本地准备期 |
-| P0 | 模拟器校准 | 漏怪/扣血误差可接受 | ⛔ |
-| P1 | 沙盒训练闭环 | 完成整局并记录模拟反馈 | ⛔ |
+| P0 | 沙盒连通与敌人属性计算 | 能读状态、算生效血量、发动作 | ✅ 0.3.3 全流程 |
+| P0 | 模拟器校准 | 漏怪/扣血误差可接受 | 🟡 上游 JS sim 已跑通；Python sim 待校准 |
+| P1 | 沙盒训练闭环 | 完成整局并记录模拟反馈 | 🟡 2 回合 smoke test |
 | P1 | 知识库 v0.1 + 决策流水线 | 建议可解释、可评估 | 🟡 基础就绪 |
 | P2 | PC 端最小状态同步 | 目标字段可读、延迟达标 | ⛔ |
 | P2 | 实时辅助 MVP | 终端建议 + 人机回环 | ⛔ |

@@ -54,6 +54,16 @@ def _lookup_players(profile: ScalingProfile, players: int) -> StatMultipliers:
         ) from exc
 
 
+def _lookup_round(profile: ScalingProfile, round_number: int) -> StatMultipliers:
+    try:
+        return profile.rounds[round_number]
+    except KeyError as exc:
+        known = ", ".join(str(key) for key in sorted(profile.rounds))
+        raise UnknownScalingKeyError(
+            f"no round scaling for round {round_number}; known: {known}"
+        ) from exc
+
+
 def _custom_multipliers(scalar: float) -> StatMultipliers:
     return StatMultipliers(hp=scalar, atk=scalar, defense=scalar, res=scalar)
 
@@ -67,12 +77,18 @@ def scaling_breakdown(
     difficulty = _lookup_difficulty(profile, context.difficulty)
     mode = _lookup_mode(profile, context.mode)
     players = _lookup_players(profile, context.players)
+    round_factor = (
+        _lookup_round(profile, context.round)
+        if context.round is not None and profile.rounds
+        else StatMultipliers()
+    )
     custom = _custom_multipliers(context.custom_multiplier)
-    combined = difficulty.combined(mode, players, profile.custom, custom)
+    combined = difficulty.combined(mode, players, round_factor, profile.custom, custom)
     return {
         "difficulty": difficulty,
         "mode": mode,
         "players": players,
+        "round": round_factor,
         "profile_custom": profile.custom,
         "request_custom": custom,
         "combined": combined,

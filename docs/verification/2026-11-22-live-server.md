@@ -31,7 +31,7 @@ connect
 | 服务器地址 | `http://127.0.0.1:3000` / `ws://127.0.0.1:3000/ws` |
 | 默认版本 | `act2autochess`（第二期下半） |
 | MCP | stronghold-mcp `main` @ `c94612b`（0.1.0） |
-| 本仓库 | 0.1.1 / schema 0.1.1 |
+| 本仓库 | 0.2.0 / schema 0.2.0 |
 | 插件 | `stronghold-agent` 已安装但显示 `trusted, disabled` |
 
 插件被禁用的原因：服务器默认监听 `0.0.0.0`，`trusted` 模式拒绝通配地址。预备期的观察与购买不需要战斗模拟插件，因此本次验证不受影响。若要验证作战/战斗结算，应以 `HOST=127.0.0.1` 重启服务器并启用 `SP_PLUGIN_SCRIPTS=trusted`。
@@ -147,21 +147,35 @@ server process killed
 | 验证脚本把 `GameState` 当 dict 用 | 脚本改为先取 raw observation，再映射 |
 | 真实服务器 0.3.3 的刷新/升级价格与示例不同 | 已映射 `refresh_price` / `upgrade_price` 并由决策层优先使用 |
 
-## 6. 仍未验证
+## 6. 后续扩展（同日 0.2.0）
 
-- **作战期与战斗结算**：需要启用 `stronghold-agent` 插件并让 stronghold-mcp 运行本地战斗模拟；本次只验证了准备期。
+在准备期验证之后，继续启用了 `stronghold-agent` 插件并跑通完整回合：
+
+- 服务器以 `HOST=127.0.0.1` + `SP_PLUGIN_SCRIPTS=trusted` 启动，`/x/stronghold-agent/manifest` 返回 200。
+- MCP 加载 0.3.3 战斗模拟：379 个模块，fingerprint `b6b8eb79...`。
+- 真实流程：`PREP` → `COMBAT` → `SETTLE` → `ROUND_START` → 下一回合 `PREP`。
+- 战斗结果示例：`cleared 3/3`、`cleared 5/5`、`cleared 8/8`；也出现过 `1/4`、`1/6` 等漏怪结果，说明反馈来自真实模拟。
+- 训练脚本 `scripts/sandbox_train.py` 跑 2 个 episode，写入轨迹并更新 `ActionTypeBandit`；详见 [`training.md`](../training.md)。
+
+这使准备期之外的作战/结算/下一回合也进入已验证范围；仍未验证的是 0.4.0、组队与完整 14 回合。
+
+## 7. 仍未验证
+
 - **0.4.0（规程·序列Ⅰ）**：本次使用 0.3.3；0.4.0 的规则/字段/插件版本范围尚未验证。
-- **真实素材与浏览器端**：本次没有执行 `npm run setup`，没有加载美术/音频；不影响服务端协议与 MCP 观察。
-- **真实敌人属性数据**：仍使用合成示例倍率表；下一步应从真实 `data/*.json` 生成计算表。
-- **多局/多轮**：只跑了第 1 回合准备阶段；未跑完整 14 回合。
+- **组队与完整 14 回合**：只跑 solo/NORMAL 的 1–2 回合；未验证组队、终极/隐秘核心与最终结算。
+- **策略质量**：训练只跑了 2 个 episode，不能得出胜率结论。
+- **真实素材与浏览器端**：本次没有执行 `npm run setup`，没有加载美术/音频；不影响服务端协议、MCP 观察与战斗模拟。
+- **LLM 理由生成**：当前建议是规则 + 真实数据（波次 HP/ATK、经济、盟约），尚未接入 LLM。
 
-## 7. 复现
+## 8. 复现
 
 ```powershell
-# 1. 启动 0.3.3 服务器（准备期验证不需要插件）
+# 1. 启动 0.3.3 服务器（作战/训练需要插件）
 cd .external/Stronghold-Protocol-033
 npm install
+$env:HOST = "127.0.0.1"
 $env:PORT = "3000"
+$env:SP_PLUGIN_SCRIPTS = "trusted"
 $env:SP_NO_BROWSER = "1"
 node server/index.js
 
@@ -169,7 +183,10 @@ node server/index.js
 cd E:\Ark_Gamer
 .\.venv\Scripts\python.exe .external\verify_live.py
 
-# 3. 结束后停止服务器
+# 3. 完整回合/训练
+.\.venv\Scripts\python.exe scripts\sandbox_train.py --rounds 2 --max-actions 6
+
+# 4. 结束后停止服务器
 ```
 
 验证脚本与原始 observation 保存在 `.external/live-verification/`，已 gitignore，不进入仓库。

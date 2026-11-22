@@ -2,7 +2,7 @@
 
 面向《明日方舟》卫戍协议玩法的智能体助手：先在沙盒中完整复现游玩与战斗结算，让模型基于“当前局面 + 模拟结果”学习决策；再在 PC 端真实对局中做**只读**局面同步与实时建议。
 
-> v0.1.1 工程骨架 · 阶段 0 进行中
+> v0.2.0 · 阶段 0 收尾 / 阶段 1 smoke test
 >
 > 这是陪玩辅助，不是代打。PC 端只读：不注入、不修改游戏、不发送输入、不对抗反作弊。
 
@@ -29,20 +29,23 @@
 | 模块 | 状态 | 说明 |
 |---|---|---|
 | 统一数据契约 | ✅ | Pydantic v2：状态帧、动作空间、敌人、模拟结果、校准记录 |
-| 敌人属性计算 | ✅ | 难度 × 模式 × 人数 × 自定义倍率 + 绝对覆盖，可解释输出 |
-| stronghold-mcp 接入 | 🟡 | 已在本地 Stronghold-Protocol 0.3.3 真实验证准备期观察 + 购买；作战期/0.4.0 待验证 |
-| 决策层 | 🟡 | 规则候选生成 + 硬约束 + 排序；LLM/RAG 与模拟反馈待接入 |
+| 敌人属性计算 | ✅ | 难度 × 模式 × 人数 × 回合 × 自定义倍率 + 绝对覆盖，可解释输出 |
+| 真实数据读取 | ✅ | `enemy real` 读取 0.3.3 `enemies.json` + `config.json` 的回合倍率 |
+| stronghold-mcp 接入 | 🟡 | 0.3.3 全流程（准备/作战/结算/下一回合）已验证；0.4.0 待验证 |
+| 决策层 | 🟡 | 规则候选 + 真实波次 HP/ATK；LLM/RAG 待接入 |
+| 沙盒训练闭环 | 🟡 | 真实战斗结果 + 2 回合 bandit smoke test；策略质量未评估 |
 | 知识库 | ✅ | SQLite 实体/关系表，版本为强制检索条件 |
-| 战斗模拟器 | ⛔ | 阶段 1；当前显式报错，不返回伪结果 |
+| 战斗模拟器 | 🟡 | 训练使用上游 JS 战斗模拟；本项目 Python 确定性模拟器仍为阶段 1 |
 | PC 端视觉/行为 | 🟡 | 坐标转换、命中测试、截图接口与 mss 基础后端；Raw Input/OCR 待阶段 3 |
 | 呈现层 | ✅ | Rich 终端输出；覆盖窗口待 P2 |
 
-阶段 0 验证记录（2026-11-22）：
+验证记录（2026-11-22）：
 
-- 用 `stronghold-mcp` 的真实 observation 测试数据校准了映射：`deploy_cap`、`field.region`、手牌装备、`sold`、`active`、`at_s/fly`、可部署格。
-- `ark-gamer sandbox probe` 已成功启动真实 `stronghold-mcp` 并列出 10 个 MCP 工具。
-- 在本地 **Stronghold-Protocol 0.3.3** 真实服务器上完成：建房 → 开局 → INFO_CHECK → BAND_DRAFT → 第 1 回合休整期 → 读取状态 → 决策 → `g.buy` → 资金 4→2、槽位售出 → 离开对局。
-- 作战期、战斗结算与 0.4.0 服务器仍待验证。
+- 真实 observation 形状校准：`deploy_cap`、`field.region`、手牌装备、`sold`、`active`、`at_s/fly`、可部署格。
+- 本地 **Stronghold-Protocol 0.3.3**：建房 → 开局 → INFO_CHECK → BAND_DRAFT → 第 1 回合准备 → 购买/部署/装备 → 作战 → 真实战斗结算 → 第 2 回合准备。战斗模拟通过 `stronghold-agent` 插件加载。
+- 真实数据：`enemy_1007_slime` 第 1 回合计算 HP 412.5 / ATK 91，与服务器 `hp_now=413` / `atk_now=91` 一致。
+- 最小训练：2 个真实回合写入 `trajectory.jsonl`，按战斗奖励更新 `ActionTypeBandit` 权重。
+- 0.4.0、组队、完整 14 回合与策略质量仍待验证。
 
 ---
 
@@ -57,6 +60,7 @@ python -m pip install -e ".[dev]"
 
 ark-gamer info
 ark-gamer enemy stats --id enemy.example.husk --difficulty hard --mode challenge --players 2 --custom 1.1
+ark-gamer enemy real --data-dir .external/Stronghold-Protocol-033/data --id enemy_1007_slime --mode mode_single_normal --round 1
 ark-gamer decision demo
 ark-gamer knowledge import
 ark-gamer knowledge search 先锋
@@ -85,6 +89,16 @@ ark-gamer sandbox act --action '{\"kind\":\"buy\",\"slot\":0}' --command node --
 ```
 
 确认动作合法后加 `--send` 才真正发送。发送动作会改变训练房/对局状态，请自行确认目标房间。
+
+### 真实沙盒训练（0.3.3 + 战斗插件）
+
+本地服务器以 `HOST=127.0.0.1`、`SP_PLUGIN_SCRIPTS=trusted` 启动后：
+
+```powershell
+.\.venv\Scripts\python.exe scripts\sandbox_train.py --rounds 2 --max-actions 6
+```
+
+脚本会打完整回合（准备 → 作战 → 真实结算 → 下一回合），写入训练轨迹并按战斗奖励更新最小策略。详见 [`docs/training.md`](docs/training.md)。
 
 ---
 
@@ -170,7 +184,7 @@ Ark_Gamer/
 - 规划稿 `v0.2` 以 **stronghold-mcp 0.3.x / Stronghold-Protocol 0.3.x** 为基线。
 - 上游 `Stronghold-Protocol` 已于 2026-11-15 发布 **0.4.0（规程·序列Ⅰ）**；本项目尚未锁定 0.4.0 的字段与规则差异。
 - 适配层的 MCP 工具名与 observation 字段于 **2026-11-22** 对照 stronghold-mcp README/源码核对；并已在本机 **Stronghold-Protocol 0.3.3** 真实服务器上完成准备期观察 + 购买验证。作战期与 0.4.0 仍未验证。
-- 阶段 0 必须先产出：真实字段清单、版本锁定、敌人属性计算表、schema v0.1 确认记录。
+- 阶段 0 必须先产出：真实字段清单、版本锁定、敌人属性计算表、schema v0.2 确认记录。
 
 因此：示例数据只用于验证结构；任何真实训练/建议都必须先确认目标服务器版本。
 
@@ -195,9 +209,9 @@ Ark_Gamer/
 
 | 优先级 | 里程碑 | 状态 |
 |---|---|---|
-| P0 | 沙盒连通与敌人属性计算 | ✅ 0.3.3 本地准备期已验证 |
-| P0 | 模拟器校准 | ⛔ 阶段 1 |
-| P1 | 沙盒训练闭环 | ⛔ |
+| P0 | 沙盒连通与敌人属性计算 | ✅ 0.3.3 真实服务器与真实数据 |
+| P0 | 模拟器校准 | 🟡 上游 JS sim 已用于训练；Python sim 仍阶段 1 |
+| P1 | 沙盒训练闭环 | 🟡 2 回合 bandit smoke test |
 | P1 | 知识库 v0.1 + 决策流水线 | 🟡 知识库/规则候选已就绪 |
 | P2 | PC 端最小状态同步 | ⛔ 阶段 3 |
 | P2 | 实时辅助 MVP | ⛔ |
@@ -212,6 +226,7 @@ Ark_Gamer/
 - [规划稿 v0.2](docs/plan.md)
 - [架构与模块边界](docs/architecture.md)
 - [数据契约](docs/schema.md)
+- [沙盒训练闭环](docs/training.md)
 - [阶段与里程碑](docs/roadmap.md)
 - [开发指南](docs/development.md)
 - [合规与安全边界](docs/compliance.md)

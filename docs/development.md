@@ -141,17 +141,36 @@ ark-gamer sandbox probe：成功列出 10 个 MCP 工具
 本地 Stronghold-Protocol 0.3.3：建房、开局、准备期观察、g.buy、资金 4→2
 ```
 
-本地服务器启动：
+本地服务器启动（作战/训练需要插件）：
 
 ```powershell
 cd .external/Stronghold-Protocol-033
 npm install
+$env:HOST = "127.0.0.1"
 $env:PORT = "3000"
+$env:SP_PLUGIN_SCRIPTS = "trusted"
 $env:SP_NO_BROWSER = "1"
 node server/index.js
 ```
 
-准备期验证不需要 `stronghold-agent` 插件；服务器默认监听 `0.0.0.0` 时 `trusted` 插件会被禁用。若要验证作战/战斗模拟，应以 `HOST=127.0.0.1` 重启并启用 `SP_PLUGIN_SCRIPTS=trusted`。完整记录见 [`verification/2026-11-22-live-server.md`](verification/2026-11-22-live-server.md)。
+服务器监听 `0.0.0.0` 时 `trusted` 插件会被禁用；`HOST=127.0.0.1` 才会启用。完整记录见 [`verification/2026-11-22-live-server.md`](verification/2026-11-22-live-server.md)。
+
+### 9.1 真实数据
+
+```powershell
+ark-gamer enemy real --data-dir .external/Stronghold-Protocol-033/data `
+  --id enemy_1007_slime --mode mode_single_normal --round 1
+```
+
+`data/stronghold_data.py` 读取真实 `enemies.json` / `config.json`，不依赖示例倍率表。
+
+### 9.2 真实沙盒训练
+
+```powershell
+.\.venv\Scripts\python.exe scripts\sandbox_train.py --rounds 2 --max-actions 6
+```
+
+轨迹与策略写入 `data/processed/training/`（已 gitignore）。当前是 2 回合 smoke test，策略质量未评估；详见 [`training.md`](training.md)。
 
 ## 10. Windows 终端编码
 

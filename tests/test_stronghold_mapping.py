@@ -63,6 +63,9 @@ def test_maps_full_observation(sandbox_state: GameState) -> None:
     assert len(sandbox_state.deployable.ranged_only) == 2
     assert len(sandbox_state.hand) == 2
     assert all(piece.kind == "chess" for piece in sandbox_state.hand)
+    assert sandbox_state.hand[0].slot == 0
+    assert sandbox_state.hand_free == 7
+    assert sandbox_state.can_ready is True
     assert len(sandbox_state.board_pieces) == 1
     assert sandbox_state.board_pieces[0].direction is Direction.RIGHT
     assert len(sandbox_state.shop) == 2
@@ -78,6 +81,8 @@ def test_maps_full_observation(sandbox_state: GameState) -> None:
     assert sandbox_state.waves[0].wave == 6
     assert sandbox_state.waves[0].enemies[0].count == 3
     assert sandbox_state.waves[0].enemies[0].spawn_at_s == 2
+    assert sandbox_state.waves[0].enemies[0].effective_hp == 750
+    assert sandbox_state.waves[0].enemies[0].effective_atk == 70
     assert sandbox_state.players[0].online is True
     assert sandbox_state.missing_fields == []
     assert sandbox_state.confidence == 1.0
@@ -127,10 +132,13 @@ def test_action_translation_deploy_and_retreat() -> None:
     assert wire.fields["dir"] == "UP"
     assert wire.fields["to"] == {"area": "board", "row": 9, "col": 2}
 
-    retreat = RetreatAction(piece_uid=203)
+    retreat = RetreatAction(piece_uid=203, hand_index=0)
     wire = to_stronghold_action(retreat)
     assert wire.type == "g.move"
-    assert wire.fields == {"uid": 203, "to": {"area": "hand"}}
+    assert wire.fields == {"uid": 203, "to": {"area": "hand", "idx": 0}}
+
+    with pytest.raises(StrongholdActionError, match="hand_index"):
+        to_stronghold_action(RetreatAction(piece_uid=203))
 
 
 def test_action_translation_equip() -> None:

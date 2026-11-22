@@ -25,6 +25,7 @@ class PieceState(SchemaModel):
     """An owned operator, either in hand or deployed on the board."""
 
     uid: int | None = Field(default=None, ge=0)
+    slot: int | None = Field(default=None, ge=0)
     kind: str = "chess"
     operator_id: str = Field(min_length=1)
     name: str = ""
@@ -87,6 +88,17 @@ class WaveEnemy(SchemaModel):
     bounty: bool = False
     path_id: str | None = None
 
+    base_hp: float | None = Field(default=None, ge=0)
+    base_atk: float | None = Field(default=None, ge=0)
+    effective_hp: float | None = Field(default=None, ge=0)
+    effective_atk: float | None = Field(default=None, ge=0)
+    defense: float | None = Field(default=None, ge=0)
+    res: float | None = Field(default=None, ge=0, le=100)
+    motion: str | None = None
+    block: int | None = Field(default=None, ge=0)
+    boss_lp: int | None = Field(default=None, ge=0)
+    gate: str | None = None
+
 
 class WaveSpec(SchemaModel):
     wave: int = Field(default=0, ge=0)
@@ -120,6 +132,8 @@ class GameState(SchemaModel):
     level_up_cost: int | None = Field(default=None, ge=0)
     max_level: int | None = Field(default=None, ge=1)
     free_refreshes: int | None = Field(default=None, ge=0)
+    can_ready: bool | None = None
+    hand_free: int | None = Field(default=None, ge=0)
 
     board: BoardSpec = Field(default_factory=BoardSpec)
     deployable: DeployableTiles = Field(default_factory=DeployableTiles)

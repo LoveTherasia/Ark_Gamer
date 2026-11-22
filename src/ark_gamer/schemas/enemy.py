@@ -95,6 +95,7 @@ class ScalingProfile(SchemaModel):
         default_factory=lambda: {"standard": StatMultipliers()}
     )
     players: dict[int, StatMultipliers] = Field(default_factory=lambda: {1: StatMultipliers()})
+    rounds: dict[int, StatMultipliers] = Field(default_factory=dict)
     custom: StatMultipliers = Field(default_factory=StatMultipliers)
     overrides: dict[str, StatOverrides] = Field(default_factory=dict)
 
@@ -102,6 +103,8 @@ class ScalingProfile(SchemaModel):
     def _validate_player_keys(self) -> Self:
         if any(players < 1 for players in self.players):
             raise ValueError("player-count scaling keys must be >= 1")
+        if any(round_number < 1 for round_number in self.rounds):
+            raise ValueError("round scaling keys must be >= 1")
         return self
 
 
@@ -109,6 +112,7 @@ class EnemyContext(SchemaModel):
     difficulty: str = "normal"
     mode: str = "standard"
     players: int = Field(default=1, ge=1)
+    round: int | None = Field(default=None, ge=1)
     custom_multiplier: float = Field(default=1.0, ge=0)
 
 

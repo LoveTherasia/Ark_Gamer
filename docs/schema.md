@@ -6,7 +6,7 @@
 
 | 字段 | 含义 | 当前值 |
 |---|---|---|
-| `schema_version` | 本仓库数据契约版本 | `0.1.1` |
+| `schema_version` | 本仓库数据契约版本 | `0.2.0` |
 | `data_version` | 游戏/期次/数据包版本 | 示例 `example-2026-11` |
 | `profile_id` | 敌人倍率档位 ID | 示例 `example-default` |
 | `simulator_version` | 模拟器版本 | 占位 |
@@ -31,6 +31,7 @@
 | `deploy_count` / `deploy_limit` | int? | 部署数/上限（stronghold 的 `deploy_cap`） |
 | `refresh_cost` / `level_up_cost` | int? | 当前实际刷新/升级价格 |
 | `max_level` / `free_refreshes` | int? | 等级上限/免费刷新 |
+| `can_ready` / `hand_free` | bool? / int? | 是否可就绪、手牌空位 |
 | `board` | `BoardSpec` | 行/列/全局偏移 |
 | `deployable` | `DeployableTiles` | 近战格与仅远程格 |
 | `shop` | `ShopOffer[]` | 可购买槽位（含 `kind`、`sold`→`available`） |
@@ -40,19 +41,21 @@
 | `equipment` | `EquipmentState[]` | 装备与持有者 |
 | `strategy` | `StrategyState?` | 当前策略 |
 | `players` | `PlayerState[]` | 联机座位 |
-| `waves` | `WaveSpec[]` | 敌人波次 |
+| `waves` | `WaveSpec[]` | 敌人波次（含基础/生效 HP、ATK、防御、抗性、移动方式） |
 | `source` | `sandbox/pc/replay/manual` | 来源 |
 | `confidence` | 0..1 | 字段可信度 |
 | `missing_fields` | string[] | 明确缺失的字段 |
 | `raw` | object | 调试用原始帧（默认关闭） |
 
-`PieceState` 关键字段：`uid`、`kind`、`operator_id`、`name`、`cost`、`rarity`、`elite`、`golden`、`position_type`、`equipment_ids`、`position`、`direction`。
+`PieceState` 关键字段：`uid`、`slot`、`kind`、`operator_id`、`name`、`cost`、`rarity`、`elite`、`golden`、`position_type`、`equipment_ids`、`position`、`direction`。
 
 `BoardSpec` 默认示例：Stronghold `r0,r1,c0,c1 = 9,12,2,10`，即 4 行 × 9 列，偏移 `(9, 2)`。
 
 `DeployableTiles` 区分 `melee` 与 `ranged_only`：近战干员只能用 `melee`，远程干员可用两者并集。映射自 stronghold observation 的 `field.deploy_melee` / `field.deploy_ranged_only`。
 
 `BondState.active` 来自 observation 的 `active`；若存在则优先于“层数 > 0”的推断。`disabled_this_match` / `off` 映射为 `disabled`。
+
+`WaveEnemy.effective_hp` / `effective_atk` 来自 observation 的 `hp_now` / `atk_now`；`Defense`、`res`、`motion`、`block`、`boss_lp` 也保留。这样决策理由可以直接引用当前回合真实敌人数值。
 
 ## 3. 动作
 
@@ -83,18 +86,36 @@ effective = override or base × difficulty × mode × players × profile_custom 
 
 `StatMultipliers` 按属性分别定义：`hp/atk/defense/res/attack_interval/move_speed`。`request_custom` 只作用于 HP/ATK/DEF/RES。
 
+`ScalingProfile.rounds` 保存真实服务器的回合倍率；`EnemyContext.round` 指定当前回合。计算顺序中的回合因子与难度/模式/人数/自定义倍率相乘。
+
 `EnemyCatalog`：
 
 ```json
 {
-  "schema_version": "0.1.0",
+  "schema_version": "0.2.0",
   "data_version": "example-2026-11",
-  "profile": { "profile_id": "example-default", "difficulty": {}, "mode": {}, "players": {}, "overrides": {} },
+  "profile": {
+    "profile_id": "example-default",
+    "difficulty": {},
+    "mode": {},
+    "players": {},
+    "rounds": { "1": { "hp": 0.75, "atk": 0.7 } },
+    "overrides": {}
+  },
   "enemies": [{ "enemy_id": "enemy.example.husk", "base": { "hp": 1000 } }]
 }
 ```
 
 示例文件：[`data/examples/enemy_catalog.example.json`](../data/examples/enemy_catalog.example.json)。示例数值不是游戏真实数值。
+
+真实 0.3.3 数据：
+
+```powershell
+ark-gamer enemy real --data-dir .external/Stronghold-Protocol-033/data `
+  --id enemy_1007_slime --mode mode_single_normal --round 1
+```
+
+`data/stronghold_data.py` 读取真实 `enemies.json` 的 `stats.maxHp/atk/def/res/bat/moveSpeed/blockCnt/massLevel`，以及 `config.json` 的 `modes[mode].enemyScale[round]`。
 
 ## 5. 模拟结果
 
@@ -125,7 +146,19 @@ ark-gamer knowledge search 先锋
 ark-gamer knowledge graph operator.example.vanguard --depth 2
 ```
 
-## 7. Schema 演进规则
+## 7. 训练轨迹
+
+`TrainingStep`（`training/trajectory.py`）：
+
+- `episode`、`round`；
+- `state`：决策时特征；
+- `action_kinds` / `action_details`；
+- `reward`、`life_before/after`；
+- `battle`：真实 `lastResult`。
+
+JSONL 路径：`data/processed/training/trajectory.jsonl`（不入库）。策略：`data/processed/training/policy.json`。
+
+## 8. Schema 演进规则
 
 1. 新增字段必须有默认值，或在同一 PR 内更新所有构造点与示例。
 2. 删除/重命名字段必须提升 `schema_version`，并写迁移说明。

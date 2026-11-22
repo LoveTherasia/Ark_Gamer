@@ -56,6 +56,9 @@ cli ──► sandbox ──► schemas
 | `simulator/reference.py` | Node 参考模拟桥 | 阶段 1 |
 | `sandbox/stronghold.py` | observation 映射、动作翻译 | 可用；已对真实 0.3.3 服务器验证准备期 |
 | `sandbox/mcp_transport.py` | MCP stdio 客户端（可选依赖） | 已对真实 stronghold-mcp 验证 |
+| `data/stronghold_data.py` | 真实 0.3.3 `enemies.json`/`config.json` → `EnemyCatalog` | 可用 |
+| `training/bandit.py` | 动作类型奖励加权策略 | smoke test |
+| `training/trajectory.py` | 训练轨迹 JSONL | 可用 |
 | `decision/features.py` | 决策特征 | 可用 |
 | `decision/candidates.py` | 规则候选生成 | 阶段 0 启发式 |
 | `decision/rules.py` | 硬约束与经济假设 | 可用，费用待校准 |
@@ -77,7 +80,9 @@ cli ──► sandbox ──► schemas
 - 刷新/升级实际价格、最大等级、免费刷新；
 - 商店、手牌、场上棋子（含 `row/col/direction`）；
 - 可部署格（近战 / 仅远程）；
+- 手牌空位、是否可就绪；
 - 盟约实时层数与 `active` 状态、装备、策略；
+- 下一波敌人基础/生效 HP、ATK、防御、抗性、移动方式；
 - 下一波敌人、玩家列表；
 - 来源、数据版本、观察时间、revision；
 - 置信度与缺失字段。
@@ -176,6 +181,20 @@ stronghold-mcp
 - 每个语义事件先经过命中测试与规则校验；
 - 无法解释的事件或界面漂移 → `SyncStatus.STALE`，要求重新锚定；
 - 阶段 0/3 不实现事件 reducer 时，所有点击都被视为未解释事件。
+
+### 阶段 0 验证（补充）
+
+2026-11-22 已在本机 Stronghold-Protocol 0.3.3 上跑通：
+
+```text
+准备期 → 购买/部署/装备 → g.ready
+→ 上游 0.3.3 战斗模拟（MCP 本地运行器，379 模块）
+→ b.result / battle.lastResult
+→ 真实战斗结算
+→ 下一回合准备
+```
+
+同时验证真实数据：`enemy_1007_slime` 第 1 回合基础 HP 550 × 0.75 = 412.5，与 observation `hp_now=413` 一致。最小训练闭环见 [`training.md`](training.md)。
 
 ## 10. 失败与降级
 
