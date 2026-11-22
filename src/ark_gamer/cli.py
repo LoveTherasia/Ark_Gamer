@@ -1,0 +1,499 @@
+"""Command-line entry point."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import platform
+from pathlib import Path
+from typing import Any, NoReturn
+
+import typer
+from pydantic import ValidationError
+from rich.console import Console
+from rich.table import Table
+from rich.text import Text
+
+from .config import get_settings
+from .decision.pipeline import DecisionPipeline
+from .decision.rules import validate_action
+from .errors import ArkGamerError, SimulatorNotAvailableError
+from .knowledge import EntityKind, KnowledgeBundle, KnowledgeStore
+from .logging import configure_logging
+from .presentation.terminal import (
+    action_label,
+    render_decision,
+    render_enemy_stats,
+    render_state,
+)
+from .sandbox import McpToolTransport, StrongholdAdapter, map_stronghold_observation
+from .sandbox.stronghold import to_stronghold_action
+from .schemas.action import parse_action
+from .schemas.enemy import EnemyCatalog, EnemyContext
+from .simulator.enemy_stats import compute_effective_stats, load_enemy_catalog
+from .simulator.engine import PlaceholderSimulator
+from .version import SCHEMA_VERSION, __version__
+
+DEFAULT_ENEMY_CATALOG = Path("data/examples/enemy_catalog.example.json")
+DEFAULT_OBSERVATION = Path("data/examples/stronghold_observation.example.json")
+DEFAULT_KNOWLEDGE_SEED = Path("data/knowledge/seed.example.json")
+
+app = typer.Typer(
+    no_args_is_help=True,
+    add_completion=False,
+    help="卫戍协议智能体助手：沙盒训练 + 只读实时建议。",
+)
+enemy_app = typer.Typer(no_args_is_help=True, help="敌人属性与动态倍率。")
+decision_app = typer.Typer(no_args_is_help=True, help="决策候选与排序。")
+knowledge_app = typer.Typer(no_args_is_help=True, help="版本化知识库。")
+sandbox_app = typer.Typer(no_args_is_help=True, help="stronghold-mcp 沙盒接入。")
+app.add_typer(enemy_app, name="enemy")
+app.add_typer(decision_app, name="decision")
+app.add_typer(knowledge_app, name="knowledge")
+app.add_typer(sandbox_app, name="sandbox")
+
+console = Console()
+error_console = Console(stderr=True)
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"ark-gamer {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    version: bool = typer.Option(
+        False,
+        "--version",
+        callback=_version_callback,
+        is_eager=True,
+        help="显示版本并退出。",
+    ),
+) -> None:
+    configure_logging()
+
+
+def _fail(message: str, *, code: int = 1) -> NoReturn:
+    error_console.print(Text(message, style="red"))
+    raise typer.Exit(code=code)
+
+
+def _load_json(path: Path, *, label: str) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        _fail(f"{label}不存在：{path}")
+    except json.JSONDecodeError as exc:
+        _fail(f"{label}不是合法 JSON：{path}\n{exc}")
+
+
+def _parse_env_pairs(pairs: list[str]) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for pair in pairs:
+        if "=" not in pair:
+            _fail(f"--env 需要 KEY=VALUE 形式：{pair!r}")
+        key, value = pair.split("=", 1)
+        if not key:
+            _fail("--env 的 KEY 不能为空")
+        result[key] = value
+    return result
+
+
+def _settings_command() -> tuple[str, list[str]]:
+    settings = get_settings()
+    return settings.stronghold_command, settings.stronghold_args
+
+
+@app.command("info")
+def info_command() -> None:
+    """Show package, schema, and phase status."""
+
+    settings = get_settings()
+    table = Table(title="Ark Gamer", show_header=False, box=None)
+    table.add_column("项目", style="cyan", no_wrap=True)
+    table.add_column("值")
+    table.add_row("版本", __version__)
+    table.add_row("数据契约", f"schema v{SCHEMA_VERSION}")
+    table.add_row("Python", platform.python_version())
+    table.add_row("数据目录", str(settings.data_dir.resolve()))
+    table.add_row("知识库", str(settings.knowledge_db))
+    stronghold_args = " ".join(settings.stronghold_args)
+    command_line = f"{settings.stronghold_command} {stronghold_args}".strip()
+    table.add_row("沙盒命令", command_line)
+    table.add_row(
+        "已实现",
+        "state/action schema、敌人属性计算、观察映射、动作翻译、规则候选、SQLite 知识库",
+    )
+    table.add_row("占位", "战斗模拟器（阶段 1）、Raw Input / OCR（阶段 3）")
+    table.add_row("安全边界", "PC 端只读：不注入、不修改游戏、不发送输入")
+    console.print(table)
+
+
+@enemy_app.command("list")
+def enemy_list(
+    catalog_path: Path = typer.Option(DEFAULT_ENEMY_CATALOG, "--catalog", help="敌人目录 JSON。"),
+) -> None:
+    """List enemies in a catalog."""
+
+    try:
+        catalog = load_enemy_catalog(catalog_path)
+    except FileNotFoundError:
+        _fail(f"敌人目录不存在：{catalog_path}")
+    except ValidationError as exc:
+        _fail(f"敌人目录不符合 schema：{exc}")
+
+    table = Table(title=f"敌人目录 · {catalog.data_version}")
+    table.add_column("ID", style="cyan")
+    table.add_column("名称")
+    table.add_column("基础 HP", justify="right")
+    table.add_column("基础 ATK", justify="right")
+    table.add_column("标签")
+    for enemy in catalog.enemies:
+        table.add_row(
+            enemy.enemy_id,
+            enemy.name or enemy.enemy_id,
+            f"{enemy.base.hp:g}",
+            f"{enemy.base.atk:g}",
+            "、".join(enemy.tags or enemy.base.tags),
+        )
+    console.print(table)
+
+
+@enemy_app.command("stats")
+def enemy_stats(
+    enemy_id: str = typer.Option(..., "--id", help="敌人 ID。"),
+    catalog_path: Path = typer.Option(DEFAULT_ENEMY_CATALOG, "--catalog", help="敌人目录 JSON。"),
+    difficulty: str = typer.Option("normal", "--difficulty"),
+    mode: str = typer.Option("standard", "--mode"),
+    players: int = typer.Option(1, "--players", min=1, max=16),
+    custom: float = typer.Option(1.0, "--custom", min=0.0),
+) -> None:
+    """Compute effective stats for one enemy."""
+
+    try:
+        catalog: EnemyCatalog = load_enemy_catalog(catalog_path)
+        enemy = catalog.get_enemy(enemy_id)
+        stats = compute_effective_stats(
+            enemy,
+            catalog.profile,
+            EnemyContext(
+                difficulty=difficulty,
+                mode=mode,
+                players=players,
+                custom_multiplier=custom,
+            ),
+        )
+    except (FileNotFoundError, KeyError, ArkGamerError, ValidationError, ValueError) as exc:
+        _fail(str(exc))
+    render_enemy_stats(enemy, stats, console)
+
+
+@decision_app.command("demo")
+def decision_demo(
+    observation: Path = typer.Option(
+        DEFAULT_OBSERVATION, "--observation", help="stronghold observation JSON。"
+    ),
+    limit: int = typer.Option(5, "--limit", min=1, max=50),
+    json_output: bool = typer.Option(False, "--json", help="输出结构化 JSON。"),
+) -> None:
+    """Run the phase-0 decision pipeline on a recorded observation."""
+
+    raw = _load_json(observation, label="observation ")
+    try:
+        state = map_stronghold_observation(raw)
+        result = DecisionPipeline().run(state, limit=limit)
+    except (ArkGamerError, ValidationError, ValueError) as exc:
+        _fail(str(exc))
+
+    if json_output:
+        typer.echo(result.model_dump_json(indent=2))
+        return
+    render_state(state, console)
+    render_decision(result, console)
+
+
+@knowledge_app.command("init")
+def knowledge_init(
+    db: Path | None = typer.Option(None, "--db", help="SQLite 路径，默认读取配置。"),
+) -> None:
+    """Create the knowledge database schema."""
+
+    path = db or get_settings().knowledge_db
+    KnowledgeStore(path).initialize()
+    console.print(Text(f"知识库已初始化：{path}", style="green"))
+
+
+@knowledge_app.command("import")
+def knowledge_import(
+    bundle_path: Path = typer.Option(
+        DEFAULT_KNOWLEDGE_SEED, "--bundle", help="versioned knowledge bundle JSON。"
+    ),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 路径，默认读取配置。"),
+) -> None:
+    """Import one versioned bundle."""
+
+    raw = _load_json(bundle_path, label="知识库 bundle ")
+    try:
+        bundle = KnowledgeBundle.model_validate(raw)
+        stats = KnowledgeStore(db or get_settings().knowledge_db).import_bundle(bundle)
+    except (ValidationError, ValueError) as exc:
+        _fail(f"知识库 bundle 不符合 schema：{exc}")
+    console.print(
+        Text(
+            f"已导入 {stats.version}：{stats.entities} 个实体，{stats.relations} 条关系",
+            style="green",
+        )
+    )
+
+
+@knowledge_app.command("search")
+def knowledge_search(
+    query: str = typer.Argument(..., help="名称、ID、标签或数据字段。"),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 路径，默认读取配置。"),
+    version: str | None = typer.Option(None, "--version", help="默认使用最新版本。"),
+    kind: str | None = typer.Option(
+        None, "--kind", help="operator/bond/strategy/equipment/enemy/mechanic"
+    ),
+    limit: int = typer.Option(20, "--limit", min=1, max=100),
+) -> None:
+    """Search entities within one version."""
+
+    kind_enum: EntityKind | None = None
+    if kind:
+        try:
+            kind_enum = EntityKind(kind)
+        except ValueError:
+            _fail(f"未知实体类型：{kind}")
+    store = KnowledgeStore(db or get_settings().knowledge_db)
+    entities = store.search(query, version=version, kind=kind_enum, limit=limit)
+    if not entities:
+        console.print(Text("没有匹配结果。先执行 `ark-gamer knowledge import`。", style="yellow"))
+        return
+
+    table = Table(title=f"知识库检索 · {query}")
+    table.add_column("ID", style="cyan")
+    table.add_column("类型")
+    table.add_column("名称")
+    table.add_column("版本")
+    table.add_column("标签")
+    for entity in entities:
+        table.add_row(
+            entity.entity_id,
+            entity.kind.value,
+            entity.name,
+            entity.version,
+            "、".join(entity.tags),
+        )
+    console.print(table)
+
+
+@knowledge_app.command("graph")
+def knowledge_graph(
+    entity_id: str = typer.Argument(..., help="起点实体 ID。"),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 路径，默认读取配置。"),
+    version: str | None = typer.Option(None, "--version", help="默认使用最新版本。"),
+    depth: int = typer.Option(1, "--depth", min=1, max=4),
+) -> None:
+    """Show the relation subgraph around one entity."""
+
+    graph = KnowledgeStore(db or get_settings().knowledge_db).neighbors(
+        entity_id, version=version, depth=depth
+    )
+    if not graph.nodes:
+        console.print(Text("没有找到实体或关系。", style="yellow"))
+        return
+
+    console.print(Text(f"关系子图 · {graph.version} · depth={depth}", style="bold"))
+    for node in graph.nodes:
+        console.print(f"  [cyan]{node.entity_id}[/cyan]  {node.name} ({node.kind.value})")
+    for edge in graph.edges:
+        console.print(
+            f"  {edge.source_id} --[{edge.kind}]--> {edge.target_id}",
+            style="dim",
+        )
+
+
+async def _probe_async(
+    command: str,
+    args: list[str],
+    env: dict[str, str],
+    timeout_s: float,
+) -> list[str]:
+    async with McpToolTransport(command, args, env=env, timeout_s=timeout_s) as transport:
+        return await transport.list_tools()
+
+
+@sandbox_app.command("probe")
+def sandbox_probe(
+    command: str | None = typer.Option(None, "--command", help="默认读取配置。"),
+    arg: list[str] = typer.Option([], "--arg", help="可重复，传给 MCP 进程。"),
+    env_pair: list[str] = typer.Option([], "--env", help="可重复，KEY=VALUE。"),
+    timeout: float = typer.Option(30.0, "--timeout", min=1.0),
+) -> None:
+    """Start stronghold-mcp over stdio and list its tools."""
+
+    default_command, default_args = _settings_command()
+    resolved_command = command or default_command
+    resolved_args = arg or default_args
+    try:
+        tools = asyncio.run(
+            _probe_async(
+                resolved_command,
+                resolved_args,
+                _parse_env_pairs(env_pair),
+                timeout,
+            )
+        )
+    except ArkGamerError as exc:
+        _fail(str(exc))
+
+    table = Table(title=f"stronghold-mcp tools · {len(tools)}")
+    table.add_column("#", justify="right")
+    table.add_column("工具")
+    for index, name in enumerate(tools, start=1):
+        table.add_row(str(index), name)
+    console.print(table)
+
+
+async def _observe_async(
+    command: str,
+    args: list[str],
+    env: dict[str, str],
+    timeout_s: float,
+    *,
+    connect: bool,
+    name: str | None,
+    include_raw: bool,
+):
+    async with McpToolTransport(command, args, env=env, timeout_s=timeout_s) as transport:
+        adapter = StrongholdAdapter(transport, include_raw=include_raw)
+        if connect:
+            await adapter.connect(name)
+        return await adapter.observe()
+
+
+@sandbox_app.command("observe")
+def sandbox_observe(
+    command: str | None = typer.Option(None, "--command", help="默认读取配置。"),
+    arg: list[str] = typer.Option([], "--arg", help="可重复，传给 MCP 进程。"),
+    env_pair: list[str] = typer.Option([], "--env", help="可重复，KEY=VALUE。"),
+    timeout: float = typer.Option(30.0, "--timeout", min=1.0),
+    connect: bool = typer.Option(True, "--connect/--no-connect"),
+    name: str | None = typer.Option(None, "--name", help="MCP 玩家名。"),
+    include_raw: bool = typer.Option(False, "--include-raw", help="保留原始观察用于调试。"),
+    json_output: bool = typer.Option(False, "--json", help="输出统一状态帧 JSON。"),
+) -> None:
+    """Read one full stronghold observation and map it to GameState."""
+
+    default_command, default_args = _settings_command()
+    try:
+        state = asyncio.run(
+            _observe_async(
+                command or default_command,
+                arg or default_args,
+                _parse_env_pairs(env_pair),
+                timeout,
+                connect=connect,
+                name=name,
+                include_raw=include_raw,
+            )
+        )
+    except (ArkGamerError, ValidationError) as exc:
+        _fail(str(exc))
+
+    if json_output:
+        typer.echo(state.model_dump_json(indent=2))
+        return
+    render_state(state, console)
+    if state.missing_fields:
+        console.print(Text("提示：缺失字段会影响建议；阶段 0 不做猜测填充。", style="yellow"))
+
+
+async def _act_async(
+    command: str,
+    args: list[str],
+    env: dict[str, str],
+    timeout_s: float,
+    *,
+    action_json: str,
+    connect: bool,
+    name: str | None,
+    send: bool,
+):
+    try:
+        action_payload = json.loads(action_json)
+    except json.JSONDecodeError as exc:
+        raise ArkGamerError(f"--action 不是合法 JSON：{exc}") from exc
+    action = parse_action(action_payload)
+    wire = to_stronghold_action(action)
+
+    async with McpToolTransport(command, args, env=env, timeout_s=timeout_s) as transport:
+        adapter = StrongholdAdapter(transport)
+        if connect:
+            await adapter.connect(name)
+        state = await adapter.observe()
+        violations = validate_action(state, action)
+        if violations:
+            raise ArkGamerError("动作被硬约束拒绝：" + "；".join(violations))
+        response = await adapter.act(action) if send else None
+        return action, wire, state, response
+
+
+@sandbox_app.command("act")
+def sandbox_act(
+    action_json: str = typer.Option(..., "--action", help="统一动作 JSON。"),
+    command: str | None = typer.Option(None, "--command", help="默认读取配置。"),
+    arg: list[str] = typer.Option([], "--arg", help="可重复，传给 MCP 进程。"),
+    env_pair: list[str] = typer.Option([], "--env", help="可重复，KEY=VALUE。"),
+    timeout: float = typer.Option(30.0, "--timeout", min=1.0),
+    connect: bool = typer.Option(True, "--connect/--no-connect"),
+    name: str | None = typer.Option(None, "--name", help="MCP 玩家名。"),
+    send: bool = typer.Option(False, "--send/--dry-run", help="默认只验证，不发送。"),
+) -> None:
+    """Validate an action against a live observation, optionally send it."""
+
+    default_command, default_args = _settings_command()
+    try:
+        action, wire, state, response = asyncio.run(
+            _act_async(
+                command or default_command,
+                arg or default_args,
+                _parse_env_pairs(env_pair),
+                timeout,
+                action_json=action_json,
+                connect=connect,
+                name=name,
+                send=send,
+            )
+        )
+    except (ArkGamerError, ValidationError) as exc:
+        _fail(str(exc))
+
+    console.print(Text(f"动作：{action_label(action)}", style="bold"))
+    console.print(Text(f"wire：{wire.type} {json.dumps(wire.fields, ensure_ascii=False)}"))
+    console.print(Text(f"资金：{state.gold} · 部署：{state.deploy_count}/{state.deploy_limit}"))
+    if response is not None:
+        console.print(Text("游戏回执：", style="green"))
+        console.print(json.dumps(response, ensure_ascii=False, indent=2, default=str))
+    else:
+        console.print(Text("dry-run：动作合法，未发送。加 --send 才真正发给游戏。", style="yellow"))
+
+
+@app.command("simulate")
+def simulate_command(
+    observation: Path = typer.Option(
+        DEFAULT_OBSERVATION, "--observation", help="stronghold observation JSON。"
+    ),
+) -> None:
+    """Run the placeholder battle simulator (phase 1 not implemented)."""
+
+    raw = _load_json(observation, label="observation ")
+    try:
+        state = map_stronghold_observation(raw)
+        PlaceholderSimulator().simulate(state)
+    except SimulatorNotAvailableError as exc:
+        _fail(str(exc), code=2)
+    except (ArkGamerError, ValidationError) as exc:
+        _fail(str(exc))

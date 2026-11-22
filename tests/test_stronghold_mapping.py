@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping
+from typing import Any
+
+import pytest
+
+from ark_gamer.errors import StrongholdActionError, StrongholdError
+from ark_gamer.sandbox.stronghold import (
+    StrongholdAdapter,
+    map_stronghold_observation,
+    to_stronghold_action,
+)
+from ark_gamer.schemas.action import (
+    BuyAction,
+    DeployAction,
+    EndPreparationAction,
+    EquipAction,
+    RetreatAction,
+    SellAction,
+)
+from ark_gamer.schemas.common import Direction, GridPosition, Phase
+from ark_gamer.schemas.state import GameState
+
+
+class FakeTransport:
+    def __init__(self, observation: Mapping[str, Any]) -> None:
+        self.observation = dict(observation)
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    async def call_tool(self, name: str, arguments: Mapping[str, Any]) -> Any:
+        self.calls.append((name, dict(arguments)))
+        if name == "stronghold_observe":
+            return self.observation
+        if name == "stronghold_action":
+            return {"ok": True, "accepted": arguments["type"]}
+        return {"ok": True}
+
+    async def list_tools(self) -> list[str]:
+        return ["stronghold_observe", "stronghold_action"]
+
+    async def close(self) -> None:
+        return None
+
+
+def test_maps_full_observation(sandbox_state: GameState) -> None:
+    assert sandbox_state.phase is Phase.PREPARATION
+    assert sandbox_state.round == 5
+    assert sandbox_state.gold == 7
+    assert sandbox_state.level == 4
+    assert sandbox_state.life == 12
+    assert sandbox_state.deploy_count == 1
+    assert sandbox_state.deploy_limit == 4
+    assert sandbox_state.board.rows == 4
+    assert sandbox_state.board.cols == 9
+    assert sandbox_state.board.row_offset == 9
+    assert sandbox_state.board.col_offset == 2
+    assert len(sandbox_state.hand) == 2
+    assert len(sandbox_state.board_pieces) == 1
+    assert sandbox_state.board_pieces[0].direction is Direction.RIGHT
+    assert len(sandbox_state.shop) == 2
+    assert len(sandbox_state.bonds) == 2
+    assert len(sandbox_state.equipment) == 1
+    assert sandbox_state.strategy is not None
+    assert sandbox_state.strategy.strategy_id == "band.example.tempo"
+    assert sandbox_state.waves[0].wave == 5
+    assert sandbox_state.waves[0].enemies[0].count == 3
+    assert sandbox_state.missing_fields == []
+    assert sandbox_state.confidence == 1.0
+
+
+def test_mapper_rejects_incremental_observation() -> None:
+    with pytest.raises(StrongholdError, match="incremental"):
+        map_stronghold_observation({"phase": "PREP", "unchanged": ["board"]})
+
+
+def test_mapper_accepts_structured_content_wrapper(observation_data: dict) -> None:
+    state = map_stronghold_observation({"structuredContent": observation_data})
+    assert state.gold == 7
+
+
+def test_action_translation_buy_and_ready() -> None:
+    wire = to_stronghold_action(BuyAction(slot=0, operator_id="op"))
+    assert wire.type == "g.buy"
+    assert wire.fields == {"slot": 0}
+
+    wire = to_stronghold_action(EndPreparationAction())
+    assert wire.type == "g.ready"
+    assert wire.fields == {"ready": True}
+
+
+def test_action_translation_deploy_and_retreat() -> None:
+    deploy = DeployAction(
+        operator_id="op",
+        piece_uid=201,
+        position=GridPosition(row=9, col=2),
+        direction=Direction.UP,
+    )
+    wire = to_stronghold_action(deploy)
+    assert wire.type == "g.move"
+    assert wire.fields["uid"] == 201
+    assert wire.fields["dir"] == "UP"
+    assert wire.fields["to"] == {"area": "board", "row": 9, "col": 2}
+
+    retreat = RetreatAction(piece_uid=203)
+    wire = to_stronghold_action(retreat)
+    assert wire.type == "g.move"
+    assert wire.fields == {"uid": 203, "to": {"area": "hand"}}
+
+
+def test_action_translation_equip() -> None:
+    wire = to_stronghold_action(
+        EquipAction(
+            equipment_id="item.example.blade",
+            operator_id="chess.example.defender",
+            item_uid=301,
+            target_uid=203,
+        )
+    )
+    assert wire.type == "g.equip"
+    assert wire.fields == {"itemUid": 301, "targetUid": 203}
+
+
+def test_action_translation_requires_uid() -> None:
+    with pytest.raises(StrongholdActionError, match="uid"):
+        to_stronghold_action(SellAction(operator_id="op"))
+
+
+def test_adapter_observe_and_act(observation_data: dict) -> None:
+    transport = FakeTransport(observation_data)
+    adapter = StrongholdAdapter(transport)
+
+    async def run() -> GameState:
+        state = await adapter.observe()
+        response = await adapter.act(BuyAction(slot=0))
+        assert response["ok"] is True
+        return state
+
+    state = asyncio.run(run())
+    assert state.gold == 7
+    observe_call, action_call = transport.calls
+    assert observe_call == ("stronghold_observe", {"detail": "full"})
+    assert action_call[0] == "stronghold_action"
+    assert action_call[1]["type"] == "g.buy"
+    assert action_call[1]["fields"] == {"slot": 0}
+    assert action_call[1]["waitForReply"] is True

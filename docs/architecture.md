@@ -1,0 +1,190 @@
+# 架构与模块边界
+
+本文说明代码如何分层、数据契约在哪里、哪些部分仍是占位实现。规划背景见 [`plan.md`](plan.md)。
+
+## 1. 目标与非目标
+
+目标：
+
+- 沙盒中完整复现休整期与作战期，用模拟结果作为训练反馈。
+- PC 端只读同步局面，向玩家输出可解释建议。
+- 位置与朝向作为一等决策变量。
+- 知识库、模拟器规则、识别 ROI 都带版本。
+
+非目标（当前阶段）：
+
+- 不代替玩家操作，不向官方客户端发送输入。
+- 不在模拟器未校准前输出“看起来合理”的战斗结果。
+- 不在阶段 0 引入图数据库、向量库或复杂策略网络。
+
+## 2. 分层
+
+```text
+schemas/          数据契约（无业务依赖）
+simulator/        敌人属性计算 + 战斗模拟边界
+knowledge/        版本化实体/关系库
+decision/         特征 → 候选 → 硬约束 → 排序
+sandbox/          stronghold-mcp observation/action 适配
+pc/               截图、坐标、命中测试、视觉锚定、增量同步边界
+presentation/     终端呈现
+cli.py            组合根
+```
+
+依赖方向：
+
+```text
+cli ──► sandbox ──► schemas
+ │        │
+ ├──────► decision ──► schemas
+ ├──────► simulator ──► schemas
+ ├──────► knowledge ──► schemas
+ └──────► presentation ──► decision / schemas
+```
+
+`schemas` 不导入任何其他业务包。适配器只负责“外部数据 ↔ `GameState` / `Action`”，决策层不感知数据来源。
+
+## 3. 模块职责
+
+| 模块 | 职责 | 当前状态 |
+|---|---|---|
+| `schemas/state.py` | 统一状态帧、棋子、商店、盟约、装备、波次 | 可用 |
+| `schemas/action.py` | 判别联合动作；支持位置与朝向 | 可用 |
+| `schemas/enemy.py` | 敌人基础属性、倍率表、绝对覆盖 | 可用 |
+| `schemas/simulation.py` | 模拟结果、击杀/漏怪事件、校准记录 | 可用 |
+| `simulator/enemy_stats.py` | 生效属性计算与解释行 | 可用 |
+| `simulator/engine.py` | `BattleSimulator` 协议与显式占位实现 | 阶段 1 |
+| `simulator/reference.py` | Node 参考模拟桥 | 阶段 1 |
+| `sandbox/stronghold.py` | observation 映射、动作翻译 | 可用，待 live 验证 |
+| `sandbox/mcp_transport.py` | MCP stdio 客户端（可选依赖） | 可用，待 live 验证 |
+| `decision/features.py` | 决策特征 | 可用 |
+| `decision/candidates.py` | 规则候选生成 | 阶段 0 启发式 |
+| `decision/rules.py` | 硬约束与经济假设 | 可用，费用待校准 |
+| `decision/pipeline.py` | 过滤、排序、去重展示 | 可用 |
+| `knowledge/store.py` | SQLite 实体/关系/版本检索 | 可用 |
+| `pc/geometry.py` | 物理/逻辑坐标转换 | 可用 |
+| `pc/input.py` | UI 矩形命中测试与点击语义化 | 可用 |
+| `pc/capture.py` | mss 客户区截图；PrintWindow 占位 | 部分 |
+| `pc/vision.py` | 模板/OCR/锚定协议 | 阶段 3 |
+| `pc/sync.py` | 保守增量同步状态机 | 阶段 3 |
+| `presentation/terminal.py` | Rich 表格输出 | 可用 |
+
+## 4. 统一状态帧
+
+`GameState` 是唯一跨层状态契约，关键字段：
+
+- 阶段/回合/剩余时间；
+- 资金、等级、生命、部署数/上限；
+- 商店、手牌、场上棋子（含 `row/col/direction`）；
+- 盟约实时层数、装备、策略；
+- 下一波敌人、玩家列表；
+- 来源、数据版本、观察时间、revision；
+- 置信度与缺失字段。
+
+不变量：
+
+- 场上棋子必须有位置和朝向；
+- 手牌棋子不得带位置；
+- 同一格不能有两个棋子；
+- 棋子 uid 在全局唯一；
+- 棋盘边界已知时，场上位置必须在边界内；
+- 商店可用槽位唯一。
+
+PC 端状态字段不完整时，适配器应写入 `missing_fields` 并降低 `confidence`，而不是猜测。
+
+## 5. 动作与适配
+
+统一动作：
+
+| 动作 | 关键字段 | stronghold 映射 |
+|---|---|---|
+| `buy` | `slot` | `g.buy {slot}` |
+| `sell` | `operator_id` / `piece_uid` | `g.sell {uid}` |
+| `refresh` | — | `g.refresh` |
+| `level_up` | — | `g.levelUp` |
+| `equip` | `equipment_id` / `item_uid`, `operator_id` / `target_uid` | `g.equip {itemUid,targetUid}` |
+| `deploy` | `piece_uid`, `position`, `direction` | `g.move {uid,to:{area:"board",row,col},dir}` |
+| `move` | `piece_uid`, `position`, `direction` | 同上 |
+| `retreat` | `piece_uid`, `hand_index?` | `g.move {uid,to:{area:"hand",...}}` |
+| `end_preparation` | — | `g.ready {ready:true}` |
+
+动作翻译层要求沙盒 uid；因此决策前必须消费最新 observation。PC 端没有 uid 时，动作保留 `operator_id`，由 PC 适配器在阶段 3 解决。
+
+## 6. 敌人属性计算
+
+生效属性：
+
+```text
+value = override
+      if override exists
+      else base * difficulty * mode * players * profile_custom * request_custom
+```
+
+说明：
+
+- `request_custom` 只作用于 HP/ATK/DEF/RES，不改变攻击间隔与移速。
+- `res` 最终上限 100。
+- 缺少难度/模式/人数键时显式报错，不回退默认值。
+- 每次输出保留综合倍率、覆盖字段与 data version，便于复核。
+
+示例：
+
+```powershell
+ark-gamer enemy stats --id enemy.example.husk --difficulty hard --mode challenge --players 2 --custom 1.1
+```
+
+## 7. 模拟器边界
+
+阶段 0/1 不伪造战斗结果：
+
+- `PlaceholderSimulator.simulate()` 抛 `SimulatorNotAvailableError`。
+- `NodeReferenceSimulator` 只保留接口，不调用未锁定版本的 Node 代码。
+- 模拟器接入后，`SimulationResult` 必须包含 `simulator_version`、`fidelity`、`seed` 与警告。
+- 校准记录 `CalibrationRecord` 对比预测与实际漏怪/扣血。
+
+这样做是为了保护训练反馈：一个未校准但“看起来合理”的结果，比显式失败更危险。
+
+## 8. 沙盒数据流
+
+```text
+stronghold-mcp
+  └─ stronghold_observe (detail=full)
+       └─ map_stronghold_observation
+            └─ GameState
+                 ├─ DecisionPipeline → ScoredAction
+                 └─ to_stronghold_action → stronghold_action {type, fields}
+```
+
+阶段 0 明确不支持增量 observation；遇到 `unchanged` 会报错并要求全量重取。这样可以避免把局部帧误当成完整局面。
+
+## 9. PC 端数据流
+
+```text
+窗口句柄 → Win32 客户区几何
+   ├─ mss/PrintWindow 截图 → ROI → 模板/OCR 锚定 → 字段
+   └─ Raw Input 点击 → 屏幕坐标 → 客户区坐标 → 命中测试 → 语义事件
+                                                       │
+                        视觉锚定状态 + 增量事件 → 状态同步 → GameState
+```
+
+同步策略：
+
+- 视觉锚定得到绝对状态；
+- 每个语义事件先经过命中测试与规则校验；
+- 无法解释的事件或界面漂移 → `SyncStatus.STALE`，要求重新锚定；
+- 阶段 0/3 不实现事件 reducer 时，所有点击都被视为未解释事件。
+
+## 10. 失败与降级
+
+| 场景 | 行为 |
+|---|---|
+| observation 缺字段 | 记录 `missing_fields`，降低 confidence，不猜测 |
+| 动作缺 uid | 动作翻译报错，提示先观察 |
+| 游戏拒绝动作 | `StrongholdActionError`，不静默成功 |
+| 模拟器未实现 | 显式异常，CLI 退出码 2 |
+| 棋盘边界未知 | 不生成部署候选，保留撤退/购买/结束等动作 |
+| PC 坐标漂移 | 标记 stale，要求重新视觉锚定 |
+| 知识库旧版本 | 默认只查最新版本，可显式指定版本 |
+
+## 11. 版本基线
+
+规划稿面向 stronghold-mcp / Stronghold-Protocol 0.3.x。上游 0.4.0 已于 2026-11-15 发布，字段与规则差异尚未锁定；见 [ADR-0003](adr/0003-upstream-version-pinning.md)。

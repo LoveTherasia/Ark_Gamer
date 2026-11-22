@@ -1,0 +1,221 @@
+# Ark Gamer · 卫戍协议智能体助手
+
+面向《明日方舟》卫戍协议玩法的智能体助手：先在沙盒中完整复现游玩与战斗结算，让模型基于“当前局面 + 模拟结果”学习决策；再在 PC 端真实对局中做**只读**局面同步与实时建议。
+
+> v0.1.0 工程骨架 · 阶段 0 进行中
+>
+> 这是陪玩辅助，不是代打。PC 端只读：不注入、不修改游戏、不发送输入、不对抗反作弊。
+
+---
+
+## 1. 项目定位
+
+系统只做三件事：
+
+1. **把局面讲清楚**：策略、资金、商店、手牌、站位、朝向、盟约层数、装备、下一波敌人。
+2. **把结果算出来**：在本地模拟器中复现战斗，作为训练反馈与建议依据。
+3. **把建议给出来**：规则、知识库与模拟结果共同产生可解释的候选建议。
+
+不做的事：
+
+- 不代替玩家操作，不向官方客户端发送输入。
+- 不使用人工“威胁标签”作为训练信号；反馈来自模拟结果与真实结算校准。
+- 不把静态敌人血量写死；所有模拟必须使用当前难度/模式/人数/倍率下的**生效属性**。
+
+---
+
+## 2. 当前实现状态
+
+| 模块 | 状态 | 说明 |
+|---|---|---|
+| 统一数据契约 | ✅ | Pydantic v2：状态帧、动作空间、敌人、模拟结果、校准记录 |
+| 敌人属性计算 | ✅ | 难度 × 模式 × 人数 × 自定义倍率 + 绝对覆盖，可解释输出 |
+| stronghold-mcp 接入 | 🟡 | 观察映射、动作翻译、MCP stdio 传输已实现；待连接真实服务器验证 |
+| 决策层 | 🟡 | 规则候选生成 + 硬约束 + 排序；LLM/RAG 与模拟反馈待接入 |
+| 知识库 | ✅ | SQLite 实体/关系表，版本为强制检索条件 |
+| 战斗模拟器 | ⛔ | 阶段 1；当前显式报错，不返回伪结果 |
+| PC 端视觉/行为 | 🟡 | 坐标转换、命中测试、截图接口与 mss 基础后端；Raw Input/OCR 待阶段 3 |
+| 呈现层 | ✅ | Rich 终端输出；覆盖窗口待 P2 |
+
+---
+
+## 3. 快速开始
+
+要求 Python 3.11+。Windows PowerShell：
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+
+ark-gamer info
+ark-gamer enemy stats --id enemy.example.husk --difficulty hard --mode challenge --players 2 --custom 1.1
+ark-gamer decision demo
+ark-gamer knowledge import
+ark-gamer knowledge search 先锋
+pytest
+```
+
+`enemy stats` 会显示每个属性的基础值、综合倍率和生效值。示例目录是**结构示例**，不是游戏真实数值。
+
+### 连接 stronghold-mcp（阶段 0 验收路径）
+
+`stronghold-mcp` 是 Node.js MCP 服务，不是 Python 包。先按它的 README 启动 driver/MCP，然后：
+
+```powershell
+python -m pip install -e ".[sandbox]"
+
+ark-gamer sandbox probe --command node --arg C:/tools/stronghold-mcp/mcp/index.js
+ark-gamer sandbox observe --command node --arg C:/tools/stronghold-mcp/mcp/index.js
+```
+
+默认会先调用 `stronghold_connect`。如果 MCP 客户端配置里已经自动连接，可加 `--no-connect`。
+
+验证一个动作（默认 dry-run，不发给游戏）：
+
+```powershell
+ark-gamer sandbox act --action '{\"kind\":\"buy\",\"slot\":0}' --command node --arg C:/tools/stronghold-mcp/mcp/index.js
+```
+
+确认动作合法后加 `--send` 才真正发送。发送动作会改变训练房/对局状态，请自行确认目标房间。
+
+---
+
+## 4. 架构
+
+```text
+┌─────────────────────────────────────────────────────────────┐
+│ 知识库层：实体表 + 关系表 + 版本字段 + 检索接口              │
+└──────────────────────┬──────────────────────────────────────┘
+                       │ 关系子图 / 版本过滤
+┌──────────────────────▼──────────────────────────────────────┐
+│ 决策层：特征 → 检索 → 候选 → 硬约束 → 排序 → 理由          │
+└──────────────────────┬──────────────────────────────────────┘
+                       │ GameState / Action
+┌──────────────────────▼──────────────────────────────────────┐
+│ 数据接入层                                                   │
+│  A. stronghold-mcp：observation + 协议动作                   │
+│  B. 本地模拟器：敌人属性 + 战斗结算 + 校准                   │
+│  C. PC 端：视觉锚定 + Raw Input + 命中测试 + 增量同步        │
+└──────────────────────┬──────────────────────────────────────┘
+                       │ 结构化建议
+┌──────────────────────▼──────────────────────────────────────┐
+│ 呈现层：终端/副屏 → 透明覆盖窗口；人机回环纠正               │
+└─────────────────────────────────────────────────────────────┘
+```
+
+关键解耦：
+
+- 数据接入层向上只提供 `GameState`；决策层不关心数据来自沙盒还是 PC。
+- 动作统一为 `Action`，再由各适配器翻译成 `g.buy` / `g.move` / `g.ready` 等协议动作。
+- 模拟器是独立边界；未校准前显式失败，避免污染训练反馈。
+- 知识库所有读取都带版本条件，旧期次数据不会污染新对局。
+
+更完整的边界说明见 [`docs/architecture.md`](docs/architecture.md)，数据契约见 [`docs/schema.md`](docs/schema.md)。
+
+---
+
+## 5. 仓库结构
+
+```text
+Ark_Gamer/
+├── src/ark_gamer/
+│   ├── schemas/        # 状态、动作、敌人、模拟结果（Pydantic v2）
+│   ├── simulator/      # 敌人属性计算；战斗模拟器边界
+│   ├── sandbox/        # stronghold-mcp observation/action 适配
+│   ├── decision/       # 特征、候选、硬约束、排序
+│   ├── knowledge/      # SQLite 版本化实体/关系库
+│   ├── pc/             # 坐标、命中测试、截图、视觉、增量同步边界
+│   ├── presentation/   # Rich 终端呈现
+│   └── cli.py          # ark-gamer 命令
+├── data/
+│   ├── examples/       # 结构示例（非真实游戏数值）
+│   ├── knowledge/      # 知识库 seed；本地 db 不入库
+│   ├── raw/            # 原始数据（不入库）
+│   └── processed/      # 处理后数据（不入库）
+├── docs/               # 规划、架构、路线图、开发与合规
+├── tests/
+├── .github/workflows/  # CI
+└── pyproject.toml
+```
+
+---
+
+## 6. 统一状态与动作
+
+状态帧 `GameState` 同时表达绝对状态和来源质量：
+
+- `phase / round / seconds_left`
+- `gold / level / life / deploy_count / deploy_limit`
+- `shop / hand / board_pieces / bonds / equipment / strategy`
+- `waves / players`
+- `source / data_version / observed_at / revision`
+- `confidence / missing_fields`
+
+动作空间支持 `(干员, 行, 列, 朝向)` 联合部署，以及购买、出售、刷新、升级、装备、撤退、移动、结束休整期。
+
+沙盒动作要求 `piece_uid` / `item_uid` / `target_uid`，这些由最新 observation 提供。阶段 0 的决策候选生成器只生成合法候选，不做完整组合搜索。
+
+---
+
+## 7. 数据与版本基线
+
+- 规划稿 `v0.2` 以 **stronghold-mcp 0.3.x / Stronghold-Protocol 0.3.x** 为基线。
+- 上游 `Stronghold-Protocol` 已于 2026-11-15 发布 **0.4.0（规程·序列Ⅰ）**；本项目尚未锁定 0.4.0 的字段与规则差异。
+- 适配层的 MCP 工具名与 observation 字段于 **2026-11-22** 对照 stronghold-mcp README/源码核对；**尚未连接真实服务器完成 live 验证**。
+- 阶段 0 必须先产出：真实字段清单、版本锁定、敌人属性计算表、schema v0.1 确认记录。
+
+因此：示例数据只用于验证结构；任何真实训练/建议都必须先确认目标服务器版本。
+
+---
+
+## 8. 安全与合规
+
+- PC 端只读：不注入、不修改游戏文件、不发送鼠标/键盘输入、不对抗反作弊。
+- 截图、对局记录、OCR 结果可能包含个人信息，默认只存本地，且已被 `.gitignore` 排除。
+- 凭据只从环境变量/`.env` 读取，不写入仓库；`.env` 不入库。
+- 本仓库暂未选择开源许可证。上游项目许可不同：
+  - `stronghold-mcp`：MIT
+  - `Stronghold-Protocol`：GPL-3.0-or-later
+  - 《明日方舟》相关名称、美术、音频、数据归原权利人，不适用上述代码许可。
+- 如后续引入上游代码或数据，必须保留其许可、NOTICE 与版本声明。详见 [`docs/compliance.md`](docs/compliance.md)。
+
+使用本工具即表示你自行确认目标游戏/服务器的规则与当地法律边界。
+
+---
+
+## 9. 路线图
+
+| 优先级 | 里程碑 | 状态 |
+|---|---|---|
+| P0 | 沙盒连通与敌人属性计算 | 🟡 代码就绪，待 live 验证 |
+| P0 | 模拟器校准 | ⛔ 阶段 1 |
+| P1 | 沙盒训练闭环 | ⛔ |
+| P1 | 知识库 v0.1 + 决策流水线 | 🟡 知识库/规则候选已就绪 |
+| P2 | PC 端最小状态同步 | ⛔ 阶段 3 |
+| P2 | 实时辅助 MVP | ⛔ |
+| P3 | 覆盖窗口与扩展 | ⛔ |
+
+详细拆解与验收判据见 [`docs/roadmap.md`](docs/roadmap.md)。
+
+---
+
+## 10. 文档
+
+- [规划稿 v0.2](docs/plan.md)
+- [架构与模块边界](docs/architecture.md)
+- [数据契约](docs/schema.md)
+- [阶段与里程碑](docs/roadmap.md)
+- [开发指南](docs/development.md)
+- [合规与安全边界](docs/compliance.md)
+- [ADR：src 布局与 schema-first](docs/adr/0001-src-layout-and-schema-first.md)
+- [ADR：PC 端只读适配](docs/adr/0002-read-only-pc-adapter.md)
+- [ADR：上游版本锁定](docs/adr/0003-upstream-version-pinning.md)
+
+## 11. 上游与致谢
+
+- [sganggs/Stronghold-Protocol](https://github.com/sganggs/Stronghold-Protocol)：卫戍协议：盟约的非官方同人复刻（GPL-3.0-or-later）。
+- [yuzelingsha/stronghold-mcp](https://github.com/yuzelingsha/stronghold-mcp)：浏览器玩家协议的 MCP 桥接（MIT）。
+- PRTS 与社区资料：用于规则核对与数据整理。
+
+本项目是非官方、非商业的玩家工具，与鹰角网络、Yostar 及上述项目维护者无隶属或授权关系。

@@ -1,0 +1,133 @@
+{
+  "version": "example-2026-11",
+  "entities": [
+    {
+      "entity_id": "operator.example.vanguard",
+      "kind": "operator",
+      "name": "示例先锋",
+      "version": "example-2026-11",
+      "tags": ["example", "先锋", "cost:3"],
+      "data": {
+        "cost": 3,
+        "class": "先锋",
+        "bonds": ["bond.example.assault"],
+        "note": "结构示例，不是游戏真实数据。"
+      }
+    },
+    {
+      "entity_id": "operator.example.caster",
+      "kind": "operator",
+      "name": "示例术师",
+      "version": "example-2026-11",
+      "tags": ["example", "术师", "cost:4"],
+      "data": {
+        "cost": 4,
+        "class": "术师",
+        "bonds": ["bond.example.caster"]
+      }
+    },
+    {
+      "entity_id": "bond.example.assault",
+      "kind": "bond",
+      "name": "示例盟约·突击",
+      "version": "example-2026-11",
+      "tags": ["example", "盟约", "攻击"],
+      "data": {
+        "thresholds": [1, 3, 5],
+        "params": {"atk_bonus": [0.1, 0.2, 0.35]}
+      }
+    },
+    {
+      "entity_id": "bond.example.caster",
+      "kind": "bond",
+      "name": "示例盟约·术法",
+      "version": "example-2026-11",
+      "tags": ["example", "盟约", "法术"],
+      "data": {
+        "thresholds": [1, 2, 4]
+      }
+    },
+    {
+      "entity_id": "strategy.example.tempo",
+      "kind": "strategy",
+      "name": "示例策略·节奏",
+      "version": "example-2026-11",
+      "tags": ["example", "策略", "经济"],
+      "data": {
+        "summary": "结构示例，用于验证版本化检索。"
+      }
+    },
+    {
+      "entity_id": "equipment.example.blade",
+      "kind": "equipment",
+      "name": "示例装备·刃",
+      "version": "example-2026-11",
+      "tags": ["example", "装备", "攻击"],
+      "data": {
+        "slot": "weapon"
+      }
+    },
+    {
+      "entity_id": "mechanic.example.positioning",
+      "kind": "mechanic",
+      "name": "位置与朝向",
+      "version": "example-2026-11",
+      "tags": ["example", "机制", "站位"],
+      "data": {
+        "summary": "部署位置与朝向是一等决策变量。"
+      }
+    }
+  ],
+  "relations": [
+    {
+      "relation_id": "rel.example.vanguard.assault",
+      "source_id": "operator.example.vanguard",
+      "target_id": "bond.example.assault",
+      "kind": "contributes_to_bond",
+      "version": "example-2026-11",
+      "data": {
+        "note": "结构示例"
+      }
+    },
+    {
+      "relation_id": "rel.example.caster.caster_bond",
+      "source_id": "operator.example.caster",
+      "target_id": "bond.example.caster",
+      "kind": "contributes_to_bond",
+      "version": "example-2026-11",
+      "data": {
+        "note": "结构示例"
+      }
+    },
+    {
+      "relation_id": "rel.example.tempo.assault",
+      "source_id": "strategy.example.tempo",
+      "target_id": "bond.example.assault",
+      "kind": "strategy_synergy",
+      "version": "example-2026-11",
+      "data": {
+        "note": "结构示例"
+      }
+    },
+    {
+      "relation_id": "rel.example.blade.vanguard",
+      "source_id": "equipment.example.blade",
+      "target_id": "operator.example.vanguard",
+      "kind": "recommended_on",
+      "version": "example-2026-11",
+      "data": {
+        "note": "结构示例"
+      }
+    },
+    {
+      "relation_id": "rel.example.positioning.vanguard",
+      "source_id": "mechanic.example.positioning",
+      "target_id": "operator.example.vanguard",
+      "kind": "applies_to",
+      "version": "example-2026-11",
+      "data": {
+        "note": "结构示例"
+      }
+    }
+  ]
+}

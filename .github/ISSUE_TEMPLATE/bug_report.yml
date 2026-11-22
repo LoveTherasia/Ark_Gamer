@@ -1,0 +1,53 @@
+name: Bug report
+description: 报告可复现的问题（请先脱敏）
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        不要附加 `.env`、截图、Cookie、重连 token、玩家名或完整对局日志。
+        如果是 PC 端识别问题，请描述场景并附最小脱敏信息。
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 实际行为与预期行为。
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 运行 ...
+        2. 执行 ...
+        3. 看到 ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: ark-gamer 版本 / commit
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 环境
+      description: 操作系统、Python、stronghold-mcp / Stronghold-Protocol 版本
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 脱敏日志
+      description: 请删除凭据、token、玩家名、房间号。
+      render: text
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: 确认
+      options:
+        - label: 我已删除凭据、token、截图与个人信息
+          required: true

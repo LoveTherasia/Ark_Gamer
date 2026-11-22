@@ -1,0 +1,127 @@
+# 数据契约
+
+所有契约定义在 `src/ark_gamer/schemas/`，使用 Pydantic v2。本文是速查；字段级实现以代码为准。
+
+## 1. 版本字段
+
+| 字段 | 含义 | 当前值 |
+|---|---|---|
+| `schema_version` | 本仓库数据契约版本 | `0.1.0` |
+| `data_version` | 游戏/期次/数据包版本 | 示例 `example-2026-11` |
+| `profile_id` | 敌人倍率档位 ID | 示例 `example-default` |
+| `simulator_version` | 模拟器版本 | 占位 |
+| `version` | 知识库 bundle 版本 | 示例 `example-2026-11` |
+
+规则：
+
+- 所有知识库读取必须带版本；未指定时默认最新版本。
+- 训练轨迹、模拟结果、校准记录必须记录所用版本。
+- 旧版本数据不得静默混入新对局建议。
+
+## 2. `GameState`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `phase` | `preparation/combat/settlement/unknown` | 当前阶段 |
+| `round` | int | 回合 |
+| `seconds_left` | float? | 决策窗口剩余时间 |
+| `gold` | int | 资金 |
+| `level` | int | 商店/队伍等级 |
+| `life` / `max_life` | int? | 目标生命 |
+| `deploy_count` / `deploy_limit` | int? | 部署数/上限 |
+| `board` | `BoardSpec` | 行/列/全局偏移 |
+| `shop` | `ShopOffer[]` | 可购买槽位 |
+| `hand` | `PieceState[]` | 手牌（无位置） |
+| `board_pieces` | `PieceState[]` | 场上（位置+朝向） |
+| `bonds` | `BondState[]` | 盟约层数 |
+| `equipment` | `EquipmentState[]` | 装备与持有者 |
+| `strategy` | `StrategyState?` | 当前策略 |
+| `players` | `PlayerState[]` | 联机座位 |
+| `waves` | `WaveSpec[]` | 敌人波次 |
+| `source` | `sandbox/pc/replay/manual` | 来源 |
+| `confidence` | 0..1 | 字段可信度 |
+| `missing_fields` | string[] | 明确缺失的字段 |
+| `raw` | object | 调试用原始帧（默认关闭） |
+
+`PieceState` 关键字段：`uid`、`operator_id`、`name`、`cost`、`rarity`、`elite`、`equipment_ids`、`position`、`direction`。
+
+`BoardSpec` 默认示例：Stronghold `r0,r1,c0,c1 = 9,12,2,10`，即 4 行 × 9 列，偏移 `(9, 2)`。
+
+## 3. 动作
+
+动作是判别联合，`kind` 决定模型：
+
+```json
+{"kind": "buy", "slot": 0}
+{"kind": "deploy", "operator_id": "chess.example.guard", "piece_uid": 201, "position": {"row": 9, "col": 2}, "direction": "up"}
+{"kind": "equip", "equipment_id": "item.example.blade", "operator_id": "chess.example.defender", "item_uid": 301, "target_uid": 203}
+{"kind": "end_preparation"}
+```
+
+硬约束：
+
+- 仅休整期可执行准备动作；
+- 购买需槽位存在、可购买、资金足够；
+- 升级费用必须显式配置，否则拒绝判定；
+- 部署位置必须在棋盘内且未被占用；
+- 朝向必须是四方向之一；`unknown` 只允许存在于状态，不允许用于动作；
+- 部署数达到上限时拒绝新部署；
+- 出售/装备目标必须存在；同名多实例时必须提供 uid。
+
+## 4. 敌人与倍率
+
+```text
+effective = override or base × difficulty × mode × players × profile_custom × request_custom
+```
+
+`StatMultipliers` 按属性分别定义：`hp/atk/defense/res/attack_interval/move_speed`。`request_custom` 只作用于 HP/ATK/DEF/RES。
+
+`EnemyCatalog`：
+
+```json
+{
+  "schema_version": "0.1.0",
+  "data_version": "example-2026-11",
+  "profile": { "profile_id": "example-default", "difficulty": {}, "mode": {}, "players": {}, "overrides": {} },
+  "enemies": [{ "enemy_id": "enemy.example.husk", "base": { "hp": 1000 } }]
+}
+```
+
+示例文件：[`data/examples/enemy_catalog.example.json`](../data/examples/enemy_catalog.example.json)。示例数值不是游戏真实数值。
+
+## 5. 模拟结果
+
+`SimulationResult`：
+
+- `simulator_version`、`fidelity`、`seed`；
+- `outcome`：win/partial/fail/unknown；
+- `kills[]`、`leaks[]`；
+- `hp_lost`、`surviving_enemies`、`warnings[]`。
+
+`CalibrationRecord` 保存预测结果与实际漏怪/扣血，派生 `hp_lost_delta` 与 `leak_delta`。阶段 1 才允许填入真实数据。
+
+## 6. 知识库
+
+SQLite 表：
+
+- `entities(entity_id, kind, name, version, tags_json, data_json, updated_at)`
+- `relations(relation_id, source_id, target_id, kind, version, data_json, updated_at)`
+- `meta(key, value)`
+
+`kind`：operator/bond/strategy/equipment/enemy/mechanic/other。
+
+检索：
+
+```powershell
+ark-gamer knowledge import
+ark-gamer knowledge search 先锋
+ark-gamer knowledge graph operator.example.vanguard --depth 2
+```
+
+## 7. Schema 演进规则
+
+1. 新增字段必须有默认值，或在同一 PR 内更新所有构造点与示例。
+2. 删除/重命名字段必须提升 `schema_version`，并写迁移说明。
+3. 适配器不得用 `model_construct` 绕过校验来“修复”外部数据。
+4. 外部字段缺失时写 `missing_fields`，不使用猜测值。
+5. 示例数据必须标注“非真实游戏数据”。

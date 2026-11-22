@@ -1,0 +1,127 @@
+{
+  "schema_version": "0.1.0",
+  "data_version": "example-2026-11",
+  "profile": {
+    "profile_id": "example-default",
+    "data_version": "example-2026-11",
+    "difficulty": {
+      "normal": {
+        "hp": 1.0,
+        "atk": 1.0,
+        "defense": 1.0,
+        "res": 1.0,
+        "attack_interval": 1.0,
+        "move_speed": 1.0
+      },
+      "hard": {
+        "hp": 1.25,
+        "atk": 1.2,
+        "defense": 1.1,
+        "res": 1.0,
+        "attack_interval": 1.0,
+        "move_speed": 1.0
+      }
+    },
+    "mode": {
+      "standard": {
+        "hp": 1.0,
+        "atk": 1.0,
+        "defense": 1.0,
+        "res": 1.0,
+        "attack_interval": 1.0,
+        "move_speed": 1.0
+      },
+      "challenge": {
+        "hp": 1.2,
+        "atk": 1.1,
+        "defense": 1.0,
+        "res": 1.0,
+        "attack_interval": 1.0,
+        "move_speed": 1.0
+      }
+    },
+    "players": {
+      "1": {
+        "hp": 1.0,
+        "atk": 1.0,
+        "defense": 1.0,
+        "res": 1.0,
+        "attack_interval": 1.0,
+        "move_speed": 1.0
+      },
+      "2": {
+        "hp": 1.5,
+        "atk": 1.2,
+        "defense": 1.0,
+        "res": 1.0,
+        "attack_interval": 1.0,
+        "move_speed": 1.0
+      },
+      "3": {
+        "hp": 1.8,
+        "atk": 1.3,
+        "defense": 1.0,
+        "res": 1.0,
+        "attack_interval": 1.0,
+        "move_speed": 1.0
+      },
+      "4": {
+        "hp": 2.0,
+        "atk": 1.4,
+        "defense": 1.0,
+        "res": 1.0,
+        "attack_interval": 1.0,
+        "move_speed": 1.0
+      }
+    },
+    "custom": {
+      "hp": 1.0,
+      "atk": 1.0,
+      "defense": 1.0,
+      "res": 1.0,
+      "attack_interval": 1.0,
+      "move_speed": 1.0
+    },
+    "overrides": {
+      "enemy.example.boss": {
+        "hp": 5000.0
+      }
+    }
+  },
+  "enemies": [
+    {
+      "enemy_id": "enemy.example.husk",
+      "name": "示例敌人·壳",
+      "base": {
+        "hp": 1000,
+        "atk": 100,
+        "defense": 50,
+        "res": 10,
+        "attack_interval": 1.2,
+        "move_speed": 1.0,
+        "block": 1,
+        "weight": 1,
+        "tags": ["ground"]
+      },
+      "tags": ["example", "ground"],
+      "notes": "结构示例，不是游戏真实数值。"
+    },
+    {
+      "enemy_id": "enemy.example.boss",
+      "name": "示例领袖",
+      "base": {
+        "hp": 4000,
+        "atk": 500,
+        "defense": 200,
+        "res": 30,
+        "attack_interval": 2.0,
+        "move_speed": 0.8,
+        "block": 3,
+        "weight": 5,
+        "tags": ["boss"]
+      },
+      "tags": ["example", "boss"],
+      "notes": "结构示例；hp 由 profile.overrides 覆盖。"
+    }
+  ]
+}

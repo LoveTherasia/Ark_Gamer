@@ -1,0 +1,57 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.eggs/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.pre-commit-cache/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Local data, captures and generated artifacts
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/captures/*
+!data/captures/.gitkeep
+data/knowledge/*.db
+data/knowledge/*.db-*
+artifacts/
+logs/
+*.log
+*.jsonl
+
+# Screenshots / recordings / model weights
+*.png
+*.jpg
+*.jpeg
+*.bmp
+*.webp
+*.mp4
+*.mkv
+*.onnx
+*.pt
+*.pth
+*.safetensors
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

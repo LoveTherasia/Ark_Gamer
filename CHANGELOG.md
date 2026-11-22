@@ -1,0 +1,25 @@
+# Changelog
+
+所有重要变更记录在此。格式参考 Keep a Changelog；版本遵循语义化版本。
+
+## [0.1.0] - 2026-11-22
+
+### Added
+
+- 初始化 Python 工程骨架（`src/ark_gamer`、pyproject、ruff、pytest、pre-commit、CI）。
+- Pydantic v2 数据契约：`GameState`、`Action`、`EnemyDefinition`、`ScalingProfile`、`SimulationResult`、`CalibrationRecord`。
+- 敌人生效属性计算：难度 × 模式 × 人数 × 自定义倍率 + 绝对覆盖，支持 CLI 解释输出。
+- stronghold-mcp 适配：`stronghold_observe` observation 映射、`stronghold_action` 动作翻译、MCP stdio 传输。
+- 阶段 0 决策层：特征提取、规则候选、硬约束、排序、终端呈现。
+- 版本化 SQLite 知识库：实体/关系导入、按版本检索、关系子图。
+- PC 端基础：物理/逻辑坐标转换、UI 矩形命中测试、mss 截图接口、保守增量同步状态机。
+- 文档：规划稿、架构、schema、路线图、开发指南、合规、ADR。
+- 示例数据与 50 项测试。
+
+### Known limitations
+
+- 战斗模拟器未实现（阶段 1），调用时显式报错。
+- stronghold-mcp 适配尚未连接真实服务器验证。
+- 上游已发布 0.4.0，本项目仍以规划稿的 0.3.x 为基线。
+- Raw Input / OCR / 透明覆盖窗口未实现（阶段 3+）。
+- 决策层尚未接入知识检索、LLM 理由生成与模拟反馈。
