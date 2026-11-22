@@ -240,7 +240,8 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
         if not isinstance(raw, dict):
             continue
         bb = _numeric_bb(raw.get("bb"))
-        bb_str = raw.get("bbStr") if isinstance(raw.get("bbStr"), dict) else {}
+        bb_str_raw = raw.get("bbStr")
+        bb_str: dict[str, Any] = bb_str_raw if isinstance(bb_str_raw, dict) else {}
         summon_key = bb_str.get("enemy_key") or bb_str.get("summon_enemy_key")
         if not isinstance(summon_key, str):
             summon_key = None
