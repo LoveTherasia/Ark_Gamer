@@ -490,6 +490,7 @@ class DeterministicBattleSimulator:
                     or skill.fear > 0
                     or skill.damage > 0
                     or skill.hit_times > 1
+                    or skill.summon_key is not None
                 )
                 buff_capable = (
                     skill.atk_pct != 0
@@ -521,6 +522,19 @@ class DeterministicBattleSimulator:
             buffed = _apply_enemy_buff(enemy, skill, time_s)
             if skill.heal_ratio > 0:
                 enemy.hp = min(enemy.max_hp, enemy.hp + enemy.max_hp * skill.heal_ratio)
+            summoned = False
+            if skill.summon_key:
+                summon_spec = next(
+                    (spec for spec in scenario.enemies if spec.enemy_id == skill.summon_key),
+                    None,
+                )
+                if summon_spec is not None:
+                    for _ in range(skill.summon_count):
+                        child = _make_enemy_state(summon_spec, time_s)
+                        child.progress = enemy.progress
+                        enemies.append(child)
+                    summoned = True
+                    combat_events.add(f"enemy-summon:{skill.summon_key}")
             attack_capable = (
                 skill.atk_scale != 1.0
                 or skill.stun > 0
@@ -531,7 +545,7 @@ class DeterministicBattleSimulator:
                 or skill.hit_times > 1
             )
             if not attack_capable:
-                return buffed
+                return buffed or summoned
             damage_type = skill.damage_type or enemy.spec.damage_type
             for _ in range(skill.hit_times):
                 if blocker.hp <= 0:

@@ -34,6 +34,7 @@ def skill_supported(skill) -> bool:
         or skill.move_speed != 1.0
         or skill.damage_resistance
         or skill.heal_ratio
+        or skill.summon_key is not None
     )
 
 

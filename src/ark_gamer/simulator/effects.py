@@ -240,6 +240,10 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
         if not isinstance(raw, dict):
             continue
         bb = _numeric_bb(raw.get("bb"))
+        bb_str = raw.get("bbStr") if isinstance(raw.get("bbStr"), dict) else {}
+        summon_key = bb_str.get("enemy_key") or bb_str.get("summon_enemy_key")
+        if not isinstance(summon_key, str):
+            summon_key = None
         atk_scale = float(bb.get("atk_scale") or bb.get("damage_scale") or 1.0)
         stun = float(bb.get("stun") or bb.get("attack@stun") or 0.0)
         freeze = float(bb.get("freeze") or bb.get("attack@freeze") or 0.0)
@@ -272,6 +276,8 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                 move_speed=max(0.01, move_speed),
                 damage_resistance=min(1.0, max(0.0, float(bb.get("damage_resistance") or 0.0))),
                 heal_ratio=max(0.0, float(bb.get("hp_ratio") or 0.0)),
+                summon_key=summon_key,
+                summon_count=max(1, int(bb.get("count") or bb.get("cnt") or 1)),
                 bb=bb,
             )
         )

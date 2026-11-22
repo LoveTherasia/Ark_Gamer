@@ -58,7 +58,7 @@
 - ✅ PRTS 数据核对：`ark-gamer data audit-prts`；结论 `warn`，仅有 `egirShip` 描述与 2 项 `massLevel` 待确认。
 - ✅ 知识库导入 1671 实体/2223 关系（含技能 285、效果 361、驻防 249、波次 38、关卡 13）。
 - 🟡 真实完整对局尝试：第一次连续跑到第 5 回合（2/3、10/10、8/8、11/11、20/20）；第 5 回合后进入 `SP_DRAFT`，旧脚本未处理，已补 `g.choice`。第二次因旧房间/请求超时未形成有效 14 回合。
-- 🟡 离线 14 回合战斗链：8 名 6 阶干员、真实生命 28 时第 9 回合归零；生命 99 压力测试到第 12 回合归零。瓶颈是固定阵容的阻挡/索敌/漏怪控制。
+- 🟡 离线 14 回合战斗链：8 名 6 阶干员、真实生命 28 时第 9 回合归零；压力生命 999 可完成全部 14 个 wave（含第 14 回合 Boss），但后期漏怪极大（第 12/13 回合 50/59 漏）。瓶颈是固定阵容的阻挡/索敌/漏怪控制。
 - ✅ 多干员/多路径/不同 gate（效果开启）：wave1 单路线 6/6；wave5 lower 9/32、upper 14/32、split 14/32、4 干员 16/32；仍有 7–13 个敌人存活。
 - ✅ 与真实同回合战斗对比：baseline 4/5、effects 5/5，真实 5/5；effects 漏怪 0、扣血 0。
 - 🟡 校准部分通过：自动施法 predictions arts 5319/phys 2059，真实 arts 3354/phys 5544；手动开启时间扫描最优 35s，arts 2901.6/phys 4429，误差从 5450 降到 1567，但仍是诊断拟合。
@@ -105,7 +105,7 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 83 passed
+pytest: 84 passed
 ruff check: All checks passed
 ruff format --check: 101 files already formatted
 mypy (simulator/data modules): Success

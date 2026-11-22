@@ -35,31 +35,69 @@ OPERATORS = [
 ]
 
 
+def _expand_route(route: dict) -> list[GridPosition]:
+    start = route.get("start")
+    end = route.get("end")
+    if not isinstance(start, list) or not isinstance(end, list):
+        return []
+    points = [start, *(route.get("checkpoints") or []), end]
+    path: list[GridPosition] = []
+    for index in range(len(points) - 1):
+        row, col = int(points[index][0]), int(points[index][1])
+        next_row, next_col = int(points[index + 1][0]), int(points[index + 1][1])
+        if not path:
+            path.append(GridPosition(row=row, col=col))
+        while row != next_row:
+            row += 1 if next_row > row else -1
+            path.append(GridPosition(row=row, col=col))
+        while col != next_col:
+            col += 1 if next_col > col else -1
+            path.append(GridPosition(row=row, col=col))
+    return path
+
+
 def _placements(data, wave: dict) -> list[tuple[str, GridPosition, str]]:
     routes = [r for r in wave.get("routes") or [] if isinstance(r, dict)]
-    points: list[GridPosition] = []
-    for route in routes:
-        start = route.get("start")
-        end = route.get("end")
-        if not isinstance(start, list) or not isinstance(end, list):
-            continue
-        for fraction in (0.2, 0.35, 0.5, 0.65, 0.8):
-            row = round(int(start[0]) + (int(end[0]) - int(start[0])) * fraction)
-            col = round(int(start[1]) + (int(end[1]) - int(start[1])) * fraction)
-            tile = GridPosition(row=row, col=col)
-            if tile.key() not in {point.key() for point in points}:
-                points.append(tile)
-    if not points:
-        points = [GridPosition(row=9, col=5)]
+    paths = [path for path in (_expand_route(route) for route in routes) if len(path) >= 2]
+    if not paths:
+        paths = [[GridPosition(row=9, col=10), GridPosition(row=9, col=2)]]
+
+    counts: dict[str, int] = {}
+    positions: dict[str, GridPosition] = {}
+    directions: dict[str, str] = {}
+    fractions: dict[str, float] = {}
+    for path in paths:
+        for index in range(1, len(path) - 1):
+            tile = path[index]
+            next_tile = path[index + 1]
+            if tile.row < 0 or tile.col < 0:
+                continue
+            key = tile.key()
+            counts[key] = counts.get(key, 0) + 1
+            positions[key] = tile
+            fractions[key] = max(fractions.get(key, 0.0), index / max(1, len(path) - 1))
+            d_row = next_tile.row - tile.row
+            d_col = next_tile.col - tile.col
+            directions[key] = (
+                "DOWN" if d_row > 0 else "UP" if d_row < 0 else "RIGHT" if d_col > 0 else "LEFT"
+            )
+
+    ranked = sorted(
+        counts,
+        key=lambda key: (counts[key], fractions.get(key, 0.0)),
+        reverse=True,
+    )
+    candidates = [
+        (positions[key], directions[key])
+        for key in ranked
+        if 2 <= positions[key].row <= 18 and 2 <= positions[key].col <= 18
+    ][: len(OPERATORS)]
+    if not candidates:
+        candidates = [(GridPosition(row=9, col=5), "RIGHT")]
     result = []
     for index, operator_id in enumerate(OPERATORS):
-        tile = points[index % len(points)]
-        # Place at most one operator on a tile; rotate to the next free path tile.
-        attempts = 0
-        while tile.key() in {item[1].key() for item in result} and attempts < 8:
-            tile = GridPosition(row=tile.row, col=max(0, tile.col - 1))
-            attempts += 1
-        result.append((operator_id, tile, "RIGHT"))
+        tile, direction = candidates[index % len(candidates)]
+        result.append((operator_id, tile, direction))
     return result
 
 
@@ -81,14 +119,19 @@ def main() -> int:
     for round_number in range(1, args.rounds + 1):
         row = rounds.get(str(round_number)) or {}
         wave_id = str(row.get("template") or "")
+        if not wave_id:
+            boss_templates = row.get("bossTemplates") or {}
+            if isinstance(boss_templates, dict) and boss_templates:
+                wave_id = str(next(iter(boss_templates.values())))
         wave = data.waves.get(wave_id)
         if not isinstance(wave, dict):
             history.append({"round": round_number, "wave": wave_id, "error": "missing wave"})
             break
+        placements = _placements(data, wave)
         scenario = build_wave_scenario(
             args.data_dir,
             wave_id,
-            _placements(data, wave),
+            placements,
             mode_id=args.mode,
             round_number=round_number,
             life=max(1, life),

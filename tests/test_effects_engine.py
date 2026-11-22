@@ -186,6 +186,34 @@ def test_enemy_skill_stun_is_recorded() -> None:
     assert "enemy-skill:stuncombat" in result.applied_effects
 
 
+def test_enemy_skill_can_summon_child() -> None:
+    parent = _enemy(hp=1000)
+    parent.speed = 1
+    parent.skills = [
+        SimEnemySkill(
+            skill_id="summon",
+            prefab_key="summon",
+            summon_key="enemy_child",
+            sp_cost=0,
+            cooldown=0,
+        )
+    ]
+    child = _enemy(hp=100)
+    child.enemy_id = "enemy_child"
+    child.spawn_at_s = 999
+    operator = _operator(atk=0, hp=1000)
+    operator.block = 1
+    scenario = SimScenario(
+        scenario_id="summon",
+        life=5,
+        operators=[operator],
+        enemies=[parent, child],
+        max_time_s=4,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "enemy-summon:enemy_child" in result.applied_effects
+
+
 def test_bond_revive_restores_operator_once() -> None:
     revive = SimEffect(
         source_id="indomShip",

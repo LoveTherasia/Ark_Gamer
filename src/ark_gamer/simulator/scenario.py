@@ -102,6 +102,8 @@ class SimEnemySkill(SchemaModel):
     move_speed: float = Field(default=1.0, gt=0)
     damage_resistance: float = Field(default=0.0, ge=0, le=1)
     heal_ratio: float = Field(default=0.0, ge=0)
+    summon_key: str | None = None
+    summon_count: int = Field(default=1, ge=1)
     damage_type: str | None = None
     bb: dict[str, Any] = Field(default_factory=dict)
 
@@ -140,6 +142,8 @@ class SimOperator(SchemaModel):
                         col=self.position.col + turn_offset(d_row, d_col, self.direction)[1],
                     )
                     for d_row, d_col in self.range_offsets
+                    if self.position.row + turn_offset(d_row, d_col, self.direction)[0] >= 0
+                    and self.position.col + turn_offset(d_row, d_col, self.direction)[1] >= 0
                 ],
             )
         elif self.range_tiles:
