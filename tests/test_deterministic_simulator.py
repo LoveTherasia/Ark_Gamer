@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+import pytest
+
+from ark_gamer.schemas.common import GridPosition
+from ark_gamer.schemas.simulation import SimulationOutcome
+from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
+from ark_gamer.simulator.scenario import SimEnemy, SimOperator, SimScenario
+
+
+def _operator(
+    *,
+    hp: float = 1000,
+    atk: float = 100,
+    block: int = 1,
+    row: int = 0,
+    col: int = 1,
+    interval: float = 0.5,
+) -> SimOperator:
+    return SimOperator(
+        operator_id="op",
+        name="测试干员",
+        hp=hp,
+        atk=atk,
+        block=block,
+        attack_interval=interval,
+        position=GridPosition(row=row, col=col),
+        range_tiles=[
+            GridPosition(row=row, col=col),
+            GridPosition(row=row, col=col + 1),
+            GridPosition(row=row, col=col + 2),
+        ],
+    )
+
+
+def _enemy(**kwargs) -> SimEnemy:
+    defaults = {
+        "enemy_id": "enemy",
+        "hp": 100,
+        "atk": 0,
+        "speed": 1.0,
+        "count": 1,
+        "path": [
+            GridPosition(row=0, col=3),
+            GridPosition(row=0, col=2),
+            GridPosition(row=0, col=1),
+            GridPosition(row=0, col=0),
+        ],
+    }
+    defaults.update(kwargs)
+    return SimEnemy(**defaults)
+
+
+def test_basic_block_and_kill() -> None:
+    scenario = SimScenario(
+        scenario_id="basic",
+        life=5,
+        operators=[_operator(atk=100)],
+        enemies=[_enemy(hp=50)],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.outcome is SimulationOutcome.WIN
+    assert result.hp_lost == 0
+    assert result.surviving_enemies == 0
+    assert result.kills[0].count == 1
+    assert not result.leaks
+
+
+def test_block_capacity_leaks_extra_enemy() -> None:
+    scenario = SimScenario(
+        scenario_id="block-one",
+        life=5,
+        operators=[_operator(atk=0, block=1)],
+        enemies=[_enemy(hp=100, count=2, spawn_interval_s=0.2)],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.hp_lost >= 1
+    assert result.leaks
+    assert result.leaks[0].count >= 1
+
+
+def test_no_operator_all_leak() -> None:
+    scenario = SimScenario(
+        scenario_id="no-op",
+        life=3,
+        operators=[],
+        enemies=[_enemy(count=2, spawn_interval_s=0.1)],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.hp_lost == 2
+    assert result.leaks[0].count == 2
+    assert result.outcome is SimulationOutcome.PARTIAL
+
+
+def test_deterministic_repeat() -> None:
+    simulator = DeterministicBattleSimulator()
+    scenario = SimScenario(
+        scenario_id="same",
+        life=5,
+        operators=[_operator()],
+        enemies=[_enemy(count=3, spawn_interval_s=0.3)],
+    )
+    first = simulator.simulate_scenario(scenario, seed=7)
+    second = simulator.simulate_scenario(scenario, seed=7)
+    assert first.model_dump() == second.model_dump()
+
+
+def test_path_must_be_contiguous() -> None:
+    with pytest.raises(ValueError, match="contiguous"):
+        SimEnemy(
+            enemy_id="bad",
+            hp=10,
+            path=[GridPosition(row=0, col=0), GridPosition(row=1, col=1)],
+        )

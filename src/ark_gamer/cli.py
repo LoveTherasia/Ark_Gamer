@@ -18,21 +18,23 @@ from .config import get_settings
 from .data import load_enemy_catalog_from_stronghold
 from .decision.pipeline import DecisionPipeline
 from .decision.rules import validate_action
-from .errors import ArkGamerError, SimulatorNotAvailableError
+from .errors import ArkGamerError
 from .knowledge import EntityKind, KnowledgeBundle, KnowledgeStore
 from .logging import configure_logging
 from .presentation.terminal import (
     action_label,
     render_decision,
     render_enemy_stats,
+    render_simulation,
     render_state,
 )
 from .sandbox import McpToolTransport, StrongholdAdapter, map_stronghold_observation
 from .sandbox.stronghold import to_stronghold_action
 from .schemas.action import parse_action
 from .schemas.enemy import EnemyCatalog, EnemyContext
+from .simulator.deterministic import DeterministicBattleSimulator
 from .simulator.enemy_stats import compute_effective_stats, load_enemy_catalog
-from .simulator.engine import PlaceholderSimulator
+from .simulator.stronghold_scenario import build_scenario_from_files
 from .version import SCHEMA_VERSION, __version__
 
 DEFAULT_ENEMY_CATALOG = Path("data/examples/enemy_catalog.example.json")
@@ -516,14 +518,25 @@ def simulate_command(
     observation: Path = typer.Option(
         DEFAULT_OBSERVATION, "--observation", help="stronghold observation JSON。"
     ),
+    data_dir: Path | None = typer.Option(
+        None, "--data-dir", help="Stronghold-Protocol 的 data/ 目录。", file_okay=False
+    ),
+    json_output: bool = typer.Option(False, "--json", help="输出结构化结果。"),
 ) -> None:
-    """Run the placeholder battle simulator (phase 1 not implemented)."""
+    """Run the deterministic phase-1 battle core on an observation."""
 
-    raw = _load_json(observation, label="observation ")
+    if data_dir is None:
+        _fail(
+            "确定性模拟需要真实游戏数据：--data-dir <Stronghold-Protocol/data>；"
+            "本轮实现的是阶段 1 核心（技能/盟约/装备尚未建模）。",
+            code=2,
+        )
     try:
-        state = map_stronghold_observation(raw)
-        PlaceholderSimulator().simulate(state)
-    except SimulatorNotAvailableError as exc:
-        _fail(str(exc), code=2)
-    except (ArkGamerError, ValidationError) as exc:
+        scenario = build_scenario_from_files(observation, data_dir)
+        result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    except (ArkGamerError, ValidationError, ValueError) as exc:
         _fail(str(exc))
+    if json_output:
+        typer.echo(result.model_dump_json(indent=2))
+        return
+    render_simulation(result, console)

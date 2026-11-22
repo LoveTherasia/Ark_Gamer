@@ -158,7 +158,19 @@ ark-gamer knowledge graph operator.example.vanguard --depth 2
 
 JSONL 路径：`data/processed/training/trajectory.jsonl`（不入库）。策略：`data/processed/training/policy.json`。
 
-## 8. Schema 演进规则
+## 8. 模拟器场景
+
+`SimScenario`（`simulator/scenario.py`）：
+
+- `SimOperator`：uid、operator_id、hp/atk/def/res、block、attack_interval、damage_type、position、range_offsets/range_tiles、direction。
+- `SimEnemy`：enemy_id、hp/atk/def/res、speed、attack_interval、spawn_at_s/spawn_interval_s、count、leak_damage、path。
+- `SimScenario`：life、max_time_s、tick_s、operators、enemies、notes。
+
+`range_offsets` 始终按朝右（RIGHT）保存；`range_tiles` 根据 position + direction 计算。路径必须正交连续。
+
+当前 core 只模拟基础战斗；技能/盟约/装备/敌人技能不在 schema 中，不能假装已支持。
+
+## 9. Schema 演进规则
 
 1. 新增字段必须有默认值，或在同一 PR 内更新所有构造点与示例。
 2. 删除/重命名字段必须提升 `schema_version`，并写迁移说明。

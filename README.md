@@ -35,7 +35,7 @@
 | 决策层 | 🟡 | 规则候选 + 真实波次 HP/ATK；LLM/RAG 待接入 |
 | 沙盒训练闭环 | 🟡 | 真实战斗结果 + 2 回合 bandit smoke test；策略质量未评估 |
 | 知识库 | ✅ | SQLite 实体/关系表，版本为强制检索条件 |
-| 战斗模拟器 | 🟡 | 训练使用上游 JS 战斗模拟；本项目 Python 确定性模拟器仍为阶段 1 |
+| 战斗模拟器 | 🟡 | Python 确定性核心 v0.1 已实现（阻挡/索敌/基础伤害/漏怪）；技能/盟约/装备未建模，校准误差仍大 |
 | PC 端视觉/行为 | 🟡 | 坐标转换、命中测试、截图接口与 mss 基础后端；Raw Input/OCR 待阶段 3 |
 | 呈现层 | ✅ | Rich 终端输出；覆盖窗口待 P2 |
 
@@ -62,6 +62,7 @@ ark-gamer info
 ark-gamer enemy stats --id enemy.example.husk --difficulty hard --mode challenge --players 2 --custom 1.1
 ark-gamer enemy real --data-dir .external/Stronghold-Protocol-033/data --id enemy_1007_slime --mode mode_single_normal --round 1
 ark-gamer decision demo
+ark-gamer simulate --observation .external/round-verification/precombat.observation.json --data-dir .external/Stronghold-Protocol-033/data
 ark-gamer knowledge import
 ark-gamer knowledge search 先锋
 pytest
@@ -210,8 +211,8 @@ Ark_Gamer/
 | 优先级 | 里程碑 | 状态 |
 |---|---|---|
 | P0 | 沙盒连通与敌人属性计算 | ✅ 0.3.3 真实服务器与真实数据 |
-| P0 | 模拟器校准 | 🟡 上游 JS sim 已用于训练；Python sim 仍阶段 1 |
-| P1 | 沙盒训练闭环 | 🟡 2 回合 bandit smoke test |
+| P0 | 模拟器校准 | 🟡 Python core 已跑通；真实场景 2/5 vs 5/5，技能/盟约未建模 |
+| P1 | 沙盒训练闭环 | 🟡 2 回合 bandit smoke test；30 个固定种子反事实评估 |
 | P1 | 知识库 v0.1 + 决策流水线 | 🟡 知识库/规则候选已就绪 |
 | P2 | PC 端最小状态同步 | ⛔ 阶段 3 |
 | P2 | 实时辅助 MVP | ⛔ |
@@ -226,8 +227,10 @@ Ark_Gamer/
 - [规划稿 v0.2](docs/plan.md)
 - [架构与模块边界](docs/architecture.md)
 - [数据契约](docs/schema.md)
+- [Python 确定性模拟器](docs/simulator.md)
 - [沙盒训练闭环](docs/training.md)
 - [阶段与里程碑](docs/roadmap.md)
+- [进度对照：规划稿 vs 当前实现](docs/progress.md)
 - [开发指南](docs/development.md)
 - [合规与安全边界](docs/compliance.md)
 - [验证记录：stronghold-mcp 适配（2026-11-22）](docs/verification/2026-11-22-stronghold-adapter.md)

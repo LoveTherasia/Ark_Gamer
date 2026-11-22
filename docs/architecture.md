@@ -53,6 +53,10 @@ cli ──► sandbox ──► schemas
 | `schemas/simulation.py` | 模拟结果、击杀/漏怪事件、校准记录 | 可用 |
 | `simulator/enemy_stats.py` | 生效属性计算与解释行 | 可用 |
 | `simulator/engine.py` | `BattleSimulator` 协议与显式占位实现 | 阶段 1 |
+| `simulator/deterministic.py` | Python 确定性核心：阻挡/索敌/基础伤害/漏怪 | 可用，校准误差大 |
+| `simulator/scenario.py` | 战斗场景模型 | 可用 |
+| `simulator/stronghold_scenario.py` | 真实 observation → 场景 | 可用 |
+| `simulator/evaluation.py` | 候选部署反事实评估 | 可用 |
 | `simulator/reference.py` | Node 参考模拟桥 | 阶段 1 |
 | `sandbox/stronghold.py` | observation 映射、动作翻译 | 可用；已对真实 0.3.3 服务器验证准备期 |
 | `sandbox/mcp_transport.py` | MCP stdio 客户端（可选依赖） | 已对真实 stronghold-mcp 验证 |
@@ -143,8 +147,10 @@ ark-gamer enemy stats --id enemy.example.husk --difficulty hard --mode challenge
 
 阶段 0/1 不伪造战斗结果：
 
-- `PlaceholderSimulator.simulate()` 抛 `SimulatorNotAvailableError`。
+- `DeterministicBattleSimulator` 实现阶段 1 核心（路径/阻挡/基础伤害/漏怪），但技能/盟约/装备/敌人技能未建模。
+- `PlaceholderSimulator` 仍保留，用于显式表示“没有可用模拟器”。
 - `NodeReferenceSimulator` 只保留接口，不调用未锁定版本的 Node 代码。
+- 真实训练反馈目前以上游 JS sim 为准；Python core 的校准结果为 2/5 vs 5/5，未达到替换门槛。
 - 模拟器接入后，`SimulationResult` 必须包含 `simulator_version`、`fidelity`、`seed` 与警告。
 - 校准记录 `CalibrationRecord` 对比预测与实际漏怪/扣血。
 
@@ -196,6 +202,8 @@ stronghold-mcp
 
 同时验证真实数据：`enemy_1007_slime` 第 1 回合基础 HP 550 × 0.75 = 412.5，与 observation `hp_now=413` 一致。最小训练闭环见 [`training.md`](training.md)。
 
+Python 确定性核心与校准、30 个固定种子评估见 [`simulator.md`](simulator.md)。当前核心只覆盖基础战斗，真实场景 2/5 vs 5/5，技能/盟约未建模，暂不能替代上游 JS sim。
+
 ## 10. 失败与降级
 
 | 场景 | 行为 |
@@ -203,7 +211,7 @@ stronghold-mcp
 | observation 缺字段 | 记录 `missing_fields`，降低 confidence，不猜测 |
 | 动作缺 uid | 动作翻译报错，提示先观察 |
 | 游戏拒绝动作 | `StrongholdActionError`，不静默成功 |
-| 模拟器未实现 | 显式异常，CLI 退出码 2 |
+| 模拟器不完整/未校准 | Python core 误差大；训练反馈偏差 | 继续用上游 JS sim；补齐技能/盟约后再替换 |
 | 棋盘边界未知 | 不生成部署候选，保留撤退/购买/结束等动作 |
 | PC 坐标漂移 | 标记 stale，要求重新视觉锚定 |
 | 知识库旧版本 | 默认只查最新版本，可显式指定版本 |

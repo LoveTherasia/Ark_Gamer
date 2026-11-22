@@ -23,6 +23,7 @@ from ..schemas.action import (
 )
 from ..schemas.common import Direction, Phase
 from ..schemas.enemy import EffectiveEnemyStats, EnemyDefinition
+from ..schemas.simulation import SimulationResult
 from ..schemas.state import GameState
 from ..simulator.enemy_stats import effective_stats_as_rows
 
@@ -199,6 +200,23 @@ def render_enemy_stats(
         console.print(Text("覆盖字段：" + "、".join(stats.overrides_applied), style="yellow"))
     if stats.notes:
         console.print(Text("；".join(stats.notes), style="dim"))
+
+
+def render_simulation(result: SimulationResult, console: Console | None = None) -> None:
+    console = console or Console()
+    kills = sum(event.count for event in result.kills)
+    leaks = sum(event.count for event in result.leaks)
+    table = Table(title=f"确定性模拟 · {result.simulator_version}")
+    table.add_column("项目", style="cyan")
+    table.add_column("值", justify="right")
+    table.add_row("结果", result.outcome.value)
+    table.add_row("击杀", str(kills))
+    table.add_row("漏怪", str(leaks))
+    table.add_row("扣血", str(result.hp_lost))
+    table.add_row("存活敌人", str(result.surviving_enemies))
+    console.print(table)
+    if result.warnings:
+        console.print(Text("；".join(result.warnings), style="yellow"))
 
 
 def render_rows(title: str, rows: list[tuple[str, str]], console: Console | None = None) -> None:

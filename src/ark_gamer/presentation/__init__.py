@@ -8,6 +8,7 @@ from .terminal import (
     render_decision,
     render_enemy_stats,
     render_rows,
+    render_simulation,
     render_state,
 )
 
@@ -17,5 +18,6 @@ __all__ = [
     "render_decision",
     "render_enemy_stats",
     "render_rows",
+    "render_simulation",
     "render_state",
 ]

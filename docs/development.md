@@ -40,7 +40,7 @@ ark-gamer decision demo --json
 ark-gamer knowledge import
 ark-gamer knowledge search 先锋
 ark-gamer knowledge graph operator.example.vanguard --depth 2
-ark-gamer simulate                # 预期退出码 2：阶段 1 未实现
+ark-gamer simulate --observation .external/round-verification/precombat.observation.json --data-dir .external/Stronghold-Protocol-033/data
 pytest
 ruff check .
 ruff format --check .
@@ -171,6 +171,19 @@ ark-gamer enemy real --data-dir .external/Stronghold-Protocol-033/data `
 ```
 
 轨迹与策略写入 `data/processed/training/`（已 gitignore）。当前是 2 回合 smoke test，策略质量未评估；详见 [`training.md`](training.md)。
+
+### 9.3 Python 确定性模拟器
+
+```powershell
+ark-gamer simulate `
+  --observation .external/round-verification/precombat.observation.json `
+  --data-dir .external/Stronghold-Protocol-033/data
+
+.\.venv\Scripts\python.exe scripts\calibrate_simulator.py
+.\.venv\Scripts\python.exe scripts\evaluate_deployment_policy.py --seeds 30
+```
+
+当前 core 只覆盖基础战斗；校准 2/5 vs 5/5，技能/盟约未建模。详见 [`simulator.md`](simulator.md)。
 
 ## 10. Windows 终端编码
 

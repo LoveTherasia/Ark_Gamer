@@ -10,13 +10,14 @@
 - 真实数据读取：`data/stronghold_data.py` 与 `ark-gamer enemy real`，读取 `enemies.json` + `config.json` 的回合倍率；新增 `ScalingProfile.rounds` / `EnemyContext.round`。
 - 决策建议接入真实 `next_enemies.hp_now/atk_now`，输出下一波总有效 HP / 最高 ATK。
 - 最小训练闭环：`ActionTypeBandit`、`TrainingStep`、JSONL 轨迹、`scripts/sandbox_train.py`；2 个真实回合 smoke test。
+- Python 确定性模拟器核心 v0.1：路径、阻挡、索敌、基础伤害、漏怪；真实 observation → 场景；30 个固定种子反事实部署评估。
 - `GameState` 新增 `can_ready`、`hand_free`；`PieceState` 新增 `slot`；`WaveEnemy` 新增基础/生效 HP、ATK、防御、抗性、移动方式等字段。
 
 ### Changed
 
 - 撤退动作使用真实手牌槽位 `hand_index`；无空位时不再生成撤退候选。
 - 只有一个场上棋子且手牌为空时，不生成撤退候选，避免空场进入战斗。
-- 测试增至 59 项。
+- 测试增至 65 项。
 
 ### Verified
 
@@ -27,7 +28,7 @@
 ### Known limitations
 
 - 训练只跑了 2 个 episode，策略权重不稳定，不能作为胜率结论。
-- 本项目 Python 确定性模拟器仍未实现；训练使用上游 JS 战斗模拟。
+- Python 确定性核心只覆盖基础战斗；真实校准 2/5 vs 5/5，技能/盟约/装备未建模，暂不能替代上游 JS sim。
 - 0.4.0、组队、完整 14 回合与 LLM 理由生成未验证。
 
 ## [0.1.1] - 2026-11-22

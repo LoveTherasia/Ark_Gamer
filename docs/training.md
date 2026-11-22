@@ -107,14 +107,25 @@ ark-gamer enemy real --data-dir .external/Stronghold-Protocol-033/data `
 
 - 只有 2 个 episode，策略权重不稳定，不能作为胜率结论。
 - 信用分配粗糙：一个回合的所有动作共享同一奖励。
-- 战斗模拟使用上游 JS sim，尚未完成本项目阶段 1 的 Python 确定性模拟器与误差校准。
+- 战斗模拟使用上游 JS sim 作为训练反馈；Python 确定性核心已实现基础战斗，但校准误差大，暂不替代。
 - 只跑 solo/NORMAL；0.4.0、组队、终极难度未验证。
 - 未接入 LLM 理由生成；当前“模型”是最小 bandit + 规则决策。
 
+## 6.1 Python 确定性核心（补充）
+
+已实现阶段 1 核心（路径/阻挡/索敌/基础伤害/漏怪），并用真实 observation 构建场景。但校准结果：
+
+```text
+Python core: kills=2 leaks=3 hp_lost=3
+真实服务器:  kills=5 total=5 cleared
+```
+
+差距来自未建模的干员技能/盟约/天赋。30 个固定种子的反事实部署评估中 rule/planner 均为 -2.0 reward，说明该单干员单路径场景没有区分度。因此训练仍使用上游 JS sim，Python core 只作为校准与后续替代的基础。详见 [`simulator.md`](simulator.md)。
+
 ## 7. 下一步
 
-1. 跑 20–50 个 episode，固定 seed/对手，统计 reward 方差。
-2. 按动作前后状态变化做更细的信用分配，或记录每个候选的模拟结果。
-3. 用真实敌人/盟约数据过滤候选，再做 bandit/策略网络。
+1. 跑 20–50 个 episode（已完成 30 个固定种子的战斗级评估），固定 seed/对手，统计 reward 方差。
+2. 补齐 Python core 的技能/盟约/装备模型，或继续用上游 JS sim 做训练反馈。
+3. 用多干员/多路径场景让反事实信用分配有区分度。
 4. 将 0.3.3 的真实数据导入知识库，给 LLM 提供关系子图与版本化检索。
 5. 评估 0.4.0 的字段与规则差异。
