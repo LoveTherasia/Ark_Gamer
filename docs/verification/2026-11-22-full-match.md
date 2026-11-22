@@ -95,11 +95,40 @@ data/processed/sim_eval/full-match.json
 data/processed/sim_eval/full-match-14.json
 ```
 
+### 当前规程 act3autochess@V3_1
+
+同一脚本现在默认选择最新本地数据版本 `act3autochess@V3_1` 和
+`mode_single_5`：
+
+```powershell
+.\.venv\Scripts\python.exe scripts\simulate_full_match.py --life 999
+```
+
+结果：
+
+```text
+version=act3autochess@V3_1
+mode=mode_single_5
+rounds_played=14
+life_remaining=705
+round14=act3autochess_h07_01_s
+```
+
+真实生命 28 下第 7 回合生命归零。也就是说，引擎已经能连续步进当前版本
+14 个 wave，但固定 8 人阵容仍不足以完成合法 28 生命通关。
+
+运行结果：
+
+```text
+data/processed/sim_eval/full-match-act3.json
+data/processed/sim_eval/full-match-act3-28.json
+```
+
 ## 4. 当前结论
 
 - 真实服务器已经能连续跑到第 5 回合；第 5 回合的机变阶段已补 `g.choice`，
   但第二次运行受旧房间/请求超时影响，未形成有效 14 回合；
-- 离线战斗链在真实生命 28 下到第 9 回合、压力生命 99 下到第 12 回合，
-  仍未完成 14 回合；
+- 离线战斗链在压力生命 999 下已能完成 14/14 个 wave（0.3.3 与当前规程
+  均验证）；当前规程在合法 28 生命下第 7 回合归零，0.3.3 为第 9 回合；
 - 瓶颈是固定阵容的阻挡/索敌/漏怪控制，不是引擎无法步进；
 - 完整对局仍不能作为策略质量结论：经济、购买、装备和商店尚未进入同一闭环。

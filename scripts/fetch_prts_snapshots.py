@@ -26,7 +26,8 @@ SOURCES = {
     "enemy_database.json": (
         "https://torappu.prts.wiki/gamedata/latest/levels/enemydata/enemy_database.json"
     ),
-    # 0.4.0 / regulation data.  Kept for version comparison only; never merged.
+    # Current regulation data: used by `data check-update`; generated data is
+    # never merged into a different version automatically.
     "activity_table.json": ("https://torappu.prts.wiki/gamedata/latest/excel/activity_table.json"),
 }
 

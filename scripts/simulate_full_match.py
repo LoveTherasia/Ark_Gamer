@@ -20,7 +20,6 @@ from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
 from ark_gamer.simulator.wave_scenario import build_wave_scenario
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DATA = ROOT / ".external" / "Stronghold-Protocol-033" / "data"
 DEFAULT_OUT = ROOT / "data" / "processed" / "sim_eval" / "full-match.json"
 
 OPERATORS = [
@@ -56,6 +55,17 @@ def _expand_route(route: dict) -> list[GridPosition]:
     return path
 
 
+def _roster(data) -> list[str]:
+    available = [operator for operator in OPERATORS if operator in data.chess]
+    if available:
+        return available
+    return sorted(
+        chess_id
+        for chess_id, raw in data.chess.items()
+        if isinstance(raw, dict) and str(raw.get("rarity") or "").upper() in {"6", "TIER_6"}
+    )[: len(OPERATORS)]
+
+
 def _placements(data, wave: dict) -> list[tuple[str, GridPosition, str]]:
     routes = [r for r in wave.get("routes") or [] if isinstance(r, dict)]
     paths = [path for path in (_expand_route(route) for route in routes) if len(path) >= 2]
@@ -87,15 +97,16 @@ def _placements(data, wave: dict) -> list[tuple[str, GridPosition, str]]:
         key=lambda key: (counts[key], fractions.get(key, 0.0)),
         reverse=True,
     )
+    roster = _roster(data)
     candidates = [
         (positions[key], directions[key])
         for key in ranked
         if 2 <= positions[key].row <= 18 and 2 <= positions[key].col <= 18
-    ][: len(OPERATORS)]
+    ][: len(roster)]
     if not candidates:
         candidates = [(GridPosition(row=9, col=5), "RIGHT")]
     result = []
-    for index, operator_id in enumerate(OPERATORS):
+    for index, operator_id in enumerate(roster):
         tile, direction = candidates[index % len(candidates)]
         result.append((operator_id, tile, direction))
     return result
@@ -103,20 +114,36 @@ def _placements(data, wave: dict) -> list[tuple[str, GridPosition, str]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
-    parser.add_argument("--mode", default="mode_single_normal")
-    parser.add_argument("--rounds", type=int, default=14)
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=None,
+        help="生成数据目录；默认自动选择最新版本（当前为 act3autochess@V3_1）。",
+    )
+    parser.add_argument(
+        "--mode",
+        default=None,
+        help=(
+            "模式 ID；默认使用数据版本的默认单人模式"
+            "（0.3.3: mode_single_normal，规程: mode_single_5）。"
+        ),
+    )
+    parser.add_argument("--rounds", type=int, default=None)
     parser.add_argument("--life", type=int, default=28)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args()
 
     data = load_stronghold_data(args.data_dir)
-    mode = (data.config.get("modes") or {}).get(args.mode) or {}
+    mode_id = args.mode or data.version.default_mode_id
+    if not mode_id:
+        raise SystemExit("无法确定默认模式，请传 --mode")
+    mode = (data.config.get("modes") or {}).get(mode_id) or {}
     rounds = mode.get("rounds") or {}
+    total_rounds = args.rounds or int(mode.get("lastRound") or len(rounds) or 14)
     simulator = DeterministicBattleSimulator()
     life = args.life
     history = []
-    for round_number in range(1, args.rounds + 1):
+    for round_number in range(1, total_rounds + 1):
         row = rounds.get(str(round_number)) or {}
         wave_id = str(row.get("template") or "")
         if not wave_id:
@@ -132,7 +159,7 @@ def main() -> int:
             args.data_dir,
             wave_id,
             placements,
-            mode_id=args.mode,
+            mode_id=mode_id,
             round_number=round_number,
             life=max(1, life),
             apply_effects=True,
@@ -158,8 +185,9 @@ def main() -> int:
             break
 
     report = {
-        "mode": args.mode,
-        "rounds_requested": args.rounds,
+        "version": data.version.version_id,
+        "mode": mode_id,
+        "rounds_requested": total_rounds,
         "rounds_played": len(history),
         "life_remaining": life,
         "history": history,

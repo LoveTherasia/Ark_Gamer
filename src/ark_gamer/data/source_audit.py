@@ -142,7 +142,9 @@ def _prts_archive(path: str | Path) -> _PrtsArchive:
     if not isinstance(seasons, dict) or REFERENCE_SEASON not in seasons:
         raise DataValidationError(
             f"PRTS archive does not contain season {REFERENCE_SEASON!r}; "
-            "this audit only accepts the 0.3.x Alliance data"
+            "this audit only accepts the 0.3.x Alliance archive "
+            "(alliance_2nd_p2.json). The current CN activity_table.json stores "
+            "规程 at activity.AUTOCHESS.act3autochess.V3_1, not AUTOCHESS_SEASON."
         )
     season = seasons[REFERENCE_SEASON]
     if not isinstance(season, dict):

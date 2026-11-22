@@ -39,7 +39,9 @@
 - `sandbox probe` 已对真实 stronghold-mcp 验证 stdio 传输，列出 10 个工具。
 - observation 映射已对照上游真实测试数据校准。
 - 已在本地 Stronghold-Protocol 0.3.3 服务器上完成准备期观察 + 购买动作。
-- 作战期/战斗结算与 0.4.0 迁移仍待验证。
+- 数据层已版本化：默认 `act3autochess@V3_1`（0.4.0 / 规程），保留
+  `act2autochess@V2_2`（0.3.3）；`data versions` / `data check-update` 可检测更新。
+- 规程真实服务器房间、组队流程与 0.4.0 模拟器规则仍待验证。
 
 ## 相关
 

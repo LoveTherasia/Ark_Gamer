@@ -6,7 +6,7 @@
 
 | 规划阶段 | 规划目标 | 当前状态 | 关键差距 |
 |---|---|---|---|
-| 阶段 0 | 沙盒字段、敌人属性、schema、MCP demo | ✅ 基本完成（0.3.3） | 0.4.0 未迁移；0.3.3 已完成 PRTS 字段级核对 |
+| 阶段 0 | 沙盒字段、敌人属性、schema、MCP demo | ✅ 基本完成（数据默认 0.4.0 / 规程） | 0.3.3 已完成 PRTS 字段级核对；0.4.0 数据/更新检查已接入，效果迁移进行中 |
 | 阶段 1 | Python 模拟器 + 训练闭环 + 校准 | 🟡 核心、数值效果、敌人技能/状态已跑通，校准部分通过 | 召唤/元素/弹道/伤害结构未校准 |
 | 阶段 2 | 知识库 + 决策层 + LLM 理由 | 🟡 知识库/规则候选 | LLM/RAG 未接入，建议质量未量化 |
 | 阶段 3 | PC 截图 + OCR + Raw Input | ⛔ 仅接口/坐标/命中测试 | 截图、OCR、Raw Input 未实现 |
@@ -31,7 +31,8 @@
   `enemy_1007_slime` 第 1 回合 HP 412.5 / ATK 91，与 observation `413/91` 一致。
 - ✅ 真实字段映射：`deploy_cap`、`field.region`、`deploy_melee/ranged_only`、手牌装备、`sold`、`active`、`at_s/fly`、`hand_free`、`can_ready`。
 - ✅ PRTS 0.3.3 核对：同赛季存档 + 技能表 + 敌人表；638 条技能数值 0 差异，10/10 领袖血池一致，249 个敌人仅 2 项 `massLevel` 待确认。
-- 🟡 0.4.0 已完成数量/ID 隔离对比，但未迁移；组队与 14 回合完整流程仍未验证。
+- ✅ 版本化数据读取：默认 `act3autochess@V3_1`（0.4.0 / 规程），保留 `act2autochess@V2_2`（0.3.3）历史基线；`data versions` / `data check-update` 可检查本地与官方赛季。
+- 🟡 0.4.0 数据已接入读取与更新检查；技能/效果规则仍在按 0.3.3 引擎迁移，组队与真实规程房间流程未验证。
 
 验收：
 
@@ -65,7 +66,8 @@
 - 🟡 30 个固定种子：effects 下 rule/planner 均 5.0、无区分度；baseline 下 rule 4.0、planner 5.0、改进率 1.0。说明效果生效，但 wave1 太简单。
 - 🟡 4 干员（16/32）优于 2 干员 lower（9/32），但与 split（14/32）接近；lower/upper 仍未解决，不能作为真实通关结论。
 - ✅ 数据已实际进入引擎：雷蛇「反击电弧」、战术防御、装备/盟约数值、敌人技能与眩晕状态均有 `applied_effects` 记录。
-- ✅ 效果覆盖记录：924 个键/4422 条；supported 227 键/1996 条，partial 117/761，unsupported 580/1665。
+- ✅ 效果覆盖记录（0.3.3）：924 个键/4422 条；supported 227 键/1996 条，partial 117/761，unsupported 580/1665。
+- ✅ 效果覆盖记录（当前规程）：1309 个键/5517 条；supported 297 键/2383 条，partial 156/853，unsupported 856/2281。
 - ❌ 召唤物、元素损伤、寒冷/沉默/浮空、弹道、地图装置和非数值经济效果仍未建模。
 - ❌ 没有可用 `train=True` 秒算训练房；真实训练用普通 solo 房间，每回合约 30–60 秒。
 
@@ -105,9 +107,9 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 84 passed
+pytest: 97 passed
 ruff check: All checks passed
-ruff format --check: 101 files already formatted
+ruff format --check: 107 files already formatted
 mypy (simulator/data modules): Success
 远程 main: 2adfe04
 ```
@@ -117,6 +119,8 @@ mypy (simulator/data modules): Success
 真实服务器：Stronghold-Protocol 0.3.3 + stronghold-mcp `c94612b`（0.1.0）+ `stronghold-agent` 插件。
 
 PRTS 核对：`alliance_2nd_p2.json`（act2autochess V2_2）+ `skill_table` + `enemy_database`；结果 `warn`，详见 [`verification/2026-11-22-prts-audit.md`](verification/2026-11-22-prts-audit.md)。
+
+版本化更新：默认 `act3autochess@V3_1`，保留 `act2autochess@V2_2`；`data versions` / `data check-update` 见 [`verification/2026-11-22-versioning.md`](verification/2026-11-22-versioning.md)。
 
 ## 8. 建议的下一优先级
 

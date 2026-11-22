@@ -152,7 +152,7 @@ def _classify_enemy(key: str) -> CoverageStatus:
     return "unsupported"
 
 
-def effect_coverage(data_dir: str | Path) -> dict[str, Any]:
+def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
     """Scan the real data and return a deterministic coverage report."""
 
     data = load_stronghold_data(data_dir)

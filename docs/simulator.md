@@ -30,6 +30,14 @@
 
 键级覆盖记录见 [`verification/2026-11-22-effect-coverage.md`](verification/2026-11-22-effect-coverage.md)。
 
+### 版本化数据
+
+`load_stronghold_data()` / `build_wave_scenario()` / `build_scenario_from_observation()`
+默认自动选择最新本地版本：当前为 `act3autochess@V3_1`（规程，默认模式
+`mode_single_5`）；`act2autochess@V2_2`（0.3.3，`mode_single_normal`）保留为历史基线。
+旧代码里的 `mode_id="mode_single_normal"` 在规程数据上会映射到 `mode_single_5`，
+但新代码应优先传 `mode_id=None` 让版本决定。
+
 ## 2. 代码
 
 | 文件 | 作用 |
@@ -50,10 +58,12 @@
 ## 3. 使用
 
 ```powershell
-# 单个真实观察场景（默认执行数值效果）
+# 单个真实观察场景（默认执行数值效果；数据目录自动选择当前版本）
 ark-gamer simulate `
-  --observation .external/round-verification/precombat.observation.json `
-  --data-dir .external/Stronghold-Protocol-033/data
+  --observation .external/round-verification/precombat.observation.json
+
+# 当前规程 14 回合离线链（压力生命 999 可步进全部 wave）
+.\.venv\Scripts\python.exe scripts\simulate_full_match.py --life 999
 
 # 30 个固定种子、每个 84 个候选部署（执行效果）
 .\.venv\Scripts\python.exe scripts\evaluate_deployment_policy.py --seeds 30
@@ -198,19 +208,25 @@ planner_mean_leaks: 0
 真实服务器：`sandbox_train.py --rounds 14` 第一次连续跑到第 5 回合，第 5 回合
 后的 `SP_DRAFT` 已补 `g.choice`；完整 14 回合仍受房间/请求超时影响。
 
-离线战斗链：`scripts/simulate_full_match.py` 用真实 14 个 wave 模板和固定
-8 名 6 阶干员串行模拟：
+离线战斗链：`scripts/simulate_full_match.py` 用真实 wave 模板和固定 8 名
+6 阶干员串行模拟。当前规程 `act3autochess@V3_1` / `mode_single_5`：
 
-- 真实生命 28：第 9 回合归零；
-- 压力生命 99：第 12 回合归零；
-- 说明引擎能连续步进，但固定阵容的阻挡/索敌/漏怪控制不足以完成 14 回合。
+- 真实生命 28：第 7 回合归零；
+- 压力生命 999：14/14 个 wave 全部步进完成（第 14 回合为
+  `act3autochess_h07_01_s` Boss），剩余生命 705，但后期漏怪仍很大；
+- 说明引擎能连续步进当前版本，但固定阵容的阻挡/索敌/漏怪控制不足以完成
+  合法 28 生命通关。
 
-详见 [`verification/2026-11-22-full-match.md`](verification/2026-11-22-full-match.md)。
+历史盟约 0.3.3 / `mode_single_normal`：真实生命 28 第 9 回合归零，压力生命
+999 可完成 14 个 wave。
+
+详见 [`verification/2026-11-22-full-match.md`](verification/2026-11-22-full-match.md)
+与 [`verification/2026-11-22-versioning.md`](verification/2026-11-22-versioning.md)。
 
 ## 9. 测试
 
 ```text
-84 passed
+97 passed
 ```
 
 覆盖：基本阻挡/击杀、block 容量导致漏怪、无干员全漏、确定性重复结果、路径连续性、spawn 时间、技能多目标/法术伤害/SP 充能、天赋/装备/盟约层数、装备自伤、真实 observation → 场景构建、真实数据回合倍率。

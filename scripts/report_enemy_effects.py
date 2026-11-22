@@ -14,7 +14,6 @@ from ark_gamer.data import load_stronghold_data
 from ark_gamer.simulator.effects import enemy_skills, enemy_talent_effects
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DATA = ROOT / ".external" / "Stronghold-Protocol-033" / "data"
 DEFAULT_OUT = ROOT / "data" / "processed" / "sim_eval" / "enemy-effects.json"
 
 
@@ -40,7 +39,12 @@ def skill_supported(skill) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=None,
+        help="生成数据目录；默认自动选择最新版本。",
+    )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args()
 
@@ -90,7 +94,12 @@ def main() -> int:
         "supported_skill_records": sum(row["supported_skill_count"] for row in rows),
         "unsupported_skill_records": sum(row["unsupported_skill_count"] for row in rows),
     }
-    report = {"summary": summary, "enemies": rows}
+    report = {
+        "version": data.version.version_id,
+        "mode": data.version.default_mode_id,
+        "summary": summary,
+        "enemies": rows,
+    }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
         json.dumps(report, ensure_ascii=False, indent=2),

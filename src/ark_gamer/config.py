@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     data_dir: Path = Field(default=Path("data"))
     knowledge_db: Path = Field(default=Path("data/knowledge/knowledge.db"))
 
+    # Generated Stronghold-Protocol data.  When unset, the loader auto-detects
+    # the newest local/external data set (act3autochess@V3_1 over act2 V2_2).
+    stronghold_data_dir: Path | None = None
+    stronghold_version: str | None = None
+    stronghold_versions_dir: Path = Field(default=Path("data/versions"))
+    activity_table: Path | None = None
+
     stronghold_command: str = "node"
     stronghold_args: list[str] = Field(default_factory=list)
     stronghold_timeout_s: float = Field(default=30.0, gt=0)

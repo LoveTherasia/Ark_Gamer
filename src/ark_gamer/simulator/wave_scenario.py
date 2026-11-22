@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from ..data.stronghold_data import StrongholdData, load_stronghold_data
+from ..data.versions import resolve_mode_id
 from ..errors import DataValidationError
 from ..schemas.common import GridPosition
 from .effects import (
@@ -38,7 +39,9 @@ def _expand_route(route: dict) -> list[GridPosition]:
             col += 1 if next_col > col else -1
             path.append(GridPosition(row=row, col=col))
     if len(path) < 2:
-        raise DataValidationError("wave route is too short")
+        # Stationary boss/token routes (start == end) are valid level data;
+        # their spawns are not lane enemies and are skipped by the caller.
+        return []
     return path
 
 
@@ -86,11 +89,11 @@ def make_operator(
 
 
 def build_wave_scenario(
-    data_dir: str | Path,
-    wave_id: str,
-    placements: Iterable[tuple[str, GridPosition, str]],
+    data_dir: str | Path | None = None,
+    wave_id: str = "",
+    placements: Iterable[tuple[str, GridPosition, str]] = (),
     *,
-    mode_id: str = "mode_single_normal",
+    mode_id: str | None = None,
     round_number: int = 1,
     life: int = 28,
     apply_effects: bool = True,
@@ -103,9 +106,10 @@ def build_wave_scenario(
         raise DataValidationError(f"unknown wave id {wave_id}")
     routes = wave.get("routes") or []
     paths = [_expand_route(route) for route in routes if isinstance(route, dict)]
-    if not paths:
-        raise DataValidationError(f"wave {wave_id} has no routes")
-    scale = _scale(data, mode_id, round_number)
+    if not any(len(path) >= 2 for path in paths):
+        raise DataValidationError(f"wave {wave_id} has no usable routes")
+    resolved_mode = resolve_mode_id(data.config, mode_id, version=data.version)
+    scale = _scale(data, resolved_mode, round_number)
     move_multiplier = float(wave.get("moveMultiplier") or 1)
 
     enemies: list[SimEnemy] = []
@@ -114,6 +118,9 @@ def build_wave_scenario(
             continue
         route_index = int(spawn.get("routeIndex") or 0)
         if route_index < 0 or route_index >= len(paths):
+            continue
+        path = paths[route_index]
+        if len(path) < 2:
             continue
         key = str(spawn.get("key") or "")
         raw = data.enemies.get(key)
@@ -136,7 +143,7 @@ def build_wave_scenario(
                 spawn_at_s=float(spawn.get("time") or 0),
                 spawn_interval_s=float(spawn.get("interval") or 0.5),
                 count=max(1, int(spawn.get("count") or 1)),
-                path=paths[route_index],
+                path=path,
                 skills=enemy_skills(raw),
                 talents=enemy_talent_effects(raw),
             )
@@ -180,13 +187,14 @@ def build_wave_scenario(
                 if bond_id in (raw.get("bonds") or []):
                     operator.bonds.append(effect)
     return SimScenario(
-        scenario_id=f"{wave_id}-{mode_id}-r{round_number}",
+        scenario_id=f"{wave_id}-{resolved_mode}-r{round_number}",
         life=life,
         max_time_s=float(wave.get("maxPlayTime") or 60),
         operators=operators,
         enemies=enemies,
         notes=[
-            f"wave={wave_id} mode={mode_id} round={round_number}",
+            f"wave={wave_id} mode={resolved_mode} round={round_number} "
+            f"version={data.version.version_id}",
             (
                 "data-driven talents and default skills; active bond base tier applied"
                 if apply_effects

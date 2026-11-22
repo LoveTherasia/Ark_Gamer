@@ -26,6 +26,12 @@ from ..schemas.enemy import (
     ScalingProfile,
     StatMultipliers,
 )
+from .versions import (
+    GameVersion,
+    detect_version,
+    resolve_data_dir,
+    resolve_mode_id,
+)
 
 
 def _read_json(path: Path) -> Any:
@@ -40,6 +46,7 @@ def _read_json(path: Path) -> Any:
 @dataclass(frozen=True)
 class StrongholdData:
     root: Path
+    version: GameVersion
     config: dict[str, Any]
     chess: dict[str, Any]
     enemies: dict[str, Any]
@@ -52,8 +59,13 @@ class StrongholdData:
     bands: dict[str, Any]
     effects: dict[str, Any]
     tokens: dict[str, Any]
+    factions: dict[str, Any]
+    choices: dict[str, Any]
+    backups: dict[str, Any]
+    tuning: dict[str, Any]
 
     def summary(self) -> dict[str, int]:
+        faction_entries = self.factions.get("entries")
         return {
             "chess": len(self.chess),
             "enemies": len(self.enemies),
@@ -66,11 +78,26 @@ class StrongholdData:
             "bands": len(self.bands),
             "effects": len(self.effects),
             "tokens": len(self.tokens),
+            "factions": len(faction_entries)
+            if isinstance(faction_entries, dict)
+            else len(self.factions),
+            "choices": len(self.choices),
+            "backups": len(self.backups),
         }
 
 
-def load_stronghold_data(data_dir: str | Path) -> StrongholdData:
-    root = Path(data_dir)
+def load_stronghold_data(
+    data_dir: str | Path | None = None,
+    *,
+    version_id: str | None = None,
+) -> StrongholdData:
+    """Load a generated data directory.
+
+    ``data_dir`` may be omitted: the newest local version is selected
+    (currently ``act3autochess@V3_1`` when its generated data is present).
+    """
+
+    root = resolve_data_dir(data_dir, version_id=version_id)
     values = {
         name: _read_json(root / f"{name}.json")
         for name in (
@@ -86,38 +113,42 @@ def load_stronghold_data(data_dir: str | Path) -> StrongholdData:
             "bands",
         )
     }
-    # Effects/tokens are present in the full 0.3.3 dataset but older fixtures
-    # only cover the core combat files. Treat them as optional supplements.
-    for name in ("effects", "tokens"):
+    # Supplements are optional: older fixtures only cover the core combat
+    # files.  Factions/choices/backups are the 0.4.0+ additions used by the
+    # versioned generator and shop tooling.
+    for name in ("effects", "tokens", "factions", "choices", "backups", "tuning"):
         path = root / f"{name}.json"
         values[name] = _read_json(path) if path.exists() else {}
     for name, value in values.items():
         if not isinstance(value, dict):
             raise DataValidationError(f"{name}.json must contain a JSON object")
-    return StrongholdData(root=root, **values)
+    version = detect_version(root, config=values["config"], version_id=version_id)
+    return StrongholdData(root=root, version=version, **values)
 
 
 def load_enemy_catalog_from_stronghold(
-    data_dir: str | Path,
-    mode_id: str = "mode_single_normal",
+    data_dir: str | Path | None = None,
+    mode_id: str | None = None,
     *,
-    data_version: str = "stronghold-0.3.3",
+    data_version: str | None = None,
+    version_id: str | None = None,
 ) -> EnemyCatalog:
-    """Build an `EnemyCatalog` from a Stronghold-Protocol `data/` directory."""
+    """Build an `EnemyCatalog` from a Stronghold-Protocol `data/` directory.
 
-    root = Path(data_dir)
+    With no ``mode_id`` the version's standard single-player mode is used:
+    ``mode_single_normal`` on 0.3.3, ``mode_single_5`` on 规程 (V3_1).
+    """
+
+    root = resolve_data_dir(data_dir, version_id=version_id)
     config = _read_json(root / "config.json")
     enemies = _read_json(root / "enemies.json")
     if not isinstance(config, dict) or not isinstance(enemies, dict):
         raise DataValidationError("Stronghold config/enemies must be JSON objects")
-
-    modes = config.get("modes")
-    if not isinstance(modes, dict) or mode_id not in modes:
-        known = ", ".join(sorted(modes)[:8]) if isinstance(modes, dict) else "none"
-        raise DataValidationError(f"unknown mode {mode_id!r}; known: {known}")
-    mode = modes[mode_id]
+    version = detect_version(root, config=config, version_id=version_id)
+    resolved_mode = resolve_mode_id(config, mode_id, version=version)
+    mode = config["modes"][resolved_mode]
     if not isinstance(mode, dict):
-        raise DataValidationError(f"mode {mode_id!r} is not an object")
+        raise DataValidationError(f"mode {resolved_mode!r} is not an object")
 
     rounds: dict[int, StatMultipliers] = {}
     for round_key, row in (mode.get("enemyScale") or {}).items():
@@ -167,26 +198,29 @@ def load_enemy_catalog_from_stronghold(
     if not definitions:
         raise DataValidationError(f"no usable enemies in {root / 'enemies.json'}")
 
+    resolved_data_version = data_version or version.version_id
     profile = ScalingProfile(
-        profile_id=f"stronghold-{mode_id}",
-        data_version=data_version,
+        profile_id=f"stronghold-{resolved_mode}",
+        data_version=resolved_data_version,
         rounds=rounds,
     )
     return EnemyCatalog(
-        data_version=data_version,
+        data_version=resolved_data_version,
         profile=profile,
         enemies=definitions,
     )
 
 
 def knowledge_bundle_from_stronghold(
-    data_dir: str | Path,
+    data_dir: str | Path | None = None,
     *,
-    version: str = "stronghold-0.3.3",
+    version: str | None = None,
+    version_id: str | None = None,
 ) -> KnowledgeBundle:
     """Load every major Stronghold record into the versioned knowledge schema."""
 
-    data = load_stronghold_data(data_dir)
+    data = load_stronghold_data(data_dir, version_id=version_id)
+    version = version or data.version.version_id
     entities: list[KnowledgeEntity] = []
     relations: list[KnowledgeRelation] = []
     entity_ids: set[str] = set()

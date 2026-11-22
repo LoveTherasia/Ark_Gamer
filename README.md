@@ -30,15 +30,21 @@
 |---|---|---|
 | 统一数据契约 | ✅ | Pydantic v2：状态帧、动作空间、敌人、模拟结果、校准记录 |
 | 敌人属性计算 | ✅ | 难度 × 模式 × 人数 × 回合 × 自定义倍率 + 绝对覆盖，可解释输出 |
-| 真实数据读取 | ✅ | `enemy real` + `data summary`；1671 实体/2223 关系导入知识库 |
-| 数据核对 | 🟡 | 0.3.3 ↔ PRTS 同赛季存档；技能 638 条 0 差异，2 处待确认 |
-| stronghold-mcp 接入 | 🟡 | 0.3.3 全流程（准备/作战/结算/下一回合）已验证；0.4.0 待验证 |
+| 真实数据读取 | ✅ | 版本化读取 `act3autochess@V3_1` / `act2autochess@V2_2`；当前规程知识库 2113 实体/2580 关系 |
+| 数据核对 | 🟡 | 0.3.3 ↔ PRTS 同赛季存档；0.4.0 已接入版本化读取与更新检查，效果迁移进行中 |
+| 版本更新检查 | ✅ | `data check-update` 对比官方 `activity_table.json` 的赛季/子版本与本地记录数 |
+| stronghold-mcp 接入 | 🟡 | 0.3.3 全流程（准备/作战/结算/下一回合）已验证；0.4.0 规程房间待验证 |
 | 决策层 | 🟡 | 规则候选 + 真实波次 HP/ATK；LLM/RAG 待接入 |
 | 沙盒训练闭环 | 🟡 | 真实战斗结果 + 2 回合 bandit smoke test；策略质量未评估 |
 | 知识库 | ✅ | SQLite 实体/关系表，版本为强制检索条件 |
 | 战斗模拟器 | 🟡 | 已执行天赋/装备/盟约数值、选中技能、敌人技能与 stun/freeze/sleep/fear；同回合 baseline 4/5、effects 5/5，伤害结构仍待校准 |
 | PC 端视觉/行为 | 🟡 | 坐标转换、命中测试、截图接口与 mss 基础后端；Raw Input/OCR 待阶段 3 |
 | 呈现层 | ✅ | Rich 终端输出；覆盖窗口待 P2 |
+
+> **版本口径**：数据层默认自动选择最新本地版本；当前官方是
+> **`act3autochess@V3_1`**（卫戍协议·规程 序列Ⅰ，上游 0.4.0），
+> 0.3.3 / `act2autochess@V2_2`（盟约 第二期下半）保留为历史与回归基线。
+> 两者不能混用；`data check-update` 会报告本地是否落后于官方赛季。
 
 验证记录（2026-11-22）：
 
@@ -47,10 +53,11 @@
 - 真实数据：`enemy_1007_slime` 第 1 回合计算 HP 412.5 / ATK 91，与服务器 `hp_now=413` / `atk_now=91` 一致。
 - 最小训练：2 个真实回合写入 `trajectory.jsonl`，按战斗奖励更新 `ActionTypeBandit` 权重。
 - Python core：同回合真实校准 baseline 4/5、数据效果开启 5/5（真实 5/5）；技能「反击电弧」和天赋已实际执行。wave5 多路径/不同 gate：lower 9/32、upper 14/32、split 14/32、4 干员 16/32；效果开启后 upper/split/4 干员各提升 1 杀，但仍不能作为真实通关结论。
-- 全量真实数据：266 干员、249 敌人、115 装备、23 盟约、10 领袖、38 波次、361 效果；知识库导入 1671 实体/2223 关系。
-- PRTS 核对：同赛季 266/266 干员、115/115 装备、40/40 策略、23/23 盟约、10/10 领袖、361/361 效果；638 条技能数值 0 差异；敌人仅 2 项 `massLevel` 待确认。详见 [`docs/verification/2026-11-22-prts-audit.md`](docs/verification/2026-11-22-prts-audit.md)。
-- 完整对局尝试：真实服务器连续 5 回合；离线 14 回合链在真实生命 28 下到第 9 回合，压力生命 999 下可完成全部 14 个 wave（后期漏怪极大）。详见 [`docs/verification/2026-11-22-full-match.md`](docs/verification/2026-11-22-full-match.md)。
-- 0.4.0、组队、完整 14 回合与策略质量仍待验证。
+- 历史盟约 0.3.3 数据：266 干员、249 敌人、115 装备、23 盟约、10 领袖、38 波次、361 效果；知识库 1671 实体/2223 关系。
+- 当前规程 `act3autochess@V3_1`：310 干员、343 敌人、116 装备、26 盟约、16 领袖、50 波次、465 效果；知识库导入 2113 实体/2580 关系。
+- PRTS 核对（0.3.3 同赛季）：266/266 干员、115/115 装备、40/40 策略、23/23 盟约、10/10 领袖、361/361 效果；638 条技能数值 0 差异；敌人仅 2 项 `massLevel` 待确认。详见 [`docs/verification/2026-11-22-prts-audit.md`](docs/verification/2026-11-22-prts-audit.md)。
+- 完整对局尝试：真实服务器连续 5 回合；当前规程离线链压力生命 999 下可完成 14/14 个 wave（含 Boss），真实生命 28 下第 7 回合归零。详见 [`docs/verification/2026-11-22-full-match.md`](docs/verification/2026-11-22-full-match.md)。
+- 0.4.0 规程真实房间、组队、合法 28 生命通关与策略质量仍待验证。
 
 ---
 
@@ -65,14 +72,20 @@ python -m pip install -e ".[dev]"
 
 ark-gamer info
 ark-gamer enemy stats --id enemy.example.husk --difficulty hard --mode challenge --players 2 --custom 1.1
-ark-gamer enemy real --data-dir .external/Stronghold-Protocol-033/data --id enemy_1007_slime --mode mode_single_normal --round 1
+ark-gamer data versions
+ark-gamer enemy real --id enemy_1007_slime --round 1
+ark-gamer data summary
+ark-gamer data check-update --fetch
 ark-gamer data audit-prts --data-dir .external/Stronghold-Protocol-033/data --prts-archive .external/prts-snapshots/alliance_2nd_p2.json
 ark-gamer decision demo
-ark-gamer simulate --observation .external/round-verification/precombat.observation.json --data-dir .external/Stronghold-Protocol-033/data
+ark-gamer simulate --observation .external/round-verification/precombat.observation.json
 ark-gamer knowledge import
 ark-gamer knowledge search 先锋
 pytest
 ```
+
+`--data-dir` 可省略：默认自动选择最新的本地版本（当前为 `act3autochess@V3_1`）。
+审计 0.3.3 时才需要显式指定 0.3.3 的目录。
 
 `enemy stats` 会显示每个属性的基础值、综合倍率和生效值。示例目录是**结构示例**，不是游戏真实数值。
 
@@ -160,6 +173,7 @@ Ark_Gamer/
 │   ├── examples/       # 结构示例（非真实游戏数值）
 │   ├── knowledge/      # 知识库 seed；本地 db 不入库
 │   ├── raw/            # 原始数据（不入库）
+│   ├── versions/       # 本地生成数据版本（数据不入库，仅 README）
 │   └── processed/      # 处理后数据（不入库）
 ├── docs/               # 规划、架构、路线图、开发与合规
 ├── tests/
@@ -188,11 +202,15 @@ Ark_Gamer/
 
 ## 7. 数据与版本基线
 
-- 规划稿 `v0.2` 以 **stronghold-mcp 0.3.x / Stronghold-Protocol 0.3.x** 为基线。
-- 上游 `Stronghold-Protocol` 已于 2026-11-15 发布 **0.4.0（规程·序列Ⅰ）**；本项目已完成数量/ID 隔离对比（0.4.0：310 干员、116 装备、61 策略、26 盟约、465 效果），但尚未迁移字段与规则。
-- 适配层的 MCP 工具名与 observation 字段于 **2026-11-22** 对照 stronghold-mcp README/源码核对；并已在本机 **Stronghold-Protocol 0.3.3** 真实服务器上完成准备期、作战期、结算与下一回合验证。0.4.0 仍未验证。
-- 0.3.3 已完成 PRTS 同赛季数据核对：干员/装备/策略/盟约/领袖/效果数量全部一致，638 条技能数值 0 差异，详见 [`docs/verification/2026-11-22-prts-audit.md`](docs/verification/2026-11-22-prts-audit.md)。
-- 阶段 0 必须先产出：真实字段清单、版本锁定、敌人属性计算表、schema v0.2 确认记录。
+- **当前默认数据版本**：`act3autochess@V3_1`（规程·序列Ⅰ，对应上游 Stronghold-Protocol 0.4.0）。
+  本地生成数据放在 `.external/Stronghold-Protocol/data/versions/act3autochess-v3_1/` 或 `data/versions/`。
+- **历史基线**：`act2autochess@V2_2`（盟约 第二期下半，0.3.3），继续用于回归与旧观测校准。
+- 自动发现顺序：`data/versions/` → `.external/Stronghold-Protocol/data/versions/` →
+  0.4.0 根 `data/` → 0.3.3 `data/`；同版本只保留一个目录。
+- `ark-gamer data versions` 列出本地可用版本；`ark-gamer data check-update` 对比官方
+  `activity_table.json` 的当前赛季/子版本、记录数和本地数据完整性。
+- 0.3.3 仍保留 PRTS 同赛季核对：干员/装备/策略/盟约/领袖/效果数量全部一致，
+  638 条技能数值 0 差异，详见 [`docs/verification/2026-11-22-prts-audit.md`](docs/verification/2026-11-22-prts-audit.md)。
 
 因此：示例数据只用于验证结构；任何真实训练/建议都必须先确认目标服务器版本。
 
@@ -243,6 +261,7 @@ Ark_Gamer/
 - [合规与安全边界](docs/compliance.md)
 - [验证记录：stronghold-mcp 适配（2026-11-22）](docs/verification/2026-11-22-stronghold-adapter.md)
 - [验证记录：本地真实游戏服务器（2026-11-22）](docs/verification/2026-11-22-live-server.md)
+- [验证记录：版本化更新与更新检查（2026-11-22）](docs/verification/2026-11-22-versioning.md)
 - [验证记录：PRTS 多来源数据核对（2026-11-22）](docs/verification/2026-11-22-prts-audit.md)
 - [验证记录：数据效果进入 Python 引擎（2026-11-22）](docs/verification/2026-11-22-effects-engine.md)
 - [效果覆盖记录（2026-11-22）](docs/verification/2026-11-22-effect-coverage.md)

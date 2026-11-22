@@ -2,6 +2,22 @@
 
 所有重要变更记录在此。格式参考 Keep a Changelog；版本遵循语义化版本。
 
+## [Unreleased]
+
+### Added
+
+- 版本化数据层：自动检测 `config.season` / 子版本 / 默认模式，默认选择最新本地数据（当前 `act3autochess@V3_1`，保留 `act2autochess@V2_2`）。
+- `data versions`：列出本地可用生成数据版本、赛季、默认模式与目录。
+- `data check-update`：对比官方 `activity_table.json` 的当前赛季/子版本、记录数与本地数据完整性；支持 `--fetch`、`--json`、`--fail-on-outdated`。
+- `data/versions.py`、`data/update_check.py` 与对应单元测试。
+- 当前规程离线 14 回合链：`simulate_full_match.py --life 999` 可步进全部 14 个 wave（含 `act3autochess_h07_01_s`）。
+
+### Changed
+
+- `load_stronghold_data` / `load_enemy_catalog_from_stronghold` / `build_wave_scenario` / `build_scenario_from_observation` 的 `data_dir` 与 `mode_id` 可省略。
+- 知识库导入默认使用检测到的数据版本标签，而不是固定的 `stronghold-0.3.3`。
+- `garrisons.json` 不参与更新检查的记录数比较（只包含被引用的驻防）。
+
 ## [0.3.1] - 2026-11-22
 
 ### Added
@@ -31,7 +47,7 @@
 - 完整对局：真实服务器连续 5 回合；离线战斗链真实生命 28 到第 9 回合，压力生命 999 可完成全部 14 个 wave（后期漏怪极大）。
 - wave5 upper 13→14 杀、split 13→14 杀、4 干员 15→16 杀；wave1 6/6 不变。
 - 30 个固定种子：baseline rule 4.0/planner 5.0，effects 均 5.0（wave1 失去区分度）。
-- 测试增至 84 项。
+- 测试增至 97 项。
 
 ### Known limitations
 

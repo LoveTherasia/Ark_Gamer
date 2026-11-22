@@ -17,7 +17,7 @@
 - [x] 规则候选生成 + 硬约束 + 排序 + 终端呈现。
 - [x] 版本化 SQLite 知识库与关系子图。
 - [x] PC 端坐标转换、命中测试、截图接口、保守增量同步状态机。
-- [x] 84 项单元/CLI 测试通过；ruff 检查通过。
+- [x] 97 项单元/CLI 测试通过；ruff 检查通过。
 - [x] `sandbox probe` 已对真实 stronghold-mcp 验证 stdio 传输与 10 个工具。
 - [x] 在本地 Stronghold-Protocol 0.3.3 服务器上验证完整准备期 + 作战 + 结算 + 下一回合。
 - [x] 战斗模拟：`stronghold-agent` 插件 + MCP 本地战斗运行器已加载 0.3.3 sim。
@@ -28,7 +28,7 @@
 
 ### 阶段 0 收尾核对
 
-- [x] 确认当前版本基线为 Stronghold-Protocol 0.3.3；0.4.0 已做数量/ID 隔离对比，未迁移。
+- [x] 版本化基线：默认数据版本切到 `act3autochess@V3_1`（上游 0.4.0 / 规程），保留 `act2autochess@V2_2`（0.3.3）历史基线；新增 `data versions` / `data check-update`。
 - [x] 导出真实 `enemies.json` / `bosses.json` 字段清单，并与 PRTS 核对：10/10 领袖血池一致，249 个敌人 2 项 `massLevel` 待确认。
 - [ ] 建立完整的“基础值 + 难度/模式/人数/回合修正”计算表（基础 loader 已具备）。
 - [ ] 确认复刻版战斗模拟代码的复用方式：直接调用 / 参考重写 / Node 子进程（当前用 Node/MCP）。

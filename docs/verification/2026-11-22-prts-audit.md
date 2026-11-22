@@ -1,5 +1,8 @@
 # PRTS 多来源数据核对（2026-11-22）
 
+> 历史记录：本文核对的是 `act2autochess@V2_2`（0.3.3）。当前默认数据版本已切到
+> `act3autochess@V3_1`，见 [`2026-11-22-versioning.md`](2026-11-22-versioning.md)。
+
 ## 1. 结论
 
 对 Stronghold-Protocol **0.3.3** 的真实数据与 PRTS 同赛季机器可读存档做了字段级核对：

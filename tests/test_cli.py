@@ -72,6 +72,87 @@ def test_knowledge_cli_round_trip(tmp_path: Path) -> None:
     assert "bond.example.assault" in graph_result.output
 
 
-def test_simulate_exits_with_phase_one_code() -> None:
-    result = runner.invoke(app, ["simulate"])
-    assert result.exit_code == 2
+def test_simulate_fails_without_a_data_directory(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["simulate", "--data-dir", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "not a Stronghold data directory" in result.output
+
+
+def _write_json(path: Path, value: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+
+
+def test_data_versions_json_is_a_list() -> None:
+    result = runner.invoke(app, ["data", "versions", "--json"])
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert isinstance(payload, list)
+
+
+def test_data_check_update_cli(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    _write_json(
+        data_dir / "config.json",
+        {
+            "season": "act3autochess",
+            "modes": {"mode_single_5": {"type": "SINGLE", "difficulty": "NORMAL"}},
+        },
+    )
+    for name in (
+        "chess",
+        "enemies",
+        "items",
+        "bonds",
+        "bosses",
+        "waves",
+        "stages",
+        "garrisons",
+        "bands",
+        "effects",
+        "tokens",
+    ):
+        _write_json(data_dir / f"{name}.json", {})
+    _write_json(data_dir / "factions.json", {"entries": {}})
+    section = {
+        "charChessDataDict": {},
+        "trapChessDataDict": {},
+        "bandDataListDict": {},
+        "bondInfoDict": {},
+        "effectInfoDataDict": {},
+        "bossInfoDict": {},
+        "specialEnemyInfoDict": {},
+    }
+    activity = tmp_path / "activity.json"
+    _write_json(
+        activity,
+        {
+            "autoChessData": {
+                "versionInfoDict": {
+                    "V3_1": {
+                        "versionId": "V3_1",
+                        "activityId": "act3autochess",
+                        "startTime": 100,
+                        "periodType": "SEASON",
+                    }
+                }
+            },
+            "activity": {"AUTOCHESS": {"act3autochess": {"V3_1": section}}},
+        },
+    )
+    result = runner.invoke(
+        app,
+        [
+            "data",
+            "check-update",
+            "--data-dir",
+            str(data_dir),
+            "--activity-table",
+            str(activity),
+            "--json",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["status"] == "current"
+    assert payload["local"]["version_id"] == "act3autochess@V3_1"

@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ..data.versions import GameVersion, detect_version, resolve_data_dir, resolve_mode_id
 from ..errors import DataValidationError
 from ..schemas.common import GridPosition
 from .effects import (
@@ -79,12 +80,31 @@ def _range_tiles(piece: dict[str, Any]) -> list[GridPosition]:
     return result
 
 
-def _mode_id(raw: dict[str, Any]) -> str:
+def _mode_id(
+    raw: dict[str, Any],
+    config: dict[str, Any],
+    version: GameVersion,
+) -> str:
+    """Resolve the observation's room to this data version's mode id.
+
+    The official ladder changes ids between seasons (0.3.3
+    ``mode_single_normal``, 规程 ``mode_single_5``), so the room's difficulty
+    is resolved against the loaded config rather than guessed.
+    """
+
     room = raw.get("room") or {}
+    explicit = room.get("modeId") or room.get("mode_id")
+    if isinstance(explicit, str) and explicit:
+        return resolve_mode_id(config, explicit, version=version)
     mode = str(room.get("mode") or "solo").lower()
-    difficulty = str(room.get("difficulty") or "NORMAL").lower()
-    prefix = "multi" if mode == "coop" else "single"
-    return f"mode_{prefix}_{difficulty}"
+    difficulty = str(room.get("difficulty") or "NORMAL").upper()
+    players = 1 if mode == "solo" else 2
+    return resolve_mode_id(
+        config,
+        difficulty=difficulty,
+        players=players,
+        version=version,
+    )
 
 
 def _max_time(config: dict[str, Any], mode_id: str, round_number: int) -> float:
@@ -162,23 +182,24 @@ def _piece_bonds(
 
 def build_scenario_from_observation(
     raw: dict[str, Any],
-    data_dir: str | Path,
+    data_dir: str | Path | None = None,
     *,
     scenario_id: str = "stronghold-live",
     apply_effects: bool = True,
 ) -> SimScenario:
-    root = Path(data_dir)
+    root = resolve_data_dir(data_dir)
     config = _read_json(root / "config.json")
     chess = _read_json(root / "chess.json")
     enemies_data = _read_json(root / "enemies.json")
     items_data = _read_json(root / "items.json") if (root / "items.json").exists() else {}
     bonds_data = _read_json(root / "bonds.json") if (root / "bonds.json").exists() else {}
     bands_data = _read_json(root / "bands.json") if (root / "bands.json").exists() else {}
+    version = detect_version(root, config=config)
 
     field = raw.get("field") or {}
     lanes = field.get("lanes") or []
     round_number = int(raw.get("round") or 1)
-    mode_id = _mode_id(raw)
+    mode_id = _mode_id(raw, config, version)
 
     operators: list[SimOperator] = []
     for piece in raw.get("board") or []:
@@ -284,7 +305,7 @@ def build_scenario_from_observation(
 
 def build_scenario_from_files(
     observation_path: str | Path,
-    data_dir: str | Path,
+    data_dir: str | Path | None = None,
     *,
     scenario_id: str = "stronghold-live",
     apply_effects: bool = True,

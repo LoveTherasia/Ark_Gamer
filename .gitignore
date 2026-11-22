@@ -29,6 +29,8 @@ data/raw/*
 !data/raw/.gitkeep
 data/processed/*
 !data/processed/.gitkeep
+data/versions/*
+!data/versions/README.md
 data/captures/*
 !data/captures/.gitkeep
 data/knowledge/*.db

@@ -233,12 +233,13 @@ async def run(args: argparse.Namespace) -> int:
 
     async with McpToolTransport("node", [str(args.mcp)], env=env, timeout_s=240.0) as transport:
         await transport.call_tool("stronghold_connect", {"name": args.name})
-        await call_action(
-            transport,
-            "room.create",
-            {"mode": "solo", "difficulty": args.difficulty},
-            log_path,
-        )
+        create_fields: dict[str, object] = {
+            "mode": "solo",
+            "difficulty": args.difficulty,
+        }
+        if args.room_version:
+            create_fields["version"] = args.room_version
+        await call_action(transport, "room.create", create_fields, log_path)
         await asyncio.sleep(1.0)
         await call_action(transport, "room.start", {}, log_path)
         raw, state = await reach_prep(transport, log_path)
@@ -303,6 +304,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-actions", type=int, default=8)
     parser.add_argument("--name", default="ArkTrain")
     parser.add_argument("--difficulty", default="NORMAL")
+    parser.add_argument(
+        "--room-version",
+        default=None,
+        help="可选：房间官方版本 ID（如 act3autochess@V3_1）；0.3.3 服务器不要传。",
+    )
     parser.add_argument("--url", default="ws://127.0.0.1:3000/ws")
     parser.add_argument("--mcp", type=Path, default=DEFAULT_MCP)
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)

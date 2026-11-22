@@ -1,5 +1,28 @@
 # Python 引擎效果覆盖记录（2026-11-22）
 
+## 0. 当前规程 `act3autochess@V3_1`
+
+当前默认数据版本的效果覆盖：
+
+| 状态 | 不同键 | 数值条目 |
+|---|---:|---:|
+| supported | 297 | 2383 |
+| partial | 156 | 853 |
+| unsupported | 856 | 2281 |
+| 合计 | 1309 | 5517 |
+
+```powershell
+ark-gamer data effect-coverage `
+  --data-dir .external/Stronghold-Protocol/data/versions/act3autochess-v3_1 `
+  --report data/processed/effect-coverage-act3.md `
+  --json-report data/processed/effect-coverage-act3.json
+```
+
+这仍只是“键级可执行性”统计，不代表所有规程机制已经复刻；元素、弹道、地图装置、
+召唤/分裂、非数值经济效果仍是主要缺口。
+
+以下 §1–§8 是历史 `0.3.3 / act2autochess@V2_2` 记录。
+
 ## 1. 目的
 
 把真实 0.3.3 数据中的 blackboard 字段逐项分类，明确哪些已经进入

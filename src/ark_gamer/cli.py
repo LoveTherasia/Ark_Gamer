@@ -17,6 +17,8 @@ from rich.text import Text
 from .config import get_settings
 from .data import (
     audit_stronghold_data,
+    check_for_updates,
+    find_version_candidates,
     knowledge_bundle_from_stronghold,
     load_enemy_catalog_from_stronghold,
     load_stronghold_data,
@@ -205,20 +207,33 @@ def enemy_stats(
 
 @enemy_app.command("real")
 def enemy_real(
-    data_dir: Path = typer.Option(
-        ...,
+    data_dir: Path | None = typer.Option(
+        None,
         "--data-dir",
-        help="Stronghold-Protocol 的 data/ 目录。",
+        help="Stronghold-Protocol 的 data/ 目录；默认自动选择最新版本。",
         file_okay=False,
     ),
     enemy_id: str = typer.Option(..., "--id", help="敌人 ID，例如 enemy_1007_slime。"),
-    mode: str = typer.Option("mode_single_normal", "--mode", help="例如 mode_single_normal。"),
+    mode: str | None = typer.Option(
+        None,
+        "--mode",
+        help="例如 mode_single_normal（0.3.3）或 mode_single_5（规程）；默认按版本选择。",
+    ),
+    version: str | None = typer.Option(
+        None,
+        "--version",
+        help="强制指定版本 ID，例如 act3autochess@V3_1。",
+    ),
     round_number: int = typer.Option(1, "--round", min=1),
 ) -> None:
     """Compute effective stats from real Stronghold-Protocol data."""
 
     try:
-        catalog = load_enemy_catalog_from_stronghold(data_dir, mode)
+        catalog = load_enemy_catalog_from_stronghold(
+            data_dir,
+            mode,
+            version_id=version,
+        )
         enemy = catalog.get_enemy(enemy_id)
         stats = compute_effective_stats(
             enemy,
@@ -331,16 +346,32 @@ def knowledge_search(
 
 @knowledge_app.command("import-stronghold")
 def knowledge_import_stronghold(
-    data_dir: Path = typer.Option(
-        ..., "--data-dir", help="Stronghold-Protocol 的 data/ 目录。", file_okay=False
+    data_dir: Path | None = typer.Option(
+        None,
+        "--data-dir",
+        help="Stronghold-Protocol 的 data/ 目录；默认自动选择最新版本。",
+        file_okay=False,
     ),
     db: Path | None = typer.Option(None, "--db", help="SQLite 路径，默认读取配置。"),
-    version: str = typer.Option("stronghold-0.3.3", "--version"),
+    version: str | None = typer.Option(
+        None,
+        "--version",
+        help="知识库版本标签；默认使用检测到的数据版本（如 act3autochess@V3_1）。",
+    ),
+    version_id: str | None = typer.Option(
+        None,
+        "--version-id",
+        help="强制数据版本 ID（与 --data-dir 一起用于核验）。",
+    ),
 ) -> None:
     """Import all real chess/bond/equipment/enemy/wave/stage records."""
 
     try:
-        bundle = knowledge_bundle_from_stronghold(data_dir, version=version)
+        bundle = knowledge_bundle_from_stronghold(
+            data_dir,
+            version=version,
+            version_id=version_id,
+        )
         stats = KnowledgeStore(db or get_settings().knowledge_db).import_bundle(bundle)
     except (ArkGamerError, ValidationError, ValueError) as exc:
         _fail(str(exc))
@@ -390,22 +421,187 @@ async def _probe_async(
 
 @data_app.command("summary")
 def data_summary(
-    data_dir: Path = typer.Option(
-        ..., "--data-dir", help="Stronghold-Protocol 的 data/ 目录。", file_okay=False
+    data_dir: Path | None = typer.Option(
+        None,
+        "--data-dir",
+        help="Stronghold-Protocol 的 data/ 目录；默认自动选择最新版本。",
+        file_okay=False,
+    ),
+    version_id: str | None = typer.Option(
+        None,
+        "--version-id",
+        help="强制指定版本 ID，例如 act3autochess@V3_1。",
     ),
 ) -> None:
     """Show record counts from the real Stronghold data files."""
 
     try:
-        data = load_stronghold_data(data_dir)
+        data = load_stronghold_data(data_dir, version_id=version_id)
     except ArkGamerError as exc:
         _fail(str(exc))
+    console.print(
+        Text(
+            f"版本：{data.version.version_id}（{data.version.label}）  "
+            f"默认模式：{data.version.default_mode_id or 'unknown'}",
+            style="bold",
+        )
+    )
+    console.print(Text(f"目录：{data.root}", style="dim"))
     table = Table(title="Stronghold data")
     table.add_column("文件", style="cyan")
     table.add_column("记录数", justify="right")
     for name, count in data.summary().items():
         table.add_row(f"{name}.json", str(count))
     console.print(table)
+
+
+@data_app.command("versions")
+def data_versions(
+    json_output: bool = typer.Option(False, "--json", help="输出机器可读 JSON。"),
+) -> None:
+    """List locally available generated data versions."""
+
+    candidates = find_version_candidates()
+    if json_output:
+        payload = [
+            {
+                "version_id": item.version.version_id,
+                "season": item.version.season,
+                "family": item.version.family,
+                "label": item.version.label,
+                "default_mode_id": item.version.default_mode_id,
+                "data_dir": str(item.data_dir),
+                "source": item.source,
+            }
+            for item in candidates
+        ]
+        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
+    if not candidates:
+        console.print(
+            Text(
+                "没有找到本地数据。设置 ARK_GAMER_STRONGHOLD_DATA_DIR，"
+                "或把生成数据放到 data/versions/。",
+                style="yellow",
+            )
+        )
+        return
+    table = Table(title="Stronghold data versions")
+    table.add_column("版本", style="cyan", no_wrap=True)
+    table.add_column("赛季")
+    table.add_column("类型")
+    table.add_column("默认模式")
+    table.add_column("目录")
+    for item in candidates:
+        table.add_row(
+            item.version.version_id,
+            item.version.season,
+            item.version.family,
+            item.version.default_mode_id or "",
+            str(item.data_dir),
+        )
+    console.print(table)
+
+
+@data_app.command("check-update")
+def data_check_update(
+    data_dir: Path | None = typer.Option(
+        None,
+        "--data-dir",
+        help="本地 Stronghold-Protocol data/ 目录；默认自动选择最新版本。",
+        file_okay=False,
+    ),
+    activity_table: Path | None = typer.Option(
+        None,
+        "--activity-table",
+        help="官方 activity_table.json；默认查找 .external/prts-activity-table.json。",
+        exists=True,
+        dir_okay=False,
+    ),
+    fetch: bool = typer.Option(
+        False,
+        "--fetch",
+        help="从 PRTS 下载最新 activity_table.json 到 .external/prts-snapshots/。",
+    ),
+    now: str | None = typer.Option(
+        None,
+        "--now",
+        help="用于可复现检查的 ISO-8601 时间，例如 2026-11-22T00:00:00Z。",
+    ),
+    json_output: bool = typer.Option(False, "--json", help="输出机器可读 JSON。"),
+    report_path: Path | None = typer.Option(
+        None,
+        "--report",
+        help="把 Markdown 更新报告写入该路径。",
+        dir_okay=False,
+    ),
+    json_report_path: Path | None = typer.Option(
+        None,
+        "--json-report",
+        help="把 JSON 更新报告写入该路径（UTF-8）。",
+        dir_okay=False,
+    ),
+    fail_on_outdated: bool = typer.Option(
+        False,
+        "--fail-on-outdated",
+        help="版本不是 current 时以退出码 1 结束（适合 CI）。",
+    ),
+) -> None:
+    """Check the local data version against the current official season."""
+
+    from datetime import datetime
+
+    parsed_now = None
+    if now is not None:
+        try:
+            parsed_now = datetime.fromisoformat(now.replace("Z", "+00:00"))
+        except ValueError:
+            _fail(f"无法解析 --now：{now}")
+
+    try:
+        report = check_for_updates(
+            data_dir,
+            activity_table,
+            now=parsed_now,
+            fetch=fetch,
+        )
+    except (ArkGamerError, OSError, ValueError) as exc:
+        _fail(str(exc))
+
+    if report_path is not None:
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(report.to_markdown(), encoding="utf-8")
+    if json_report_path is not None:
+        json_report_path.parent.mkdir(parents=True, exist_ok=True)
+        json_report_path.write_text(
+            json.dumps(report.to_dict(), ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+    if json_output:
+        typer.echo(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        table = Table(title=f"Stronghold update check · {report.status}")
+        table.add_column("检查", style="cyan")
+        table.add_column("状态")
+        table.add_column("本地", justify="right")
+        table.add_column("官方", justify="right")
+        table.add_column("说明")
+        for finding in report.findings:
+            table.add_row(
+                finding.check,
+                finding.status,
+                "" if finding.local is None else str(finding.local),
+                "" if finding.upstream is None else str(finding.upstream),
+                finding.summary,
+            )
+        console.print(table)
+        console.print(f"结论：{report.status}")
+        if report_path is not None:
+            console.print(f"报告：{report_path}")
+
+    if fail_on_outdated and report.status != "current":
+        raise typer.Exit(code=1)
 
 
 @data_app.command("audit-prts")
@@ -498,8 +694,11 @@ def data_audit_prts(
 
 @data_app.command("effect-coverage")
 def data_effect_coverage(
-    data_dir: Path = typer.Option(
-        ..., "--data-dir", help="Stronghold-Protocol 的 data/ 目录。", file_okay=False
+    data_dir: Path | None = typer.Option(
+        None,
+        "--data-dir",
+        help="Stronghold-Protocol 的 data/ 目录；默认自动选择最新版本。",
+        file_okay=False,
     ),
     json_output: bool = typer.Option(False, "--json", help="输出机器可读 JSON。"),
     report_path: Path | None = typer.Option(
@@ -724,12 +923,6 @@ def simulate_command(
 ) -> None:
     """Run the deterministic phase-1 battle core on an observation."""
 
-    if data_dir is None:
-        _fail(
-            "确定性模拟需要真实游戏数据：--data-dir <Stronghold-Protocol/data>；"
-            "本轮实现的是阶段 1 核心（技能/盟约/装备尚未建模）。",
-            code=2,
-        )
     try:
         scenario = build_scenario_from_files(observation, data_dir)
         result = DeterministicBattleSimulator().simulate_scenario(scenario)
