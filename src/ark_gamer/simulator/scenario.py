@@ -67,7 +67,35 @@ class SimSkill(SchemaModel):
     attack_interval_mult: float = Field(default=1.0, gt=0)
     atk_scale: float = Field(default=1.0, ge=0)
     hit_times: int = Field(default=1, ge=1)
+    stun_duration: float = Field(default=0.0, ge=0)
+    freeze_duration: float = Field(default=0.0, ge=0)
+    sleep_duration: float = Field(default=0.0, ge=0)
+    fear_duration: float = Field(default=0.0, ge=0)
+    stun_prob: float = Field(default=1.0, ge=0, le=1)
     active: bool = True
+
+
+class SimEnemySkill(SchemaModel):
+    """A timed enemy skill parsed from ``enemies.json``."""
+
+    skill_id: str = ""
+    prefab_key: str = ""
+    name: str = ""
+    cooldown: float = Field(default=0.0, ge=0)
+    init_cooldown: float = Field(default=0.0, ge=0)
+    sp_cost: int = Field(default=0, ge=0)
+    duration: float = Field(default=0.0, ge=0)
+    atk_scale: float = Field(default=1.0, ge=0)
+    max_targets: int = Field(default=1, ge=1)
+    hit_times: int = Field(default=1, ge=1)
+    stun: float = Field(default=0.0, ge=0)
+    freeze: float = Field(default=0.0, ge=0)
+    sleep: float = Field(default=0.0, ge=0)
+    fear: float = Field(default=0.0, ge=0)
+    stun_prob: float = Field(default=1.0, ge=0, le=1)
+    damage: float = Field(default=0.0, ge=0)
+    damage_type: str | None = None
+    bb: dict[str, Any] = Field(default_factory=dict)
 
 
 class SimOperator(SchemaModel):
@@ -141,6 +169,8 @@ class SimEnemy(SchemaModel):
     count: int = Field(default=1, ge=1)
     leak_damage: int = Field(default=1, ge=0)
     path: list[GridPosition] = Field(min_length=2)
+    skills: list[SimEnemySkill] = Field(default_factory=list)
+    talents: list[SimEffect] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _path_is_contiguous(self) -> SimEnemy:

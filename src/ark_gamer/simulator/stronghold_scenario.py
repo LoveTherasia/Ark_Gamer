@@ -16,6 +16,8 @@ from ..schemas.common import GridPosition
 from .effects import (
     band_effects,
     bond_effect,
+    enemy_skills,
+    enemy_talent_effects,
     equipment_effect,
     select_skill,
     talent_effects,
@@ -235,7 +237,8 @@ def build_scenario_from_observation(
         if not isinstance(preview, dict):
             continue
         enemy_key = str(preview.get("key") or preview.get("id"))
-        stats = (enemies_data.get(enemy_key) or {}).get("stats") or {}
+        enemy_record = enemies_data.get(enemy_key) or {}
+        stats = enemy_record.get("stats") or {}
         path = _lane_for_gate(lanes, preview.get("gate"))
         enemies.append(
             SimEnemy(
@@ -252,6 +255,8 @@ def build_scenario_from_observation(
                 count=max(1, int(preview.get("count") or 1)),
                 leak_damage=max(0, int(preview.get("boss_lp") or 1)),
                 path=path,
+                skills=enemy_skills(enemy_record),
+                talents=enemy_talent_effects(enemy_record),
             )
         )
 

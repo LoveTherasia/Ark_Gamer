@@ -38,6 +38,7 @@ from .sandbox.stronghold import to_stronghold_action
 from .schemas.action import parse_action
 from .schemas.enemy import EnemyCatalog, EnemyContext
 from .simulator.deterministic import DeterministicBattleSimulator
+from .simulator.effect_coverage import coverage_markdown, effect_coverage
 from .simulator.enemy_stats import compute_effective_stats, load_enemy_catalog
 from .simulator.stronghold_scenario import build_scenario_from_files
 from .version import SCHEMA_VERSION, __version__
@@ -493,6 +494,66 @@ def data_audit_prts(
 
     if report.status == "fail":
         raise typer.Exit(code=1)
+
+
+@data_app.command("effect-coverage")
+def data_effect_coverage(
+    data_dir: Path = typer.Option(
+        ..., "--data-dir", help="Stronghold-Protocol 的 data/ 目录。", file_okay=False
+    ),
+    json_output: bool = typer.Option(False, "--json", help="输出机器可读 JSON。"),
+    report_path: Path | None = typer.Option(
+        None,
+        "--report",
+        help="把 Markdown 覆盖报告写入该路径。",
+        dir_okay=False,
+    ),
+    json_report_path: Path | None = typer.Option(
+        None,
+        "--json-report",
+        help="把 JSON 覆盖报告写入该路径（UTF-8）。",
+        dir_okay=False,
+    ),
+) -> None:
+    """Report which stored blackboard effects the Python engine executes."""
+
+    try:
+        report = effect_coverage(data_dir)
+    except (ArkGamerError, ValueError) as exc:
+        _fail(str(exc))
+
+    if report_path is not None:
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(coverage_markdown(report), encoding="utf-8")
+    if json_report_path is not None:
+        json_report_path.parent.mkdir(parents=True, exist_ok=True)
+        json_report_path.write_text(
+            json.dumps(report, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    if json_output:
+        typer.echo(json.dumps(report, ensure_ascii=False, indent=2))
+        return
+
+    summary = report["summary"]
+    table = Table(title="Python effect coverage")
+    table.add_column("状态")
+    table.add_column("键", justify="right")
+    table.add_column("条目", justify="right")
+    for status in ("supported", "partial", "unsupported"):
+        table.add_row(
+            status,
+            str(summary[f"{status}_keys"]),
+            str(summary[f"{status}_entries"]),
+        )
+    table.add_row("total", str(summary["keys"]), str(summary["entries"]))
+    console.print(table)
+    for row in report["keys"][:12]:
+        console.print(
+            f"{row['status']:11} {row['key']:40} {row['count']:4}  {', '.join(row['sources'])}"
+        )
+    if report_path is not None:
+        console.print(f"报告：{report_path}")
 
 
 @sandbox_app.command("probe")

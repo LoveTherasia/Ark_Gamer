@@ -9,7 +9,13 @@ from pathlib import Path
 from ..data.stronghold_data import StrongholdData, load_stronghold_data
 from ..errors import DataValidationError
 from ..schemas.common import GridPosition
-from .effects import bond_effect, select_skill, talent_effects
+from .effects import (
+    bond_effect,
+    enemy_skills,
+    enemy_talent_effects,
+    select_skill,
+    talent_effects,
+)
 from .scenario import SimEnemy, SimOperator, SimScenario
 
 
@@ -131,6 +137,8 @@ def build_wave_scenario(
                 spawn_interval_s=float(spawn.get("interval") or 0.5),
                 count=max(1, int(spawn.get("count") or 1)),
                 path=paths[route_index],
+                skills=enemy_skills(raw),
+                talents=enemy_talent_effects(raw),
             )
         )
     if not enemies:

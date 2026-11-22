@@ -2,7 +2,14 @@ from __future__ import annotations
 
 from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
-from ark_gamer.simulator.scenario import SimEffect, SimEnemy, SimOperator, SimScenario, SimSkill
+from ark_gamer.simulator.scenario import (
+    SimEffect,
+    SimEnemy,
+    SimEnemySkill,
+    SimOperator,
+    SimScenario,
+    SimSkill,
+)
 
 
 def _operator(
@@ -131,6 +138,77 @@ def test_skill_charges_with_time_and_activates() -> None:
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert sum(event.count for event in result.kills) == 1
     assert "skill:时间充能" in result.applied_effects
+
+
+def test_operator_skill_stun_is_recorded() -> None:
+    skill = SimSkill(
+        skill_id="stun-skill",
+        name="眩晕技能",
+        sp_cost=0,
+        duration=10,
+        stun_duration=1,
+        stun_prob=1,
+    )
+    scenario = SimScenario(
+        scenario_id="operator-stun",
+        life=5,
+        operators=[_operator(skills=[skill])],
+        enemies=[_enemy(hp=1000, count=1)],
+        max_time_s=1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "status:stun" in result.applied_effects
+
+
+def test_enemy_skill_stun_is_recorded() -> None:
+    enemy = _enemy(hp=1000)
+    enemy.speed = 1
+    enemy.skills = [
+        SimEnemySkill(
+            skill_id="enemy-stun",
+            prefab_key="stuncombat",
+            stun=2,
+            stun_prob=1,
+            sp_cost=0,
+        )
+    ]
+    operator = _operator(atk=0, hp=1000)
+    operator.block = 1
+    scenario = SimScenario(
+        scenario_id="enemy-stun",
+        life=5,
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=4,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "status:stun" in result.applied_effects
+    assert "enemy-skill:stuncombat" in result.applied_effects
+
+
+def test_bond_revive_restores_operator_once() -> None:
+    revive = SimEffect(
+        source_id="indomShip",
+        name="不屈",
+        kind="bond",
+        bb={"base_prob": 1.0, "prob_per_stack": 0.0},
+    )
+    operator = _operator(hp=10)
+    operator.block = 1
+    operator.bonds.append(revive)
+    enemy = _enemy(hp=1000)
+    enemy.atk = 10000
+    enemy.speed = 1
+    scenario = SimScenario(
+        scenario_id="revive",
+        life=5,
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=4,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "bond:revive" in result.applied_effects
+    assert any("operator revived" in warning for warning in result.warnings)
 
 
 def test_enemy_does_not_move_before_spawn_time() -> None:

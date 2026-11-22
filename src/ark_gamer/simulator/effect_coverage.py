@@ -1,0 +1,284 @@
+"""Inventory stored effects and classify engine coverage.
+
+The simulator cannot execute every blackboard field yet. This module scans the
+real 0.3.3 data, counts every numeric blackboard entry, and marks it as:
+
+- ``supported``: the deterministic engine reads the key today;
+- ``partial``: only a documented subset/interpretation is executed;
+- ``unsupported``: recorded for future work, not silently ignored.
+
+The report is intentionally data-driven so it changes when effects are added.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from ..data.stronghold_data import load_stronghold_data
+
+CoverageStatus = Literal["supported", "partial", "unsupported"]
+
+SUPPORTED_OPERATOR_KEYS = {
+    "atk",
+    "max_hp",
+    "def",
+    "magic_resistance",
+    "attack_speed",
+    "base_attack_time",
+    "block",
+    "block_cnt",
+    "damage_scale",
+    "damage_resistance",
+    "self_damage_per_sec",
+    "sp",
+    "sp_recovery_per_sec",
+    "base_atk",
+    "atk_per_stack",
+    "base_max_hp",
+    "max_hp_per_stack",
+    "base_def",
+    "def_per_stack",
+    "base_attack_speed",
+    "attack_speed_per_stack",
+    "base_damage_scale",
+    "damage_scale_per_stack",
+    "base_prob",
+    "prob_per_stack",
+    # Selected-skill fields.
+    "atk_scale",
+    "attack@atk_scale",
+    "max_target",
+    "attack@max_target",
+    "times",
+    "attack@times",
+    "stun",
+    "attack@stun",
+    "freeze",
+    "sleep",
+    "fear",
+    "prob",
+    "attack@buff_prob",
+    "attack@prob",
+}
+
+PARTIAL_OPERATOR_KEYS = {
+    "duration",
+    "hp_ratio",
+    "heal_scale",
+    "cnt",
+    "count",
+    "max_stack_cnt",
+    "range_radius",
+    "projectile_delay_time",
+    "projectile_range",
+    "ep_damage_ratio",
+    "element_atk_scale",
+    "cold",
+    "sluggish",
+    "force",
+    "def_penetrate_fixed",
+    "magic_resist_penetrate",
+}
+
+SUPPORTED_ENEMY_KEYS = {
+    "atk",
+    "max_hp",
+    "def",
+    "magic_resistance",
+    "attack_speed",
+    "move_speed",
+    "damage_resistance",
+    "atk_scale",
+    "damage_scale",
+    "stun",
+    "freeze",
+    "sleep",
+    "fear",
+    "times",
+    "max_target",
+    "damage",
+}
+
+PARTIAL_ENEMY_KEYS = {
+    "range_radius",
+    "duration",
+    "prob",
+    "sp",
+    "interval",
+    "hp_ratio",
+    "ep_damage_ratio",
+    "dynamic",
+    "projectile_delay_time",
+    "projectile_life_time",
+}
+
+
+@dataclass(frozen=True)
+class KeyCount:
+    key: str
+    count: int
+    status: CoverageStatus
+
+
+def _numeric_entries(bb: Any) -> list[tuple[str, float]]:
+    if not isinstance(bb, dict):
+        return []
+    result: list[tuple[str, float]] = []
+    for key, value in bb.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        result.append((str(key), float(value)))
+    return result
+
+
+def _classify_operator(key: str) -> CoverageStatus:
+    final = key.rsplit(".", 1)[-1]
+    if final in SUPPORTED_OPERATOR_KEYS or key in SUPPORTED_OPERATOR_KEYS:
+        return "supported"
+    if final in PARTIAL_OPERATOR_KEYS or key in PARTIAL_OPERATOR_KEYS:
+        return "partial"
+    return "unsupported"
+
+
+def _classify_enemy(key: str) -> CoverageStatus:
+    final = key.rsplit(".", 1)[-1]
+    if final in SUPPORTED_ENEMY_KEYS:
+        return "supported"
+    if final in PARTIAL_ENEMY_KEYS:
+        return "partial"
+    return "unsupported"
+
+
+def effect_coverage(data_dir: str | Path) -> dict[str, Any]:
+    """Scan the real data and return a deterministic coverage report."""
+
+    data = load_stronghold_data(data_dir)
+    counts: Counter[str] = Counter()
+    origins: dict[str, set[str]] = defaultdict(set)
+    statuses: dict[str, Counter[CoverageStatus]] = defaultdict(Counter)
+
+    def add(source: str, key: str, value: float, classifier) -> None:
+        counts[key] += 1
+        origins[key].add(source)
+        statuses[key][classifier(key)] += 1
+
+    for chess in data.chess.values():
+        if not isinstance(chess, dict):
+            continue
+        for skill in chess.get("skills") or []:
+            for key, value in _numeric_entries(skill.get("bb")):
+                add("chess.skill", key, value, _classify_operator)
+        for talent in chess.get("talents") or []:
+            for key, value in _numeric_entries(talent.get("bb")):
+                add("chess.talent", key, value, _classify_operator)
+        trait = chess.get("trait") or {}
+        for key, value in _numeric_entries(trait.get("bb")):
+            add("chess.trait", key, value, _classify_operator)
+
+    for item in data.items.values():
+        if not isinstance(item, dict):
+            continue
+        for buff in item.get("buffs") or []:
+            for key, value in _numeric_entries(buff.get("bb")):
+                add("item", key, value, _classify_operator)
+
+    for bond in data.bonds.values():
+        if not isinstance(bond, dict):
+            continue
+        for key, value in _numeric_entries(bond.get("bb")):
+            add("bond", key, value, _classify_operator)
+
+    for band in data.bands.values():
+        if not isinstance(band, dict):
+            continue
+        for buff in band.get("buffs") or []:
+            for key, value in _numeric_entries(buff.get("bb")):
+                add("band", key, value, _classify_operator)
+
+    for enemy in data.enemies.values():
+        if not isinstance(enemy, dict):
+            continue
+        talents = enemy.get("talents") or {}
+        for key, value in _numeric_entries(talents.get("bb")):
+            add("enemy.talent", key, value, _classify_enemy)
+        for skill in enemy.get("skills") or []:
+            for key, value in _numeric_entries(skill.get("bb")):
+                add("enemy.skill", key, value, _classify_enemy)
+
+    rows: list[KeyCount] = []
+    for key, count in counts.items():
+        status = statuses[key].most_common(1)[0][0]
+        rows.append(KeyCount(key=key, count=count, status=status))
+    rows.sort(key=lambda row: (-row.count, row.key))
+
+    status_count = Counter(row.status for row in rows)
+    entry_count: Counter[str] = Counter()
+    for row in rows:
+        entry_count[row.status] += row.count
+    source_summary: dict[str, dict[str, int]] = {}
+    for source in sorted({source for values in origins.values() for source in values}):
+        source_keys = [key for key, values in origins.items() if source in values]
+        source_summary[source] = {
+            "keys": len(source_keys),
+            "entries": sum(counts[key] for key in source_keys),
+        }
+
+    return {
+        "sources": source_summary,
+        "summary": {
+            "keys": len(rows),
+            "entries": sum(counts.values()),
+            "supported_keys": status_count["supported"],
+            "partial_keys": status_count["partial"],
+            "unsupported_keys": status_count["unsupported"],
+            "supported_entries": entry_count["supported"],
+            "partial_entries": entry_count["partial"],
+            "unsupported_entries": entry_count["unsupported"],
+        },
+        "keys": [
+            {
+                "key": row.key,
+                "count": row.count,
+                "status": row.status,
+                "sources": sorted(origins[row.key]),
+            }
+            for row in rows
+        ],
+    }
+
+
+def coverage_markdown(report: dict[str, Any]) -> str:
+    summary = report["summary"]
+    lines = [
+        "# Python 引擎效果覆盖",
+        "",
+        f"- 不同 blackboard 键：{summary['keys']}",
+        f"- 数值条目：{summary['entries']}",
+        f"- supported：{summary['supported_keys']} 键 / {summary['supported_entries']} 条",
+        f"- partial：{summary['partial_keys']} 键 / {summary['partial_entries']} 条",
+        f"- unsupported：{summary['unsupported_keys']} 键 / {summary['unsupported_entries']} 条",
+        "",
+        "## 来源",
+        "",
+        "| 来源 | 键数 | 条目数 |",
+        "|---|---:|---:|",
+    ]
+    for source, values in report["sources"].items():
+        lines.append(f"| `{source}` | {values['keys']} | {values['entries']} |")
+    lines.extend(
+        [
+            "",
+            "## 键明细",
+            "",
+            "| 键 | 条目 | 状态 | 来源 |",
+            "|---|---:|---|---|",
+        ]
+    )
+    for row in report["keys"]:
+        lines.append(
+            f"| `{row['key']}` | {row['count']} | {row['status']} | {', '.join(row['sources'])} |"
+        )
+    return "\n".join(lines) + "\n"

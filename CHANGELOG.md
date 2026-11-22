@@ -9,6 +9,9 @@
 - `simulator/effects.py`：从真实 `chess/items/bonds/bands` 的 `bb` 提取引擎可执行效果。
 - `SimOperator` 增加技能、天赋、装备、盟约、策略效果；`SimScenario` 增加 `auto_cast_skills`。
 - 引擎执行：SP 回复/技能激活/持续时间、攻击力与攻击间隔修正、多目标、法术伤害覆盖、装备自伤。
+- 敌人天赋数值与敌人技能：按 `spCost`/`cooldown` 触发特殊攻击，支持倍率/连击。
+- stun/freeze/sleep/fear 状态、减伤、不屈盟约复活。
+- `data effect-coverage`：扫描 924 个 blackboard 键/4422 条，记录 supported/partial/unsupported。
 - 结果新增 `damage_by_type` 与 `applied_effects`，用于和真实结算核对。
 - `scripts/calibrate_simulator.py` 同时输出 baseline/effects；`evaluate_deployment_policy.py --no-effects`、`evaluate_wave_scenarios.py` 支持效果对比。
 
@@ -22,7 +25,7 @@
 - 实际执行 `skill:反击电弧` 与 `talent:战术防御`。
 - wave5 upper 13→14 杀、split 13→14 杀、4 干员 15→16 杀；wave1 6/6 不变。
 - 30 个固定种子：baseline rule 4.0/planner 5.0，effects 均 5.0（wave1 失去区分度）。
-- 测试增至 79 项。
+- 测试增至 83 项。
 
 ### Known limitations
 

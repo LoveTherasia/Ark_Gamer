@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .scenario import SimEffect, SimSkill
+from .scenario import SimEffect, SimEnemySkill, SimSkill
 
 
 def _numeric_bb(raw: Any) -> dict[str, float]:
@@ -54,6 +54,11 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     interval_pct = _first_number(bb, "base_attack_time")
     atk_scale = _first_number(bb, "attack@atk_scale", "atk_scale")
     hit_times = _first_number(bb, "attack@times", "times")
+    stun = _first_number(bb, "attack@stun", "stun")
+    freeze = _first_number(bb, "attack@freeze", "freeze")
+    sleep = _first_number(bb, "attack@sleep", "sleep")
+    fear = _first_number(bb, "attack@fear", "fear")
+    stun_prob = _first_number(bb, "attack@buff_prob", "attack@prob", "prob")
     return SimSkill(
         skill_id=str(raw.get("skillId") or "skill"),
         name=str(raw.get("name") or ""),
@@ -71,6 +76,11 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         attack_interval_mult=max(0.05, 1.0 + float(interval_pct or 0)),
         atk_scale=max(0.0, float(atk_scale or 1)),
         hit_times=max(1, int(hit_times or 1)),
+        stun_duration=max(0.0, float(stun or 0)),
+        freeze_duration=max(0.0, float(freeze or 0)),
+        sleep_duration=max(0.0, float(sleep or 0)),
+        fear_duration=max(0.0, float(fear or 0)),
+        stun_prob=min(1.0, max(0.0, float(1.0 if stun_prob is None else stun_prob))),
         active=active,
     )
 
@@ -176,6 +186,88 @@ def bond_effect(
         layers=max(0.0, float(layers)),
         bb=bb,
     )
+
+
+_ENEMY_STAT_KEYS = {
+    "atk",
+    "max_hp",
+    "def",
+    "magic_resistance",
+    "attack_speed",
+    "move_speed",
+    "block_cnt",
+    "damage_resistance",
+    "range_radius",
+}
+
+
+def _enemy_stat_bb(raw: Any) -> dict[str, float]:
+    """Flatten namespaced enemy blackboards to the supported stat keys."""
+
+    result: dict[str, float] = {}
+    for key, value in _numeric_bb(raw).items():
+        final = key.rsplit(".", 1)[-1]
+        if final in _ENEMY_STAT_KEYS:
+            result[final] = result.get(final, 0.0) + value
+    return result
+
+
+def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
+    """Extract numeric enemy talents that the engine can execute."""
+
+    effects: list[SimEffect] = []
+    talents = enemy_raw.get("talents") or {}
+    if not isinstance(talents, dict):
+        return effects
+    bb = _enemy_stat_bb(talents.get("bb"))
+    if bb:
+        effects.append(
+            SimEffect(
+                source_id="enemy-talents",
+                name="enemy-talents",
+                kind="enemy_talent",
+                bb=bb,
+            )
+        )
+    return effects
+
+
+def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
+    """Convert enemy skill records into timed attack/buff descriptors."""
+
+    result: list[SimEnemySkill] = []
+    for index, raw in enumerate(enemy_raw.get("skills") or []):
+        if not isinstance(raw, dict):
+            continue
+        bb = _numeric_bb(raw.get("bb"))
+        atk_scale = float(bb.get("atk_scale") or bb.get("damage_scale") or 1.0)
+        stun = float(bb.get("stun") or bb.get("attack@stun") or 0.0)
+        freeze = float(bb.get("freeze") or bb.get("attack@freeze") or 0.0)
+        sleep = float(bb.get("sleep") or bb.get("attack@sleep") or 0.0)
+        fear = float(bb.get("fear") or bb.get("attack@fear") or 0.0)
+        prob = float(bb.get("prob") or bb.get("attack@prob") or 1.0)
+        result.append(
+            SimEnemySkill(
+                skill_id=str(raw.get("skillId") or raw.get("prefabKey") or f"enemy-skill-{index}"),
+                prefab_key=str(raw.get("prefabKey") or ""),
+                name=str(raw.get("name") or raw.get("prefabKey") or ""),
+                cooldown=max(0.0, float(raw.get("cooldown") or 0.0)),
+                init_cooldown=max(0.0, float(raw.get("initCooldown") or 0.0)),
+                sp_cost=max(0, int(raw.get("spCost") or 0)),
+                duration=max(0.0, float(raw.get("duration") or bb.get("duration") or 0.0)),
+                atk_scale=max(0.0, atk_scale),
+                max_targets=max(1, int(bb.get("max_target") or 1)),
+                hit_times=max(1, int(bb.get("times") or 1)),
+                stun=max(0.0, stun),
+                freeze=max(0.0, freeze),
+                sleep=max(0.0, sleep),
+                fear=max(0.0, fear),
+                stun_prob=min(1.0, max(0.0, prob)),
+                damage=max(0.0, float(bb.get("damage") or 0.0)),
+                bb=bb,
+            )
+        )
+    return result
 
 
 def band_effects(band_raw: dict[str, Any]) -> list[SimEffect]:

@@ -36,7 +36,7 @@
 | 决策层 | 🟡 | 规则候选 + 真实波次 HP/ATK；LLM/RAG 待接入 |
 | 沙盒训练闭环 | 🟡 | 真实战斗结果 + 2 回合 bandit smoke test；策略质量未评估 |
 | 知识库 | ✅ | SQLite 实体/关系表，版本为强制检索条件 |
-| 战斗模拟器 | 🟡 | v0.2 已执行天赋/装备/盟约数值与选中技能；同回合校准 baseline 4/5、effects 5/5，伤害结构仍待校准 |
+| 战斗模拟器 | 🟡 | 已执行天赋/装备/盟约数值、选中技能、敌人技能与 stun/freeze/sleep/fear；同回合 baseline 4/5、effects 5/5，伤害结构仍待校准 |
 | PC 端视觉/行为 | 🟡 | 坐标转换、命中测试、截图接口与 mss 基础后端；Raw Input/OCR 待阶段 3 |
 | 呈现层 | ✅ | Rich 终端输出；覆盖窗口待 P2 |
 
@@ -244,6 +244,7 @@ Ark_Gamer/
 - [验证记录：本地真实游戏服务器（2026-11-22）](docs/verification/2026-11-22-live-server.md)
 - [验证记录：PRTS 多来源数据核对（2026-11-22）](docs/verification/2026-11-22-prts-audit.md)
 - [验证记录：数据效果进入 Python 引擎（2026-11-22）](docs/verification/2026-11-22-effects-engine.md)
+- [效果覆盖记录（2026-11-22）](docs/verification/2026-11-22-effect-coverage.md)
 - [ADR：src 布局与 schema-first](docs/adr/0001-src-layout-and-schema-first.md)
 - [ADR：PC 端只读适配](docs/adr/0002-read-only-pc-adapter.md)
 - [ADR：上游版本锁定](docs/adr/0003-upstream-version-pinning.md)
