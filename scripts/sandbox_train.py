@@ -102,6 +102,11 @@ async def reach_prep(
                 await call_action(transport, "g.band", {"bandId": options[0]["id"]}, log_path)
             else:
                 await call_action(transport, "g.bandSkip", {}, log_path)
+        elif public == "SP_DRAFT":
+            draft = raw.get("sp_draft") or {}
+            cards = draft.get("cards") or []
+            idx = int(cards[0].get("idx", 0)) if cards else 0
+            await call_action(transport, "g.choice", {"idx": idx}, log_path)
         await asyncio.sleep(1.0)
     raise TimeoutError("PREP not reached")
 

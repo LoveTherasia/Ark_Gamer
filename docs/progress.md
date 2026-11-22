@@ -57,9 +57,11 @@
 - ✅ 全量数据读取：266 干员、249 敌人、115 装备、23 盟约、10 领袖、38 波次、13 关卡、249 特性、40 策略、361 效果、22 召唤物。
 - ✅ PRTS 数据核对：`ark-gamer data audit-prts`；结论 `warn`，仅有 `egirShip` 描述与 2 项 `massLevel` 待确认。
 - ✅ 知识库导入 1671 实体/2223 关系（含技能 285、效果 361、驻防 249、波次 38、关卡 13）。
+- 🟡 真实完整对局尝试：第一次连续跑到第 5 回合（2/3、10/10、8/8、11/11、20/20）；第 5 回合后进入 `SP_DRAFT`，旧脚本未处理，已补 `g.choice`。第二次因旧房间/请求超时未形成有效 14 回合。
+- 🟡 离线 14 回合战斗链：8 名 6 阶干员、真实生命 28 时第 9 回合归零；生命 99 压力测试到第 12 回合归零。瓶颈是固定阵容的阻挡/索敌/漏怪控制。
 - ✅ 多干员/多路径/不同 gate（效果开启）：wave1 单路线 6/6；wave5 lower 9/32、upper 14/32、split 14/32、4 干员 16/32；仍有 7–13 个敌人存活。
 - ✅ 与真实同回合战斗对比：baseline 4/5、effects 5/5，真实 5/5；effects 漏怪 0、扣血 0。
-- 🟡 校准部分通过：击杀/漏怪一致，但伤害结构仍偏离（预测 arts 5319/phys 2059，真实 arts 3354/phys 5544），技能时机/目标选择待校准。
+- 🟡 校准部分通过：自动施法 predictions arts 5319/phys 2059，真实 arts 3354/phys 5544；手动开启时间扫描最优 35s，arts 2901.6/phys 4429，误差从 5450 降到 1567，但仍是诊断拟合。
 - 🟡 30 个固定种子：effects 下 rule/planner 均 5.0、无区分度；baseline 下 rule 4.0、planner 5.0、改进率 1.0。说明效果生效，但 wave1 太简单。
 - 🟡 4 干员（16/32）优于 2 干员 lower（9/32），但与 split（14/32）接近；lower/upper 仍未解决，不能作为真实通关结论。
 - ✅ 数据已实际进入引擎：雷蛇「反击电弧」、战术防御、装备/盟约数值、敌人技能与眩晕状态均有 `applied_effects` 记录。
@@ -105,7 +107,7 @@
 ```text
 pytest: 83 passed
 ruff check: All checks passed
-ruff format --check: 95 files already formatted
+ruff format --check: 101 files already formatted
 mypy (simulator/data modules): Success
 远程 main: 2adfe04
 ```

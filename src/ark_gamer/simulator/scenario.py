@@ -72,6 +72,7 @@ class SimSkill(SchemaModel):
     sleep_duration: float = Field(default=0.0, ge=0)
     fear_duration: float = Field(default=0.0, ge=0)
     stun_prob: float = Field(default=1.0, ge=0, le=1)
+    cast_at_s: float | None = Field(default=None, ge=0)
     active: bool = True
 
 
@@ -94,6 +95,13 @@ class SimEnemySkill(SchemaModel):
     fear: float = Field(default=0.0, ge=0)
     stun_prob: float = Field(default=1.0, ge=0, le=1)
     damage: float = Field(default=0.0, ge=0)
+    atk_pct: float = 0.0
+    def_pct: float = 0.0
+    max_hp_pct: float = 0.0
+    attack_speed: float = 0.0
+    move_speed: float = Field(default=1.0, gt=0)
+    damage_resistance: float = Field(default=0.0, ge=0, le=1)
+    heal_ratio: float = Field(default=0.0, ge=0)
     damage_type: str | None = None
     bb: dict[str, Any] = Field(default_factory=dict)
 

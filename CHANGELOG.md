@@ -9,8 +9,12 @@
 - `simulator/effects.py`：从真实 `chess/items/bonds/bands` 的 `bb` 提取引擎可执行效果。
 - `SimOperator` 增加技能、天赋、装备、盟约、策略效果；`SimScenario` 增加 `auto_cast_skills`。
 - 引擎执行：SP 回复/技能激活/持续时间、攻击力与攻击间隔修正、多目标、法术伤害覆盖、装备自伤。
-- 敌人天赋数值与敌人技能：按 `spCost`/`cooldown` 触发特殊攻击，支持倍率/连击。
+- 敌人天赋数值与敌人技能：按 `spCost`/`cooldown` 触发特殊攻击，支持倍率/连击、自增益、治疗。
 - stun/freeze/sleep/fear 状态、减伤、不屈盟约复活。
+- `scripts/calibrate_damage_profile.py`：扫描手动技能开启时间，拟合真实 phys/arts。
+- `scripts/report_enemy_effects.py`：逐敌人记录技能/状态/天赋解析与可执行性。
+- `scripts/simulate_full_match.py`：真实 14 个 wave 模板串行战斗链。
+- `sandbox_train.py` 支持 `SP_DRAFT` 机变阶段。
 - `data effect-coverage`：扫描 924 个 blackboard 键/4422 条，记录 supported/partial/unsupported。
 - 结果新增 `damage_by_type` 与 `applied_effects`，用于和真实结算核对。
 - `scripts/calibrate_simulator.py` 同时输出 baseline/effects；`evaluate_deployment_policy.py --no-effects`、`evaluate_wave_scenarios.py` 支持效果对比。
@@ -22,15 +26,18 @@
 ### Verified
 
 - 同回合真实校准：baseline 4/5，effects 5/5，真实 5/5；effects 漏怪 0、扣血 0。
-- 实际执行 `skill:反击电弧` 与 `talent:战术防御`。
+- 伤害扫描：自动施法 phys 2059/arts 5319.5；手动 35s 为 phys 4429/arts 2901.6，误差从 5450 降到 1567。
+- 敌人覆盖：249 个敌人，83 个带技能，49 个至少一个可执行技能；126 条技能记录中 64 条可执行、62 条特殊记录待补。
+- 完整对局：真实服务器连续 5 回合；离线战斗链真实生命 28 到第 9 回合、压力生命 99 到第 12 回合。
 - wave5 upper 13→14 杀、split 13→14 杀、4 干员 15→16 杀；wave1 6/6 不变。
 - 30 个固定种子：baseline rule 4.0/planner 5.0，effects 均 5.0（wave1 失去区分度）。
 - 测试增至 83 项。
 
 ### Known limitations
 
-- 伤害结构仍偏离真实：预测 arts 5319/phys 2059，真实 arts 3354/phys 5544。
-- 敌人技能、异常状态、精确触发时机、非数值盟约/装备效果未建模。
+- 自动施法伤害结构仍偏离真实：arts 5319/phys 2059；手动 35s 只是诊断拟合，不是官方规则。
+- 62 条敌人特殊技能记录（召唤/弹道/转阶段/地图）未执行；状态仍是“停止行动”简化语义。
+- 完整 14 回合未跑通：真实服务器到第 5 回合，离线战斗链到第 9/12 回合。
 - effects 下 wave1 所有候选都能清场，不能据此评价策略质量。
 
 ## [0.3.0] - 2026-11-22

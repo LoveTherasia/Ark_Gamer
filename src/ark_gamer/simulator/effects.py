@@ -246,6 +246,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
         sleep = float(bb.get("sleep") or bb.get("attack@sleep") or 0.0)
         fear = float(bb.get("fear") or bb.get("attack@fear") or 0.0)
         prob = float(bb.get("prob") or bb.get("attack@prob") or 1.0)
+        move_speed = float(bb.get("move_speed") or 1.0)
         result.append(
             SimEnemySkill(
                 skill_id=str(raw.get("skillId") or raw.get("prefabKey") or f"enemy-skill-{index}"),
@@ -264,6 +265,13 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                 fear=max(0.0, fear),
                 stun_prob=min(1.0, max(0.0, prob)),
                 damage=max(0.0, float(bb.get("damage") or 0.0)),
+                atk_pct=float(bb.get("atk") or 0.0),
+                def_pct=float(bb.get("def") or 0.0),
+                max_hp_pct=float(bb.get("max_hp") or 0.0),
+                attack_speed=float(bb.get("attack_speed") or 0.0),
+                move_speed=max(0.01, move_speed),
+                damage_resistance=min(1.0, max(0.0, float(bb.get("damage_resistance") or 0.0))),
+                heal_ratio=max(0.0, float(bb.get("hp_ratio") or 0.0)),
                 bb=bb,
             )
         )

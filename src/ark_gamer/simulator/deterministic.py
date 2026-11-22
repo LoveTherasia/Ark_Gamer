@@ -44,6 +44,7 @@ class _OperatorState:
     next_attack: float = 0.0
     skill_until: float = -1.0
     burst_pending: bool = False
+    cast_used: bool = False
     self_damage_per_sec: float = 0.0
     sp_recovery: float = 0.0
     sp_gain_on_damage: float = 0.0
@@ -78,6 +79,19 @@ class _EnemyState:
     freeze_until: float = -1.0
     sleep_until: float = -1.0
     fear_until: float = -1.0
+    base_atk: float = 0.0
+    base_defense: float = 0.0
+    base_res: float = 0.0
+    base_speed: float = 0.0
+    base_interval: float = 1.0
+    base_max_hp: float = 0.0
+    base_damage_taken_mult: float = 1.0
+    buff_until: float = -1.0
+    buff_atk_pct: float = 0.0
+    buff_def_pct: float = 0.0
+    buff_attack_speed: float = 0.0
+    buff_move_speed: float = 1.0
+    buff_damage_resistance: float = 0.0
     skill_sp: list[float] = field(default_factory=list)
     skill_next: list[float] = field(default_factory=list)
     blocked_by: _OperatorState | None = None
@@ -268,9 +282,62 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         speed=spec.speed * speed_mult,
         interval=max(0.05, interval),
         damage_taken_mult=max(0.0, damage_taken_mult),
+        base_atk=spec.atk * atk_mult,
+        base_defense=spec.defense * def_mult,
+        base_res=min(100.0, spec.res + res_flat),
+        base_speed=spec.speed * speed_mult,
+        base_interval=max(0.05, interval),
+        base_max_hp=max_hp,
+        base_damage_taken_mult=max(0.0, damage_taken_mult),
         skill_sp=[0.0 for _ in spec.skills],
         skill_next=[spawn_at + skill.init_cooldown for skill in spec.skills],
     )
+
+
+def _expire_enemy_buff(state: _EnemyState, time_s: float) -> None:
+    if state.buff_until < 0 or time_s + 1e-9 < state.buff_until:
+        return
+    state.atk = state.base_atk
+    state.defense = state.base_defense
+    state.max_hp = state.base_max_hp
+    state.speed = state.base_speed
+    state.interval = state.base_interval
+    state.damage_taken_mult = state.base_damage_taken_mult
+    state.buff_until = -1.0
+    state.buff_atk_pct = 0.0
+    state.buff_def_pct = 0.0
+    state.buff_attack_speed = 0.0
+    state.buff_move_speed = 1.0
+    state.buff_damage_resistance = 0.0
+
+
+def _apply_enemy_buff(state: _EnemyState, skill: SimEnemySkill, time_s: float) -> bool:
+    has_buff = (
+        skill.atk_pct != 0
+        or skill.def_pct != 0
+        or skill.max_hp_pct != 0
+        or skill.attack_speed != 0
+        or skill.move_speed != 1.0
+        or skill.damage_resistance != 0
+    )
+    if not has_buff:
+        return False
+    if state.buff_until >= 0:
+        _expire_enemy_buff(state, time_s)
+    state.buff_until = time_s + max(0.05, skill.duration or 0.05)
+    state.buff_atk_pct = skill.atk_pct
+    state.buff_def_pct = skill.def_pct
+    state.buff_attack_speed = skill.attack_speed
+    state.buff_move_speed = skill.move_speed
+    state.buff_damage_resistance = skill.damage_resistance
+    state.atk = state.base_atk * (1.0 + skill.atk_pct)
+    state.defense = state.base_defense * (1.0 + skill.def_pct)
+    state.max_hp = state.base_max_hp * (1.0 + skill.max_hp_pct)
+    state.hp = min(state.hp, state.max_hp)
+    state.speed = state.base_speed * skill.move_speed
+    state.interval = state.base_interval / max(0.1, 1.0 + skill.attack_speed / 100.0)
+    state.damage_taken_mult = state.base_damage_taken_mult * max(0.0, 1.0 - skill.damage_resistance)
+    return True
 
 
 def _operator_disabled(state: _OperatorState, time_s: float) -> bool:
@@ -297,7 +364,23 @@ def _skill_is_active(state: _OperatorState, time_s: float) -> bool:
 
 def _try_activate_skill(state: _OperatorState, time_s: float, *, auto: bool) -> None:
     skill = state.skill
-    if skill is None or not auto:
+    if skill is None:
+        return
+    if (
+        skill.cast_at_s is not None
+        and not state.cast_used
+        and time_s + 1e-9 >= skill.cast_at_s
+        and not _skill_is_active(state, time_s)
+    ):
+        state.cast_used = True
+        state.sp = 0.0
+        if skill.duration > 0:
+            state.skill_until = time_s + skill.duration
+        else:
+            state.burst_pending = True
+        state.applied.append(f"skill:{skill.name or skill.skill_id}")
+        return
+    if not auto:
         return
     if _skill_is_active(state, time_s):
         return
@@ -345,9 +428,9 @@ class DeterministicBattleSimulator:
         combat_events: set[str] = set()
         life = scenario.life
         warnings = [
-            "phase-1 core: numeric talents/equipment/bonds and one selected skill "
-            "are modeled; enemy abilities, stuns, map devices and animation timing "
-            "are not"
+            "phase-1 core: numeric talents/equipment/bonds, selected skill, generic "
+            "enemy skills and stun/freeze/sleep/fear are modeled; summons, elements, "
+            "projectiles, map devices and animation timing are not"
         ]
 
         def release(enemy: _EnemyState) -> None:
@@ -402,10 +485,22 @@ class DeterministicBattleSimulator:
                 attack_capable = (
                     skill.atk_scale != 1.0
                     or skill.stun > 0
+                    or skill.freeze > 0
+                    or skill.sleep > 0
+                    or skill.fear > 0
                     or skill.damage > 0
                     or skill.hit_times > 1
                 )
-                if attack_capable:
+                buff_capable = (
+                    skill.atk_pct != 0
+                    or skill.def_pct != 0
+                    or skill.max_hp_pct != 0
+                    or skill.attack_speed != 0
+                    or skill.move_speed != 1.0
+                    or skill.damage_resistance != 0
+                    or skill.heal_ratio > 0
+                )
+                if attack_capable or buff_capable:
                     return index, skill
             return None
 
@@ -423,6 +518,20 @@ class DeterministicBattleSimulator:
             enemy.skill_sp[index] = 0.0
             enemy.skill_next[index] = time_s + max(0.0, skill.cooldown)
             combat_events.add(f"enemy-skill:{skill.name or skill.prefab_key or skill.skill_id}")
+            buffed = _apply_enemy_buff(enemy, skill, time_s)
+            if skill.heal_ratio > 0:
+                enemy.hp = min(enemy.max_hp, enemy.hp + enemy.max_hp * skill.heal_ratio)
+            attack_capable = (
+                skill.atk_scale != 1.0
+                or skill.stun > 0
+                or skill.freeze > 0
+                or skill.sleep > 0
+                or skill.fear > 0
+                or skill.damage > 0
+                or skill.hit_times > 1
+            )
+            if not attack_capable:
+                return buffed
             damage_type = skill.damage_type or enemy.spec.damage_type
             for _ in range(skill.hit_times):
                 if blocker.hp <= 0:
@@ -450,6 +559,8 @@ class DeterministicBattleSimulator:
         time_s = 0.0
         dt = scenario.tick_s
         while time_s <= scenario.max_time_s + 1e-9:
+            for enemy in list(enemies):
+                _expire_enemy_buff(enemy, time_s)
             for operator in list(operators):
                 if operator.hp <= 0:
                     continue

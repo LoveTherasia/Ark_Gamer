@@ -25,6 +25,12 @@ def main() -> int:
     parser.add_argument("--observation", type=Path, default=DEFAULT_OBS)
     parser.add_argument("--battle", type=Path, default=DEFAULT_BATTLE)
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
+    parser.add_argument(
+        "--manual-cast-at",
+        type=float,
+        default=None,
+        help="Force all selected manual skills to cast at this battle second (diagnostic).",
+    )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args()
 
@@ -39,6 +45,11 @@ def main() -> int:
         args.data_dir,
         apply_effects=True,
     )
+    if args.manual_cast_at is not None:
+        effects_scenario.auto_cast_skills = False
+        for operator in effects_scenario.operators:
+            for skill in operator.skills:
+                skill.cast_at_s = args.manual_cast_at
     baseline = simulator.simulate_scenario(baseline_scenario, seed=1)
     effects = simulator.simulate_scenario(effects_scenario, seed=1)
     battle = json.loads(args.battle.read_text(encoding="utf-8"))
