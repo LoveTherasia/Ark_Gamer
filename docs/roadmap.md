@@ -2,7 +2,7 @@
 
 规划稿见 [`plan.md`](plan.md)。本文把阶段拆成可勾选的工作项，并标注当前仓库真实状态。状态以代码和测试为准，不以计划为准。完整对照见 [`progress.md`](progress.md)。
 
-## 1. 当前阶段：阶段 0 收尾 / 阶段 1 smoke test
+## 1. 当前阶段：阶段 0 已验收 / 阶段 1 部分完成
 
 阶段 0 的目标：确认沙盒字段、敌人属性来源、复刻版模拟逻辑可复用程度，并固定 schema v0.2。
 
@@ -26,7 +26,7 @@
 - [x] 最小训练闭环：2 回合轨迹 + 战斗奖励 + `ActionTypeBandit` 权重更新。
 - [x] 对照真实 observation 形状校准字段映射（`deploy_cap`、`field.region`、手牌装备、`sold`、`active`、`at_s/fly`、可部署格、`hand_free`、`can_ready`）。
 
-### 待完成（阶段 0 验收）
+### 阶段 0 收尾核对
 
 - [x] 确认当前版本基线为 Stronghold-Protocol 0.3.3；0.4.0 已做数量/ID 隔离对比，未迁移。
 - [x] 导出真实 `enemies.json` / `bosses.json` 字段清单，并与 PRTS 核对：10/10 领袖血池一致，249 个敌人 2 项 `massLevel` 待确认。

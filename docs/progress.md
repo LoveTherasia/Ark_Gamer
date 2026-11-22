@@ -94,8 +94,8 @@
 
 ## 6. 与规划稿的关键差异
 
-1. **训练反馈来源**：规划希望本地 Python sim；当前实际训练使用上游 JS sim，Python core 校准未通过。这是当前最大的技术债。
-2. **“完整版本”**：当前 core 是阶段 1 核心，不是完整游戏复刻。技能/盟约/装备/敌人技能缺失，不能宣称游戏级保真。
+1. **训练反馈来源**：规划希望本地 Python sim；当前实际训练使用上游 JS sim，Python core 只做到击杀/漏怪/扣血同回合一致，伤害结构未校准。这是当前最大的技术债。
+2. **“完整版本”**：当前 core 是阶段 1 核心，不是完整游戏复刻。数值效果/选中技能/敌人技能与常见状态已接入，但召唤、元素、弹道、地图装置和非数值经济效果仍缺失，不能宣称游戏级保真。
 3. **训练房**：规划中的 `train=True` 秒算训练房在 0.3.3 实测不可用；真实回合按 realtime 跑。
 4. **LLM**：规划决策层为 LLM+RAG；当前只有规则+bandit，LLM 是下一步。
 5. **PC 端**：规划阶段 3 的视觉/行为链路基本未开始，只有基础设施。
@@ -105,9 +105,12 @@
 ```text
 pytest: 83 passed
 ruff check: All checks passed
-ruff format --check: 69 files already formatted
-CI: success
+ruff format --check: 95 files already formatted
+mypy (simulator/data modules): Success
+远程 main: 2adfe04
 ```
+
+本地检查全部通过；GitHub Actions 结果需在远端运行完成后确认。
 
 真实服务器：Stronghold-Protocol 0.3.3 + stronghold-mcp `c94612b`（0.1.0）+ `stronghold-agent` 插件。
 
