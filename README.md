@@ -262,6 +262,7 @@ Ark_Gamer/
 - [验证记录：stronghold-mcp 适配（2026-11-22）](docs/verification/2026-11-22-stronghold-adapter.md)
 - [验证记录：本地真实游戏服务器（2026-11-22）](docs/verification/2026-11-22-live-server.md)
 - [验证记录：版本化更新与更新检查（2026-11-22）](docs/verification/2026-11-22-versioning.md)
+- [对比记录：与上游 Stronghold-Protocol 0.4.0 的机制差距（2026-11-22）](docs/verification/2026-11-22-upstream-gap.md)
 - [验证记录：PRTS 多来源数据核对（2026-11-22）](docs/verification/2026-11-22-prts-audit.md)
 - [验证记录：数据效果进入 Python 引擎（2026-11-22）](docs/verification/2026-11-22-effects-engine.md)
 - [效果覆盖记录（2026-11-22）](docs/verification/2026-11-22-effect-coverage.md)

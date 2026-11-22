@@ -11,6 +11,7 @@
 - `data check-update`：对比官方 `activity_table.json` 的当前赛季/子版本、记录数与本地数据完整性；支持 `--fetch`、`--json`、`--fail-on-outdated`。
 - `data/versions.py`、`data/update_check.py` 与对应单元测试。
 - 当前规程离线 14 回合链：`simulate_full_match.py --life 999` 可步进全部 14 个 wave（含 `act3autochess_h07_01_s`）。
+- 新增与上游 Stronghold-Protocol 0.4.0 的机制差距报告：战斗引擎、Match/经济、出怪种子、子职业、元素、召唤/地图装置等。
 
 ### Changed
 
