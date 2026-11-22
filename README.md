@@ -30,7 +30,7 @@
 |---|---|---|
 | 统一数据契约 | ✅ | Pydantic v2：状态帧、动作空间、敌人、模拟结果、校准记录 |
 | 敌人属性计算 | ✅ | 难度 × 模式 × 人数 × 自定义倍率 + 绝对覆盖，可解释输出 |
-| stronghold-mcp 接入 | 🟡 | 观察映射、动作翻译、MCP stdio 已实测（10 个工具）；待连接真实游戏服务器 |
+| stronghold-mcp 接入 | 🟡 | 已在本地 Stronghold-Protocol 0.3.3 真实验证准备期观察 + 购买；作战期/0.4.0 待验证 |
 | 决策层 | 🟡 | 规则候选生成 + 硬约束 + 排序；LLM/RAG 与模拟反馈待接入 |
 | 知识库 | ✅ | SQLite 实体/关系表，版本为强制检索条件 |
 | 战斗模拟器 | ⛔ | 阶段 1；当前显式报错，不返回伪结果 |
@@ -41,7 +41,8 @@
 
 - 用 `stronghold-mcp` 的真实 observation 测试数据校准了映射：`deploy_cap`、`field.region`、手牌装备、`sold`、`active`、`at_s/fly`、可部署格。
 - `ark-gamer sandbox probe` 已成功启动真实 `stronghold-mcp` 并列出 10 个 MCP 工具。
-- 没有游戏服务器时 `sandbox observe` 返回 `connect ECONNREFUSED`，无 traceback；真实游戏服务器验证仍待完成。
+- 在本地 **Stronghold-Protocol 0.3.3** 真实服务器上完成：建房 → 开局 → INFO_CHECK → BAND_DRAFT → 第 1 回合休整期 → 读取状态 → 决策 → `g.buy` → 资金 4→2、槽位售出 → 离开对局。
+- 作战期、战斗结算与 0.4.0 服务器仍待验证。
 
 ---
 
@@ -168,7 +169,7 @@ Ark_Gamer/
 
 - 规划稿 `v0.2` 以 **stronghold-mcp 0.3.x / Stronghold-Protocol 0.3.x** 为基线。
 - 上游 `Stronghold-Protocol` 已于 2026-11-15 发布 **0.4.0（规程·序列Ⅰ）**；本项目尚未锁定 0.4.0 的字段与规则差异。
-- 适配层的 MCP 工具名与 observation 字段于 **2026-11-22** 对照 stronghold-mcp README/源码核对；**尚未连接真实服务器完成 live 验证**。
+- 适配层的 MCP 工具名与 observation 字段于 **2026-11-22** 对照 stronghold-mcp README/源码核对；并已在本机 **Stronghold-Protocol 0.3.3** 真实服务器上完成准备期观察 + 购买验证。作战期与 0.4.0 仍未验证。
 - 阶段 0 必须先产出：真实字段清单、版本锁定、敌人属性计算表、schema v0.1 确认记录。
 
 因此：示例数据只用于验证结构；任何真实训练/建议都必须先确认目标服务器版本。
@@ -194,7 +195,7 @@ Ark_Gamer/
 
 | 优先级 | 里程碑 | 状态 |
 |---|---|---|
-| P0 | 沙盒连通与敌人属性计算 | 🟡 代码就绪，待 live 验证 |
+| P0 | 沙盒连通与敌人属性计算 | ✅ 0.3.3 本地准备期已验证 |
 | P0 | 模拟器校准 | ⛔ 阶段 1 |
 | P1 | 沙盒训练闭环 | ⛔ |
 | P1 | 知识库 v0.1 + 决策流水线 | 🟡 知识库/规则候选已就绪 |
@@ -215,6 +216,7 @@ Ark_Gamer/
 - [开发指南](docs/development.md)
 - [合规与安全边界](docs/compliance.md)
 - [验证记录：stronghold-mcp 适配（2026-11-22）](docs/verification/2026-11-22-stronghold-adapter.md)
+- [验证记录：本地真实游戏服务器（2026-11-22）](docs/verification/2026-11-22-live-server.md)
 - [ADR：src 布局与 schema-first](docs/adr/0001-src-layout-and-schema-first.md)
 - [ADR：PC 端只读适配](docs/adr/0002-read-only-pc-adapter.md)
 - [ADR：上游版本锁定](docs/adr/0003-upstream-version-pinning.md)

@@ -9,13 +9,22 @@
 - 对照 stronghold-mcp 真实 observation 形状校准映射：`deploy_cap`、`field.region` 嵌套结构、手牌/临时区装备、`shop.sold`、`bond.active`、`next_enemies.at_s/fly/bounty`、`players.connected`。
 - `GameState` 新增 `DeployableTiles`、刷新/升级费用、最大等级与免费刷新字段；部署候选与硬约束使用游戏给出的可部署格。
 - 决策候选按干员区分近战/远程可部署格，并使用 observation 中的实际经济价格。
-- 示例 observation 改为 stronghold-mcp 的真实字段形状；测试增至 53 项。
+- `StrongholdAdapter.observe` 默认请求 `resync: true`，避免同一阶段内 MCP 自动返回增量 observation。
+- 空 `bonds` / `shop` 不再被误报为缺失字段。
+- 示例 observation 改为 stronghold-mcp 的真实字段形状；测试增至 54 项。
 
 ### Verified
 
 - `ark-gamer sandbox probe` 成功启动真实 stronghold-mcp 并列出 10 个工具。
 - 无游戏服务器时 `sandbox observe` 返回 `connect ECONNREFUSED`，无 traceback。
+- 本地 Stronghold-Protocol **0.3.3** 真实服务器：建房、开局、INFO_CHECK、BAND_DRAFT、第 1 回合休整期、读取状态、生成建议、`g.buy`，资金 4→2 且槽位售出。
 - 上游 stronghold-mcp 测试：228 pass / 2 fail（Windows 临时目录 rename EPERM，上游问题）/ 1 skipped（需游戏源码）。
+
+### Known limitations
+
+- 作战期/战斗结算尚未验证；需要启用 `stronghold-agent` 插件并运行本地战斗模拟。
+- 0.4.0（规程·序列Ⅰ）尚未验证。
+- 真实敌人属性数据尚未替换示例倍率表。
 
 ## [0.1.0] - 2026-11-22
 
@@ -34,7 +43,7 @@
 ### Known limitations
 
 - 战斗模拟器未实现（阶段 1），调用时显式报错。
-- stronghold-mcp 适配尚未连接真实服务器验证。
+- stronghold-mcp 适配尚未连接真实服务器验证（0.1.0 时的状态；0.1.1 已补上 0.3.3 准备期验证）。
 - 上游已发布 0.4.0，本项目仍以规划稿的 0.3.x 为基线。
 - Raw Input / OCR / 透明覆盖窗口未实现（阶段 3+）。
 - 决策层尚未接入知识检索、LLM 理由生成与模拟反馈。

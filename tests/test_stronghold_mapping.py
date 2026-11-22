@@ -93,6 +93,17 @@ def test_mapper_accepts_structured_content_wrapper(observation_data: dict) -> No
     assert state.gold == 7
 
 
+def test_empty_shop_and_bonds_are_present_not_missing(observation_data: dict) -> None:
+    data = dict(observation_data)
+    data["shop"] = []
+    data["bonds"] = []
+    state = map_stronghold_observation(data)
+    assert state.shop == []
+    assert state.bonds == []
+    assert "shop" not in state.missing_fields
+    assert "bonds" not in state.missing_fields
+
+
 def test_action_translation_buy_and_ready() -> None:
     wire = to_stronghold_action(BuyAction(slot=0, operator_id="op"))
     assert wire.type == "g.buy"
@@ -153,7 +164,7 @@ def test_adapter_observe_and_act(observation_data: dict) -> None:
     state = asyncio.run(run())
     assert state.gold == 7
     observe_call, action_call = transport.calls
-    assert observe_call == ("stronghold_observe", {"detail": "full"})
+    assert observe_call == ("stronghold_observe", {"detail": "full", "resync": True})
     assert action_call[0] == "stronghold_action"
     assert action_call[1]["type"] == "g.buy"
     assert action_call[1]["fields"] == {"slot": 0}

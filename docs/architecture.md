@@ -54,7 +54,7 @@ cli ──► sandbox ──► schemas
 | `simulator/enemy_stats.py` | 生效属性计算与解释行 | 可用 |
 | `simulator/engine.py` | `BattleSimulator` 协议与显式占位实现 | 阶段 1 |
 | `simulator/reference.py` | Node 参考模拟桥 | 阶段 1 |
-| `sandbox/stronghold.py` | observation 映射、动作翻译 | 可用；已对真实 observation 形状校准，待游戏服务器 |
+| `sandbox/stronghold.py` | observation 映射、动作翻译 | 可用；已对真实 0.3.3 服务器验证准备期 |
 | `sandbox/mcp_transport.py` | MCP stdio 客户端（可选依赖） | 已对真实 stronghold-mcp 验证 |
 | `decision/features.py` | 决策特征 | 可用 |
 | `decision/candidates.py` | 规则候选生成 | 阶段 0 启发式 |
@@ -156,9 +156,9 @@ stronghold-mcp
                  └─ to_stronghold_action → stronghold_action {type, fields}
 ```
 
-阶段 0 明确不支持增量 observation；遇到 `unchanged` 会报错并要求全量重取。这样可以避免把局部帧误当成完整局面。
+阶段 0 明确不支持增量 observation；遇到 `unchanged` 会报错并要求全量重取。`StrongholdAdapter.observe` 默认传 `resync: true`，避免同一阶段内 MCP 自动返回增量帧。这样可以避免把局部帧误当成完整局面。
 
-2026-11-22 已用 stronghold-mcp 的真实 observation 测试数据校准：`me.deploy_cap`、`field.region = {rows:[r0,r1], cols:[c0,c1]}`、`field.deploy_melee` / `deploy_ranged_only`、`shop.sold`、`bond.active`、`next_enemies.at_s/fly`、手牌中的 `kind:"item"` 装备。`sandbox probe` 已成功启动真实 MCP 服务；真实游戏服务器仍待验证。
+2026-11-22 已用 stronghold-mcp 的真实 observation 测试数据校准：`me.deploy_cap`、`field.region = {rows:[r0,r1], cols:[c0,c1]}`、`field.deploy_melee` / `deploy_ranged_only`、`shop.sold`、`bond.active`、`next_enemies.at_s/fly`、手牌中的 `kind:"item"` 装备。`sandbox probe` 已成功启动真实 MCP 服务；并在本地 Stronghold-Protocol 0.3.3 服务器上完成准备期观察与购买动作。详见 [`verification/2026-11-22-live-server.md`](verification/2026-11-22-live-server.md)。
 
 ## 9. PC 端数据流
 

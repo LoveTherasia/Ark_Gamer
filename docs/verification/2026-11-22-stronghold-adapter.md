@@ -126,17 +126,19 @@ generated_count = 23
 ## 6. 本仓库验证
 
 ```text
-pytest: 53 passed
+pytest: 54 passed
 ruff check: All checks passed
 ruff format --check: 61 files already formatted
 ```
 
+真实服务器验证：本地 Stronghold-Protocol 0.3.3，准备期观察 + 购买。详见 [`2026-11-22-live-server.md`](2026-11-22-live-server.md)。
+
 ## 7. 仍未完成
 
-- 连接真实 Stronghold-Protocol 游戏服务器，跑通 `sandbox observe` / `sandbox act`。
+- 作战期/战斗结算：需要启用 `stronghold-agent` 插件并运行本地战斗模拟。
 - 确认锁定 0.3.x 还是迁移 0.4.0；0.4.0 的规程规则与新字段尚未核对。
 - 导出真实 `enemies.json` / `bosses.json` 字段与数值，替换合成倍率表。
-- 真实对局的状态帧样本（脱敏）与决策轨迹。
+- 完整多回合对局与决策轨迹。
 
 ## 8. 复现命令
 

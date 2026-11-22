@@ -109,8 +109,11 @@ class StrongholdAdapter:
     async def disconnect(self) -> Any:
         return _ensure_ok(await self.transport.call_tool(self.tools.disconnect, {}))
 
-    async def observe(self, *, detail: str = "full") -> GameState:
-        result = await self.transport.call_tool(self.tools.observe, {"detail": detail})
+    async def observe(self, *, detail: str = "full", resync: bool = True) -> GameState:
+        arguments: dict[str, Any] = {"detail": detail}
+        if resync:
+            arguments["resync"] = True
+        result = await self.transport.call_tool(self.tools.observe, arguments)
         raw = _unwrap_tool_result(result)
         return map_stronghold_observation(raw, include_raw=self.include_raw)
 
@@ -251,9 +254,9 @@ def map_stronghold_observation(
         missing.append("field")
     elif not deployable.all_tiles():
         missing.append("field.deploy_tiles")
-    if not bonds:
+    if "bonds" not in obs:
         missing.append("bonds")
-    if not shop:
+    if "shop" not in obs:
         missing.append("shop")
 
     deploy_count = _first_int(me, ("deploy_count", "deployCount"))

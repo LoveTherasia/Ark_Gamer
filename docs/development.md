@@ -138,10 +138,20 @@ stronghold-mcp 单测：228 pass / 2 fail / 1 skipped
   - 2 fail 为 Windows 临时目录 rename EPERM，上游测试问题
   - 1 skipped 需要游戏源码（STRONGHOLD_SRC）
 ark-gamer sandbox probe：成功列出 10 个 MCP 工具
-ark-gamer sandbox observe（无游戏服务器）：connect ECONNREFUSED，无 traceback
+本地 Stronghold-Protocol 0.3.3：建房、开局、准备期观察、g.buy、资金 4→2
 ```
 
-上游测试失败不影响本项目的单元测试；不要把它们误判为适配层回归。
+本地服务器启动：
+
+```powershell
+cd .external/Stronghold-Protocol-033
+npm install
+$env:PORT = "3000"
+$env:SP_NO_BROWSER = "1"
+node server/index.js
+```
+
+准备期验证不需要 `stronghold-agent` 插件；服务器默认监听 `0.0.0.0` 时 `trusted` 插件会被禁用。若要验证作战/战斗模拟，应以 `HOST=127.0.0.1` 重启并启用 `SP_PLUGIN_SCRIPTS=trusted`。完整记录见 [`verification/2026-11-22-live-server.md`](verification/2026-11-22-live-server.md)。
 
 ## 10. Windows 终端编码
 
