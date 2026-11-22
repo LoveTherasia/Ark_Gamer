@@ -107,9 +107,9 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 97 passed
+pytest: 99 passed
 ruff check: All checks passed
-ruff format --check: 107 files already formatted
+ruff format --check: 113 files already formatted
 mypy (simulator/data modules): Success
 远程 main: 2adfe04
 ```
@@ -122,7 +122,7 @@ PRTS 核对：`alliance_2nd_p2.json`（act2autochess V2_2）+ `skill_table` + `e
 
 版本化更新：默认 `act3autochess@V3_1`，保留 `act2autochess@V2_2`；`data versions` / `data check-update` 见 [`verification/2026-11-22-versioning.md`](verification/2026-11-22-versioning.md)。
 
-上游机制差距：战斗引擎、Match/经济、出怪种子、子职业、元素、召唤/地图装置等清单见 [`verification/2026-11-22-upstream-gap.md`](verification/2026-11-22-upstream-gap.md)。
+上游机制差距：战斗引擎、Match/经济、出怪种子、子职业、元素、召唤/地图装置等清单见 [`verification/2026-11-22-upstream-gap.md`](verification/2026-11-22-upstream-gap.md)；可逐项实现的 69 项任务见 [`backlog/missing-mechanics.md`](backlog/missing-mechanics.md)。
 
 ## 8. 建议的下一优先级
 

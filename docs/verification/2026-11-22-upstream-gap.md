@@ -1,5 +1,8 @@
 # 与 Stronghold-Protocol 0.4.0 的机制差距（2026-11-22）
 
+> 可逐项实现的任务清单见 [`../backlog/missing-mechanics.md`](../backlog/missing-mechanics.md)，
+> 事实来源是 [`../backlog/missing-mechanics.json`](../backlog/missing-mechanics.json)。
+
 ## 1. 对比口径
 
 上游参考：

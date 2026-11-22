@@ -82,6 +82,14 @@ def main() -> int:
                 "unsupported_prefabs": sorted(
                     {skill.prefab_key or skill.skill_id for skill in unsupported}
                 ),
+                "unsupported_skills": [
+                    {
+                        "skill_id": skill.skill_id,
+                        "prefab": skill.prefab_key,
+                        "name": skill.name,
+                    }
+                    for skill in unsupported
+                ],
             }
         )
     summary = {
