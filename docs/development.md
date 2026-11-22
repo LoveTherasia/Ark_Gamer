@@ -62,6 +62,7 @@ ruff format --check .
 - `src/ark_gamer/<layer>/`：业务实现；跨层只通过 schemas 交互。
 - `data/examples/`：可提交的结构示例，必须标注非真实数据。
 - `data/raw/`、`data/processed/`、`data/captures/`：本地数据，默认不入库。
+- `.external/`：本地第三方源码（如 stronghold-mcp），默认不入库。
 - `tests/`：按模块命名；外部数据用 fixture 读取示例文件。
 - `docs/adr/`：影响架构的决策必须写 ADR。
 
@@ -129,6 +130,18 @@ ark-gamer sandbox observe --command node --arg C:/tools/stronghold-mcp/mcp/index
 ```
 
 MCP 会执行它从服务器下载的战斗模拟源码；只连接你信任的服务器。详见上游 `docs/architecture.md` 与 `docs/deploy.md`。
+
+本仓库把第三方源码放在 `.external/`（已 gitignore）。2026-11-22 的验证结果：
+
+```text
+stronghold-mcp 单测：228 pass / 2 fail / 1 skipped
+  - 2 fail 为 Windows 临时目录 rename EPERM，上游测试问题
+  - 1 skipped 需要游戏源码（STRONGHOLD_SRC）
+ark-gamer sandbox probe：成功列出 10 个 MCP 工具
+ark-gamer sandbox observe（无游戏服务器）：connect ECONNREFUSED，无 traceback
+```
+
+上游测试失败不影响本项目的单元测试；不要把它们误判为适配层回归。
 
 ## 10. Windows 终端编码
 

@@ -6,7 +6,7 @@
 
 | 字段 | 含义 | 当前值 |
 |---|---|---|
-| `schema_version` | 本仓库数据契约版本 | `0.1.0` |
+| `schema_version` | 本仓库数据契约版本 | `0.1.1` |
 | `data_version` | 游戏/期次/数据包版本 | 示例 `example-2026-11` |
 | `profile_id` | 敌人倍率档位 ID | 示例 `example-default` |
 | `simulator_version` | 模拟器版本 | 占位 |
@@ -28,9 +28,12 @@
 | `gold` | int | 资金 |
 | `level` | int | 商店/队伍等级 |
 | `life` / `max_life` | int? | 目标生命 |
-| `deploy_count` / `deploy_limit` | int? | 部署数/上限 |
+| `deploy_count` / `deploy_limit` | int? | 部署数/上限（stronghold 的 `deploy_cap`） |
+| `refresh_cost` / `level_up_cost` | int? | 当前实际刷新/升级价格 |
+| `max_level` / `free_refreshes` | int? | 等级上限/免费刷新 |
 | `board` | `BoardSpec` | 行/列/全局偏移 |
-| `shop` | `ShopOffer[]` | 可购买槽位 |
+| `deployable` | `DeployableTiles` | 近战格与仅远程格 |
+| `shop` | `ShopOffer[]` | 可购买槽位（含 `kind`、`sold`→`available`） |
 | `hand` | `PieceState[]` | 手牌（无位置） |
 | `board_pieces` | `PieceState[]` | 场上（位置+朝向） |
 | `bonds` | `BondState[]` | 盟约层数 |
@@ -43,9 +46,13 @@
 | `missing_fields` | string[] | 明确缺失的字段 |
 | `raw` | object | 调试用原始帧（默认关闭） |
 
-`PieceState` 关键字段：`uid`、`operator_id`、`name`、`cost`、`rarity`、`elite`、`equipment_ids`、`position`、`direction`。
+`PieceState` 关键字段：`uid`、`kind`、`operator_id`、`name`、`cost`、`rarity`、`elite`、`golden`、`position_type`、`equipment_ids`、`position`、`direction`。
 
 `BoardSpec` 默认示例：Stronghold `r0,r1,c0,c1 = 9,12,2,10`，即 4 行 × 9 列，偏移 `(9, 2)`。
+
+`DeployableTiles` 区分 `melee` 与 `ranged_only`：近战干员只能用 `melee`，远程干员可用两者并集。映射自 stronghold observation 的 `field.deploy_melee` / `field.deploy_ranged_only`。
+
+`BondState.active` 来自 observation 的 `active`；若存在则优先于“层数 > 0”的推断。`disabled_this_match` / `off` 映射为 `disabled`。
 
 ## 3. 动作
 

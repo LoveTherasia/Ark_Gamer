@@ -29,6 +29,32 @@ def test_pipeline_returns_legal_diverse_candidates(sandbox_state: GameState) -> 
     assert all(count <= 2 for count in deploy_counts.values())
 
 
+def test_deploy_candidates_use_game_deployable_tiles(sandbox_state: GameState) -> None:
+    result = DecisionPipeline().run(sandbox_state, limit=50)
+    deploys = [
+        candidate.action
+        for candidate in result.recommendations
+        if isinstance(candidate.action, DeployAction)
+    ]
+    assert deploys
+    pieces = {piece.uid: piece for piece in sandbox_state.all_pieces}
+    for action in deploys:
+        piece = pieces[action.piece_uid]
+        allowed = {tile.key() for tile in sandbox_state.deployable.allowed_for(piece.position_type)}
+        assert action.position.key() in allowed
+
+
+def test_melee_cannot_deploy_on_ranged_only_tile(sandbox_state: GameState) -> None:
+    action = DeployAction(
+        operator_id="chess.example.guard",
+        piece_uid=201,
+        position=GridPosition(row=10, col=8),
+        direction=Direction.RIGHT,
+    )
+    errors = validate_action(sandbox_state, action)
+    assert any("可部署格" in error for error in errors)
+
+
 def test_no_buy_or_refresh_without_gold(sandbox_state: GameState) -> None:
     state = sandbox_state.model_copy(deep=True)
     state.gold = 0
@@ -40,7 +66,7 @@ def test_no_buy_or_refresh_without_gold(sandbox_state: GameState) -> None:
 def test_buy_candidate_respects_shop_price(sandbox_state: GameState) -> None:
     state = sandbox_state.model_copy(deep=True)
     state.gold = 4
-    result = DecisionPipeline().run(state)
+    result = DecisionPipeline().run(state, limit=20)
     buys = [item.action for item in result.recommendations if isinstance(item.action, BuyAction)]
     assert all(action.slot in {0, 1} for action in buys)
     assert any(action.slot == 1 for action in buys)
@@ -76,10 +102,16 @@ def test_unknown_board_skips_deploy(sandbox_state: GameState) -> None:
 def test_level_up_requires_configured_cost(sandbox_state: GameState) -> None:
     state = sandbox_state.model_copy(deep=True)
     state.gold = 20
-    default_result = DecisionPipeline().run(state)
+    state.level_up_cost = None
+    default_result = DecisionPipeline().run(state, limit=20)
     assert not any(
         isinstance(item.action, LevelUpAction) for item in default_result.recommendations
     )
 
+    state.level_up_cost = 8
+    state_result = DecisionPipeline().run(state, limit=20)
+    assert any(isinstance(item.action, LevelUpAction) for item in state_result.recommendations)
+
+    state.level_up_cost = None
     configured = DecisionPipeline(DecisionRules(level_up_costs={5: 4})).run(state, limit=20)
     assert any(isinstance(item.action, LevelUpAction) for item in configured.recommendations)

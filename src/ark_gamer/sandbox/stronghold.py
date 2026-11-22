@@ -34,6 +34,7 @@ from ..schemas.action import (
 )
 from ..schemas.common import (
     BoardSpec,
+    DeployableTiles,
     Direction,
     GridPosition,
     Phase,
@@ -198,7 +199,9 @@ def map_stronghold_observation(
     me = _as_dict(obs.get("me"))
     missing: list[str] = []
 
-    board = _parse_board(obs.get("field"), missing)
+    field = _as_dict(obs.get("field"))
+    board = _parse_board(field, missing)
+    deployable = _map_deployable(field)
     hand = [
         piece
         for piece in (
@@ -232,17 +235,22 @@ def map_stronghold_observation(
 
     shop = _map_shop(obs.get("shop"), missing)
     bonds = _map_bonds(obs.get("bonds"), missing)
+    inventory = [*_as_list(obs.get("hand")), *_as_list(obs.get("temp"))]
     equipment = _map_equipment(
         obs.get("items") or obs.get("equipment") or me.get("items"),
         hand + board_pieces,
+        raw_inventory=inventory,
     )
     waves = _map_waves(obs.get("next_enemies"), _first_int(obs, ("round",), 0) or 0)
+    setup = _as_dict(obs.get("setup"))
     strategy = _map_strategy(
-        obs.get("band") or obs.get("strategy") or _as_dict(obs.get("setup")).get("band")
+        obs.get("band") or obs.get("strategy") or setup.get("band") or me.get("band")
     )
 
-    if not obs.get("field"):
+    if not field:
         missing.append("field")
+    elif not deployable.all_tiles():
+        missing.append("field.deploy_tiles")
     if not bonds:
         missing.append("bonds")
     if not shop:
@@ -251,10 +259,9 @@ def map_stronghold_observation(
     deploy_count = _first_int(me, ("deploy_count", "deployCount"))
     if deploy_count is None:
         deploy_count = len(board_pieces)
-    deploy_limit = _first_int(me, ("deploy_limit", "deployLimit"))
+    deploy_limit = _first_int(me, ("deploy_cap", "deployCap", "deploy_limit", "deployLimit"))
 
     confidence = max(0.3, 1.0 - 0.05 * len(set(missing)))
-    setup = _as_dict(obs.get("setup"))
     data_version = (
         _first_str(setup, ("dataVersion", "data_version", "version"))
         or _first_str(obs, ("data_version", "dataVersion"))
@@ -273,7 +280,12 @@ def map_stronghold_observation(
         max_life=_first_int(me, ("max_lp", "maxLp", "max_life")),
         deploy_count=deploy_count,
         deploy_limit=deploy_limit,
+        refresh_cost=_first_int(me, ("refresh_price", "refreshPrice")),
+        level_up_cost=_first_int(me, ("upgrade_price", "upgradePrice")),
+        max_level=_first_int(me, ("max_level", "maxLevel")),
+        free_refreshes=_first_int(me, ("free_refreshes", "freeRefreshes")),
         board=board,
+        deployable=deployable,
         shop=shop,
         hand=hand,
         board_pieces=board_pieces,
@@ -306,6 +318,23 @@ def _parse_board(field_value: Any, missing: list[str]) -> BoardSpec:
                 return BoardSpec.from_inclusive_region(*(int(value) for value in values))
             except (TypeError, ValueError):
                 missing.append("field.region")
+        row_bounds = region.get("rows")
+        col_bounds = region.get("cols")
+        if (
+            isinstance(row_bounds, (list, tuple))
+            and isinstance(col_bounds, (list, tuple))
+            and len(row_bounds) == 2
+            and len(col_bounds) == 2
+        ):
+            try:
+                return BoardSpec.from_inclusive_region(
+                    int(row_bounds[0]),
+                    int(row_bounds[1]),
+                    int(col_bounds[0]),
+                    int(col_bounds[1]),
+                )
+            except (TypeError, ValueError):
+                missing.append("field.region")
         try:
             return BoardSpec(
                 rows=int(region["rows"]),
@@ -326,7 +355,12 @@ def _parse_board(field_value: Any, missing: list[str]) -> BoardSpec:
         except (TypeError, ValueError):
             missing.append("field.region")
 
-    tiles = _as_list(field.get("deploy_tiles") or field.get("deployTiles"))
+    tiles = _as_list(
+        field.get("deploy_tiles")
+        or field.get("deployTiles")
+        or field.get("deploy_melee")
+        or field.get("deployMelee")
+    )
     positions = [
         position for position in (_parse_position({"tile": tile}) for tile in tiles) if position
     ]
@@ -342,6 +376,21 @@ def _parse_board(field_value: Any, missing: list[str]) -> BoardSpec:
     return DEFAULT_STRONGHOLD_BOARD
 
 
+def _map_deployable(field: Mapping[str, Any]) -> DeployableTiles:
+    melee = _parse_tiles(field.get("deploy_melee") or field.get("deployMelee"))
+    ranged_only = _parse_tiles(field.get("deploy_ranged_only") or field.get("deployRangedOnly"))
+    return DeployableTiles(melee=melee, ranged_only=ranged_only)
+
+
+def _parse_tiles(raw: Any) -> list[GridPosition]:
+    result: list[GridPosition] = []
+    for entry in _as_list(raw):
+        position = _parse_position(entry if isinstance(entry, Mapping) else {"tile": entry})
+        if position is not None:
+            result.append(position)
+    return result
+
+
 def _map_piece(
     item: Any,
     *,
@@ -350,6 +399,9 @@ def _map_piece(
 ) -> PieceState | None:
     data = _as_dict(item)
     if not data:
+        return None
+    kind = (_first_str(data, ("kind",)) or "chess").lower()
+    if kind != "chess":
         return None
     uid = _first_int(data, ("uid", "pieceUid", "piece_uid"))
     operator_id = _first_str(
@@ -369,11 +421,18 @@ def _map_piece(
         missing.append("board.position")
         return None
 
+    position_type = _first_str(
+        data, ("pos", "position", "positionType", "position_type", "posType")
+    )
+    position_type = position_type.upper() if position_type else None
+
     tags = _string_list(data.get("tags"))
-    for key in ("class", "profession", "branch"):
+    for key in ("class", "profession", "prof", "branch"):
         value = data.get(key)
         if isinstance(value, str) and value:
             tags.append(value)
+    if position_type:
+        tags.append(position_type)
     for value in _string_list(data.get("bonds")):
         tags.append(value)
 
@@ -386,13 +445,21 @@ def _map_piece(
             if item_id:
                 equipment_ids.append(item_id)
 
+    golden = bool(data.get("golden", False))
+    elite = _first_int(data, ("elite", "eliteLevel", "elite_level"), 0) or 0
+    if golden and elite < 1:
+        elite = 1
+
     return PieceState(
         uid=uid,
+        kind=kind,
         operator_id=operator_id,
         name=_first_str(data, ("name",)) or operator_id,
         cost=_first_int(data, ("cost", "price"), 0) or 0,
-        rarity=_first_int(data, ("rarity", "grade", "stars")),
-        elite=_first_int(data, ("elite", "eliteLevel", "elite_level"), 0) or 0,
+        rarity=_first_int(data, ("tier", "rarity", "grade", "stars")),
+        elite=elite,
+        golden=golden,
+        position_type=position_type,
         tags=sorted(set(tags)),
         equipment_ids=equipment_ids,
         position=position if deployed else None,
@@ -417,7 +484,7 @@ def _map_shop(raw: Any, missing: list[str]) -> list[ShopOffer]:
             cost = 0
             missing.append("shop.cost")
         tags = _string_list(data.get("tags"))
-        for key in ("class", "profession"):
+        for key in ("class", "profession", "prof", "pos"):
             value = data.get(key)
             if isinstance(value, str) and value:
                 tags.append(value)
@@ -425,12 +492,13 @@ def _map_shop(raw: Any, missing: list[str]) -> list[ShopOffer]:
         offers.append(
             ShopOffer(
                 slot=_first_int(data, ("slot",), index) or index,
+                kind=(_first_str(data, ("kind",)) or "chess").lower(),
                 operator_id=operator_id,
                 name=_first_str(data, ("name",)) or operator_id,
                 cost=max(0, cost),
-                rarity=_first_int(data, ("rarity", "grade", "stars")),
+                rarity=_first_int(data, ("tier", "rarity", "grade", "stars")),
                 tags=sorted(set(tags)),
-                available=bool(data.get("available", True)),
+                available=not bool(data.get("sold", False)) and bool(data.get("available", True)),
             )
         )
     return offers
@@ -453,9 +521,10 @@ def _map_bonds(raw: Any, missing: list[str]) -> list[BondState]:
         bonds.append(
             BondState(
                 bond_id=bond_id,
-                name=_first_str(data, ("name",)) or bond_id,
+                name=_first_str(data, ("bond", "name")) or bond_id,
                 layers=max(0, layers),
                 count=_first_int(data, ("count", "members")),
+                active=(data.get("active") if isinstance(data.get("active"), bool) else None),
                 thresholds=[
                     value
                     for value in (
@@ -466,17 +535,31 @@ def _map_bonds(raw: Any, missing: list[str]) -> list[BondState]:
                     )
                     if value is not None
                 ],
-                disabled=bool(data.get("disabled", data.get("banned", False))),
+                disabled=bool(
+                    data.get("disabled")
+                    or data.get("disabled_this_match")
+                    or data.get("banned")
+                    or data.get("off")
+                ),
                 tags=_string_list(data.get("tags")),
             )
         )
     return bonds
 
 
-def _map_equipment(raw: Any, pieces: list[PieceState]) -> list[EquipmentState]:
+def _map_equipment(
+    raw: Any,
+    pieces: list[PieceState],
+    *,
+    raw_inventory: list[Any] | None = None,
+) -> list[EquipmentState]:
     equipment: list[EquipmentState] = []
     seen: set[tuple[int | None, str, int | None]] = set()
     entries = list(raw.values()) if isinstance(raw, Mapping) else _as_list(raw)
+    for entry in raw_inventory or []:
+        data = _as_dict(entry)
+        if data.get("kind") == "item":
+            entries.append(data)
     for entry in entries:
         data = _as_dict(entry)
         if not data or data.get("empty"):
@@ -502,25 +585,24 @@ def _map_equipment(raw: Any, pieces: list[PieceState]) -> list[EquipmentState]:
                 holder_uid=holder_uid,
                 holder_operator_id=holder_operator_id,
                 tags=_string_list(data.get("tags")),
-                description=_first_str(data, ("description", "desc")) or "",
+                description=_first_str(data, ("description", "desc", "descText")) or "",
             )
         )
 
-    if not equipment:
-        for piece in pieces:
-            for item_id in piece.equipment_ids:
-                key = (None, item_id, piece.uid)
-                if key in seen:
-                    continue
-                seen.add(key)
-                equipment.append(
-                    EquipmentState(
-                        equipment_id=item_id,
-                        name=item_id,
-                        holder_uid=piece.uid,
-                        holder_operator_id=piece.operator_id,
-                    )
+    for piece in pieces:
+        for item_id in piece.equipment_ids:
+            key = (None, item_id, piece.uid)
+            if key in seen:
+                continue
+            seen.add(key)
+            equipment.append(
+                EquipmentState(
+                    equipment_id=item_id,
+                    name=item_id,
+                    holder_uid=piece.uid,
+                    holder_operator_id=piece.operator_id,
                 )
+            )
     return equipment
 
 
@@ -542,7 +624,11 @@ def _map_players(raw: Any, self_player_id: str | None) -> list[PlayerState]:
                 ready=data.get("ready") if isinstance(data.get("ready"), bool) else None,
                 is_self=bool(player_id and self_player_id and player_id == self_player_id),
                 is_bot=bool(data.get("bot", data.get("isBot", False))),
-                online=data.get("online") if isinstance(data.get("online"), bool) else None,
+                online=(
+                    data.get("connected")
+                    if isinstance(data.get("connected"), bool)
+                    else (data.get("online") if isinstance(data.get("online"), bool) else None)
+                ),
                 main_bonds=_string_list(data.get("mainBonds") or data.get("bonds")),
             )
         )
@@ -585,10 +671,11 @@ def _map_wave_enemy(raw: Any) -> WaveEnemy | None:
         enemy_id=enemy_id,
         name=_first_str(data, ("name",)) or enemy_id,
         count=max(1, _first_int(data, ("count", "num", "n"), 1) or 1),
-        spawn_at_s=_first_float(data, ("t", "time", "spawn_at_s", "spawnAt")),
+        spawn_at_s=_first_float(data, ("at_s", "t", "time", "spawn_at_s", "spawnAt")),
         elite=bool(data.get("elite", False)),
-        flying=bool(data.get("flying", False)),
+        flying=bool(data.get("fly", data.get("flying", False))),
         is_boss=bool(data.get("boss", data.get("isBoss", False))),
+        bounty=bool(data.get("bounty", False)),
         path_id=_first_str(data, ("path", "pathId", "path_id")),
     )
 
@@ -670,6 +757,15 @@ def _parse_position(data: Mapping[str, Any]) -> GridPosition | None:
                 pass
 
     tile = data.get("tile")
+    if isinstance(tile, Mapping):
+        nested = _parse_position(tile)
+        if nested is not None:
+            return nested
+    if isinstance(tile, (list, tuple)) and len(tile) == 2:
+        try:
+            return GridPosition(row=max(0, int(tile[0])), col=max(0, int(tile[1])))
+        except (TypeError, ValueError):
+            return None
     if isinstance(tile, str) and "," in tile:
         try:
             row_text, col_text = tile.split(",", 1)
@@ -784,7 +880,7 @@ def _string_list(value: Any) -> list[str]:
             if isinstance(item, str) and item:
                 result.append(item)
             elif isinstance(item, Mapping):
-                item_id = _first_str(item, ("id", "name", "key"))
+                item_id = _first_str(item, ("id", "name", "key", "bondId"))
                 if item_id:
                     result.append(item_id)
         return result

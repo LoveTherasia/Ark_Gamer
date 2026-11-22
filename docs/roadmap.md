@@ -17,11 +17,13 @@
 - [x] 规则候选生成 + 硬约束 + 排序 + 终端呈现。
 - [x] 版本化 SQLite 知识库与关系子图。
 - [x] PC 端坐标转换、命中测试、截图接口、保守增量同步状态机。
-- [x] 50 项单元/CLI 测试通过；ruff 检查通过。
+- [x] 53 项单元/CLI 测试通过；ruff 检查通过。
+- [x] `sandbox probe` 已对真实 stronghold-mcp 验证 stdio 传输与 10 个工具。
+- [x] 对照真实 observation 形状校准字段映射（`deploy_cap`、`field.region`、手牌装备、`sold`、`active`、`at_s/fly`、可部署格）。
 
 ### 待完成（阶段 0 验收）
 
-- [ ] 连接一台真实 stronghold-mcp 服务器，跑通 `sandbox probe` / `sandbox observe`。
+- [ ] 连接一台真实 stronghold-mcp 游戏服务器，跑通 `sandbox observe` / `sandbox act`。
 - [ ] 对照真实 observation 修正字段映射（尤其 `items`、`field.region`、`next_enemies`、`bonds`）。
 - [ ] 确认 stronghold-mcp / Stronghold-Protocol 版本基线（0.3.x 还是 0.4.0）。
 - [ ] 导出真实 `enemies.json` / `bosses.json` 字段清单，替换示例倍率表。
@@ -34,7 +36,16 @@
 1. 能在沙盒中读取一局状态并输出一个合法动作。
 2. 能对一种敌人计算出当前难度下的生效血量。
 
-第 2 条已有代码与示例；第 1 条的代码路径已打通，但还缺真实服务器验证。
+第 2 条已有代码与示例；第 1 条的代码路径已用 stronghold-mcp 的真实 observation 测试数据打通，并验证了 MCP stdio 传输（10 个工具），但还缺真实游戏服务器验证。
+
+### 验证记录（2026-11-22）
+
+详见 [`verification/2026-11-22-stronghold-adapter.md`](verification/2026-11-22-stronghold-adapter.md)。
+
+- `stronghold-mcp` 上游单测：228 pass / 2 fail / 1 skipped。2 个 fail 是 Windows 临时目录 rename EPERM，属于上游测试环境问题；1 个 skip 需要游戏源码。
+- `ark-gamer sandbox probe --command node --arg .external/stronghold-mcp/mcp/index.js`：成功列出 10 个 MCP 工具。
+- `ark-gamer sandbox observe`（无游戏服务器）：`connect ECONNREFUSED`，无 traceback。
+- 用上游 `observation()` 生成的 observation 验证映射：`deploy_cap`、`field.region`、手牌装备、`sold`、`active`、`at_s/fly`、可部署格均已修正。
 
 ## 2. 阶段 1：本地模拟器与沙盒训练闭环
 

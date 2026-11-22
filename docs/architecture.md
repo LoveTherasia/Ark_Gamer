@@ -54,8 +54,8 @@ cli ──► sandbox ──► schemas
 | `simulator/enemy_stats.py` | 生效属性计算与解释行 | 可用 |
 | `simulator/engine.py` | `BattleSimulator` 协议与显式占位实现 | 阶段 1 |
 | `simulator/reference.py` | Node 参考模拟桥 | 阶段 1 |
-| `sandbox/stronghold.py` | observation 映射、动作翻译 | 可用，待 live 验证 |
-| `sandbox/mcp_transport.py` | MCP stdio 客户端（可选依赖） | 可用，待 live 验证 |
+| `sandbox/stronghold.py` | observation 映射、动作翻译 | 可用；已对真实 observation 形状校准，待游戏服务器 |
+| `sandbox/mcp_transport.py` | MCP stdio 客户端（可选依赖） | 已对真实 stronghold-mcp 验证 |
 | `decision/features.py` | 决策特征 | 可用 |
 | `decision/candidates.py` | 规则候选生成 | 阶段 0 启发式 |
 | `decision/rules.py` | 硬约束与经济假设 | 可用，费用待校准 |
@@ -74,8 +74,10 @@ cli ──► sandbox ──► schemas
 
 - 阶段/回合/剩余时间；
 - 资金、等级、生命、部署数/上限；
+- 刷新/升级实际价格、最大等级、免费刷新；
 - 商店、手牌、场上棋子（含 `row/col/direction`）；
-- 盟约实时层数、装备、策略；
+- 可部署格（近战 / 仅远程）；
+- 盟约实时层数与 `active` 状态、装备、策略；
 - 下一波敌人、玩家列表；
 - 来源、数据版本、观察时间、revision；
 - 置信度与缺失字段。
@@ -155,6 +157,8 @@ stronghold-mcp
 ```
 
 阶段 0 明确不支持增量 observation；遇到 `unchanged` 会报错并要求全量重取。这样可以避免把局部帧误当成完整局面。
+
+2026-11-22 已用 stronghold-mcp 的真实 observation 测试数据校准：`me.deploy_cap`、`field.region = {rows:[r0,r1], cols:[c0,c1]}`、`field.deploy_melee` / `deploy_ranged_only`、`shop.sold`、`bond.active`、`next_enemies.at_s/fly`、手牌中的 `kind:"item"` 装备。`sandbox probe` 已成功启动真实 MCP 服务；真实游戏服务器仍待验证。
 
 ## 9. PC 端数据流
 

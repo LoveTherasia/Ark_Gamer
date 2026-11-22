@@ -11,6 +11,7 @@ from ..version import SCHEMA_VERSION
 from .base import SchemaModel
 from .common import (
     BoardSpec,
+    DeployableTiles,
     Direction,
     GridPosition,
     Phase,
@@ -24,11 +25,14 @@ class PieceState(SchemaModel):
     """An owned operator, either in hand or deployed on the board."""
 
     uid: int | None = Field(default=None, ge=0)
+    kind: str = "chess"
     operator_id: str = Field(min_length=1)
     name: str = ""
     cost: int = Field(default=0, ge=0)
     rarity: int | None = Field(default=None, ge=0, le=6)
     elite: int = Field(default=0, ge=0, le=2)
+    golden: bool = False
+    position_type: str | None = None
     tags: list[str] = Field(default_factory=list)
     equipment_ids: list[str] = Field(default_factory=list)
 
@@ -42,6 +46,7 @@ class PieceState(SchemaModel):
 
 class ShopOffer(SchemaModel):
     slot: int = Field(ge=0)
+    kind: str = "chess"
     operator_id: str = Field(min_length=1)
     name: str = ""
     cost: int = Field(ge=0)
@@ -55,6 +60,7 @@ class BondState(SchemaModel):
     name: str = ""
     layers: int = Field(default=0, ge=0)
     count: int | None = Field(default=None, ge=0)
+    active: bool | None = None
     thresholds: list[int] = Field(default_factory=list)
     disabled: bool = False
     tags: list[str] = Field(default_factory=list)
@@ -78,6 +84,7 @@ class WaveEnemy(SchemaModel):
     elite: bool = False
     flying: bool = False
     is_boss: bool = False
+    bounty: bool = False
     path_id: str | None = None
 
 
@@ -109,8 +116,13 @@ class GameState(SchemaModel):
     max_life: int | None = Field(default=None, ge=0)
     deploy_count: int | None = Field(default=None, ge=0)
     deploy_limit: int | None = Field(default=None, ge=0)
+    refresh_cost: int | None = Field(default=None, ge=0)
+    level_up_cost: int | None = Field(default=None, ge=0)
+    max_level: int | None = Field(default=None, ge=1)
+    free_refreshes: int | None = Field(default=None, ge=0)
 
     board: BoardSpec = Field(default_factory=BoardSpec)
+    deployable: DeployableTiles = Field(default_factory=DeployableTiles)
     shop: list[ShopOffer] = Field(default_factory=list)
     hand: list[PieceState] = Field(default_factory=list)
     board_pieces: list[PieceState] = Field(default_factory=list)
@@ -157,6 +169,10 @@ class GameState(SchemaModel):
                     f"hand piece {piece.operator_id!r} must not carry a board position"
                 )
 
+        for tile in self.deployable.all_tiles():
+            if not self.board.contains(tile):
+                raise ValueError(f"deployable tile {tile.key()} is outside board bounds")
+
         uids = [piece.uid for piece in self.all_pieces if piece.uid is not None]
         if len(uids) != len(set(uids)):
             raise ValueError("piece uids must be unique across hand and board")
@@ -172,7 +188,11 @@ class GameState(SchemaModel):
 
     @property
     def active_bonds(self) -> list[BondState]:
-        return [bond for bond in self.bonds if bond.layers > 0 and not bond.disabled]
+        return [
+            bond
+            for bond in self.bonds
+            if not bond.disabled and (bond.active if bond.active is not None else bond.layers > 0)
+        ]
 
     @property
     def occupied_tiles(self) -> set[str]:

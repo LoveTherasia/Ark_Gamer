@@ -138,6 +138,42 @@ class StrategyState(SchemaModel):
     description: str = ""
 
 
+class DeployableTiles(SchemaModel):
+    """Tiles the game accepts for a deployment on this seat's half.
+
+    Melee operators may only use ``melee``; ranged operators may use both
+    ``melee`` and ``ranged_only``. An unknown operator position falls back to
+    the union, with a missing-field warning at the adapter layer.
+    """
+
+    melee: list[GridPosition] = Field(default_factory=list)
+    ranged_only: list[GridPosition] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _unique_tiles(self) -> DeployableTiles:
+        for name, tiles in (("melee", self.melee), ("ranged_only", self.ranged_only)):
+            keys = [tile.key() for tile in tiles]
+            if len(keys) != len(set(keys)):
+                raise ValueError(f"duplicate tiles in deployable.{name}")
+        return self
+
+    def all_tiles(self) -> list[GridPosition]:
+        seen: set[str] = set()
+        result: list[GridPosition] = []
+        for tile in [*self.melee, *self.ranged_only]:
+            if tile.key() in seen:
+                continue
+            seen.add(tile.key())
+            result.append(tile)
+        return result
+
+    def allowed_for(self, position_type: str | None) -> list[GridPosition]:
+        normalized = (position_type or "").strip().upper()
+        if normalized in {"MELEE", "近战"}:
+            return list(self.melee)
+        return self.all_tiles()
+
+
 class PlayerState(SchemaModel):
     player_id: str = ""
     name: str = ""

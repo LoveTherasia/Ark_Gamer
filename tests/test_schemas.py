@@ -11,7 +11,13 @@ from ark_gamer.schemas.action import (
     MoveAction,
     parse_action,
 )
-from ark_gamer.schemas.common import BoardSpec, Direction, GridPosition, Phase
+from ark_gamer.schemas.common import (
+    BoardSpec,
+    DeployableTiles,
+    Direction,
+    GridPosition,
+    Phase,
+)
 from ark_gamer.schemas.state import GameState, PieceState
 
 
@@ -78,6 +84,14 @@ def test_board_piece_needs_direction() -> None:
                     position=GridPosition(row=9, col=2),
                 )
             ],
+        )
+
+
+def test_deployable_tiles_must_be_inside_board() -> None:
+    with pytest.raises(ValidationError, match="deployable tile"):
+        GameState(
+            board=BoardSpec.from_inclusive_region(9, 12, 2, 10),
+            deployable=DeployableTiles(melee=[GridPosition(row=1, col=1)]),
         )
 
 

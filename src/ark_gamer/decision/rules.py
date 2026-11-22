@@ -41,6 +41,14 @@ class DecisionRules(SchemaModel):
     def level_up_cost(self, current_level: int) -> int | None:
         return self.level_up_costs.get(current_level + 1)
 
+    def refresh_cost_for(self, state: GameState) -> int:
+        return state.refresh_cost if state.refresh_cost is not None else self.refresh_cost
+
+    def level_up_cost_for(self, state: GameState) -> int | None:
+        if state.level_up_cost is not None:
+            return state.level_up_cost
+        return self.level_up_cost(state.level)
+
 
 def _resolve_piece(
     state: GameState,
@@ -128,12 +136,15 @@ def validate_action(
         return [error] if error else []
 
     if isinstance(action, RefreshAction):
-        if state.gold < resolved_rules.refresh_cost:
-            return [f"资金不足：刷新需要 {resolved_rules.refresh_cost}，当前 {state.gold}"]
+        refresh_cost = resolved_rules.refresh_cost_for(state)
+        if state.gold < refresh_cost:
+            return [f"资金不足：刷新需要 {refresh_cost}，当前 {state.gold}"]
         return []
 
     if isinstance(action, LevelUpAction):
-        cost = resolved_rules.level_up_cost(state.level)
+        if state.max_level is not None and state.level >= state.max_level:
+            return [f"等级已达上限 {state.max_level}"]
+        cost = resolved_rules.level_up_cost_for(state)
         if cost is None:
             return [f"未配置升级到 {state.level + 1} 级的费用"]
         if state.gold < cost:
@@ -169,6 +180,13 @@ def validate_action(
                 f"位置 {action.position.key()} 超出棋盘范围 "
                 f"(offset={state.board.row_offset},{state.board.col_offset})"
             ]
+        if state.deployable.all_tiles():
+            allowed = {tile.key() for tile in state.deployable.allowed_for(piece.position_type)}
+            if action.position.key() not in allowed:
+                return [
+                    f"位置 {action.position.key()} 不是 "
+                    f"{piece.name or piece.operator_id} 的可部署格"
+                ]
         occupied_by = next(
             (
                 other

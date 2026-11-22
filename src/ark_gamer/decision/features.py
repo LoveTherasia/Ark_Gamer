@@ -31,7 +31,10 @@ class DecisionFeatures(SchemaModel):
 
 def extract_features(state: GameState) -> DecisionFeatures:
     empty_tiles: int | None = None
-    if state.board.is_known:
+    deployable_tiles = state.deployable.all_tiles()
+    if deployable_tiles:
+        empty_tiles = sum(1 for tile in deployable_tiles if tile.key() not in state.occupied_tiles)
+    elif state.board.is_known:
         empty_tiles = len(state.board.cells()) - len(state.board_pieces)
 
     next_wave = state.next_wave

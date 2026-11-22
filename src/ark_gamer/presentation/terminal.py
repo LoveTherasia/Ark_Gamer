@@ -93,6 +93,12 @@ def render_state(state: GameState, console: Console | None = None) -> None:
     table.add_row("等级", str(state.level))
     table.add_row("生命", life)
     table.add_row("部署", deploy)
+    if state.refresh_cost is not None:
+        table.add_row("刷新费用", str(state.refresh_cost))
+    if state.level_up_cost is not None:
+        table.add_row("升级费用", str(state.level_up_cost))
+    if state.deployable.all_tiles():
+        table.add_row("可部署格", str(len(state.deployable.all_tiles())))
     table.add_row("手牌", str(len(state.hand)))
     table.add_row("场上", str(len(state.board_pieces)))
     if state.strategy:

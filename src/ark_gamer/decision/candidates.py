@@ -98,18 +98,21 @@ class CandidateGenerator:
         return result
 
     def _refresh_candidates(self, state: GameState) -> list[ScoredAction]:
-        if state.gold < self.rules.refresh_cost:
+        cost = self.rules.refresh_cost_for(state)
+        if state.gold < cost:
             return []
         return [
             ScoredAction(
                 action=RefreshAction(),
                 score=0.8,
-                reasons=[f"刷新商店，花费 {self.rules.refresh_cost}，当前资金 {state.gold}"],
+                reasons=[f"刷新商店，花费 {cost}，当前资金 {state.gold}"],
             )
         ]
 
     def _level_up_candidates(self, state: GameState) -> list[ScoredAction]:
-        cost = self.rules.level_up_cost(state.level)
+        if state.max_level is not None and state.level >= state.max_level:
+            return []
+        cost = self.rules.level_up_cost_for(state)
         if cost is None or state.gold < cost:
             return []
         return [
@@ -157,7 +160,8 @@ class CandidateGenerator:
         if not state.board.is_known:
             self.notes.append("棋盘边界未知，阶段 0 不生成部署候选")
             return []
-        if not state.hand:
+        hand_pieces = [piece for piece in state.hand if piece.kind == "chess"]
+        if not hand_pieces:
             return []
         if (
             state.deploy_count is not None
@@ -168,17 +172,21 @@ class CandidateGenerator:
             return []
 
         occupied = state.occupied_tiles
-        empty_tiles = [tile for tile in state.board.cells() if tile.key() not in occupied]
-        if not empty_tiles:
-            self.notes.append("棋盘没有空余格，未生成部署候选")
-            return []
-
+        deployable = state.deployable.all_tiles()
         result: list[ScoredAction] = []
         per_piece_cap = max(
             1,
-            self.rules.max_deploy_candidates // max(1, len(state.hand)),
+            self.rules.max_deploy_candidates // max(1, len(hand_pieces)),
         )
-        for piece in state.hand:
+        for piece in hand_pieces:
+            allowed_tiles = (
+                state.deployable.allowed_for(piece.position_type)
+                if deployable
+                else state.board.cells()
+            )
+            empty_tiles = [tile for tile in allowed_tiles if tile.key() not in occupied]
+            if not empty_tiles:
+                continue
             generated_for_piece = 0
             for tile in empty_tiles:
                 if generated_for_piece >= per_piece_cap:
@@ -207,7 +215,9 @@ class CandidateGenerator:
                     generated_for_piece += 1
             if len(result) >= self.rules.max_deploy_candidates:
                 break
-        if len(result) >= self.rules.max_deploy_candidates:
+        if not result:
+            self.notes.append("没有可部署的空余格，未生成部署候选")
+        elif len(result) >= self.rules.max_deploy_candidates:
             self.notes.append(f"部署候选已截断到 {self.rules.max_deploy_candidates} 个")
         return result
 

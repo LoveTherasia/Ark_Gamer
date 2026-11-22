@@ -24,6 +24,7 @@ coverage.xml
 !.env.example
 
 # Local data, captures and generated artifacts
+.external/
 data/raw/*
 !data/raw/.gitkeep
 data/processed/*

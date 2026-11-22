@@ -2,7 +2,7 @@
 
 面向《明日方舟》卫戍协议玩法的智能体助手：先在沙盒中完整复现游玩与战斗结算，让模型基于“当前局面 + 模拟结果”学习决策；再在 PC 端真实对局中做**只读**局面同步与实时建议。
 
-> v0.1.0 工程骨架 · 阶段 0 进行中
+> v0.1.1 工程骨架 · 阶段 0 进行中
 >
 > 这是陪玩辅助，不是代打。PC 端只读：不注入、不修改游戏、不发送输入、不对抗反作弊。
 
@@ -30,12 +30,18 @@
 |---|---|---|
 | 统一数据契约 | ✅ | Pydantic v2：状态帧、动作空间、敌人、模拟结果、校准记录 |
 | 敌人属性计算 | ✅ | 难度 × 模式 × 人数 × 自定义倍率 + 绝对覆盖，可解释输出 |
-| stronghold-mcp 接入 | 🟡 | 观察映射、动作翻译、MCP stdio 传输已实现；待连接真实服务器验证 |
+| stronghold-mcp 接入 | 🟡 | 观察映射、动作翻译、MCP stdio 已实测（10 个工具）；待连接真实游戏服务器 |
 | 决策层 | 🟡 | 规则候选生成 + 硬约束 + 排序；LLM/RAG 与模拟反馈待接入 |
 | 知识库 | ✅ | SQLite 实体/关系表，版本为强制检索条件 |
 | 战斗模拟器 | ⛔ | 阶段 1；当前显式报错，不返回伪结果 |
 | PC 端视觉/行为 | 🟡 | 坐标转换、命中测试、截图接口与 mss 基础后端；Raw Input/OCR 待阶段 3 |
 | 呈现层 | ✅ | Rich 终端输出；覆盖窗口待 P2 |
+
+阶段 0 验证记录（2026-11-22）：
+
+- 用 `stronghold-mcp` 的真实 observation 测试数据校准了映射：`deploy_cap`、`field.region`、手牌装备、`sold`、`active`、`at_s/fly`、可部署格。
+- `ark-gamer sandbox probe` 已成功启动真实 `stronghold-mcp` 并列出 10 个 MCP 工具。
+- 没有游戏服务器时 `sandbox observe` 返回 `connect ECONNREFUSED`，无 traceback；真实游戏服务器验证仍待完成。
 
 ---
 
@@ -208,6 +214,7 @@ Ark_Gamer/
 - [阶段与里程碑](docs/roadmap.md)
 - [开发指南](docs/development.md)
 - [合规与安全边界](docs/compliance.md)
+- [验证记录：stronghold-mcp 适配（2026-11-22）](docs/verification/2026-11-22-stronghold-adapter.md)
 - [ADR：src 布局与 schema-first](docs/adr/0001-src-layout-and-schema-first.md)
 - [ADR：PC 端只读适配](docs/adr/0002-read-only-pc-adapter.md)
 - [ADR：上游版本锁定](docs/adr/0003-upstream-version-pinning.md)

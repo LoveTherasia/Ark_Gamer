@@ -52,20 +52,33 @@ def test_maps_full_observation(sandbox_state: GameState) -> None:
     assert sandbox_state.life == 12
     assert sandbox_state.deploy_count == 1
     assert sandbox_state.deploy_limit == 4
+    assert sandbox_state.refresh_cost == 2
+    assert sandbox_state.level_up_cost == 8
+    assert sandbox_state.max_level == 10
     assert sandbox_state.board.rows == 4
     assert sandbox_state.board.cols == 9
     assert sandbox_state.board.row_offset == 9
     assert sandbox_state.board.col_offset == 2
+    assert len(sandbox_state.deployable.melee) == 8
+    assert len(sandbox_state.deployable.ranged_only) == 2
     assert len(sandbox_state.hand) == 2
+    assert all(piece.kind == "chess" for piece in sandbox_state.hand)
     assert len(sandbox_state.board_pieces) == 1
     assert sandbox_state.board_pieces[0].direction is Direction.RIGHT
     assert len(sandbox_state.shop) == 2
+    assert sandbox_state.shop[0].rarity == 2
+    assert sandbox_state.shop[0].kind == "chess"
     assert len(sandbox_state.bonds) == 2
+    assert [bond.bond_id for bond in sandbox_state.active_bonds] == ["bond.example.assault"]
     assert len(sandbox_state.equipment) == 1
+    assert sandbox_state.equipment[0].equipment_id == "item.example.blade"
+    assert sandbox_state.equipment[0].holder_uid is None
     assert sandbox_state.strategy is not None
     assert sandbox_state.strategy.strategy_id == "band.example.tempo"
-    assert sandbox_state.waves[0].wave == 5
+    assert sandbox_state.waves[0].wave == 6
     assert sandbox_state.waves[0].enemies[0].count == 3
+    assert sandbox_state.waves[0].enemies[0].spawn_at_s == 2
+    assert sandbox_state.players[0].online is True
     assert sandbox_state.missing_fields == []
     assert sandbox_state.confidence == 1.0
 

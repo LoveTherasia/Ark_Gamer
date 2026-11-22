@@ -2,6 +2,21 @@
 
 所有重要变更记录在此。格式参考 Keep a Changelog；版本遵循语义化版本。
 
+## [0.1.1] - 2026-11-22
+
+### Changed
+
+- 对照 stronghold-mcp 真实 observation 形状校准映射：`deploy_cap`、`field.region` 嵌套结构、手牌/临时区装备、`shop.sold`、`bond.active`、`next_enemies.at_s/fly/bounty`、`players.connected`。
+- `GameState` 新增 `DeployableTiles`、刷新/升级费用、最大等级与免费刷新字段；部署候选与硬约束使用游戏给出的可部署格。
+- 决策候选按干员区分近战/远程可部署格，并使用 observation 中的实际经济价格。
+- 示例 observation 改为 stronghold-mcp 的真实字段形状；测试增至 53 项。
+
+### Verified
+
+- `ark-gamer sandbox probe` 成功启动真实 stronghold-mcp 并列出 10 个工具。
+- 无游戏服务器时 `sandbox observe` 返回 `connect ECONNREFUSED`，无 traceback。
+- 上游 stronghold-mcp 测试：228 pass / 2 fail（Windows 临时目录 rename EPERM，上游问题）/ 1 skipped（需游戏源码）。
+
 ## [0.1.0] - 2026-11-22
 
 ### Added
