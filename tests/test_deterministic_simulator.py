@@ -92,6 +92,18 @@ def test_no_operator_all_leak() -> None:
     assert result.outcome is SimulationOutcome.PARTIAL
 
 
+def test_flying_enemy_ignores_block() -> None:
+    scenario = SimScenario(
+        scenario_id="flying",
+        life=3,
+        operators=[_operator(atk=0, block=3)],
+        enemies=[_enemy(flying=True)],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.leaks[0].count == 1
+    assert result.hp_lost == 1
+
+
 def test_deterministic_repeat() -> None:
     simulator = DeterministicBattleSimulator()
     scenario = SimScenario(

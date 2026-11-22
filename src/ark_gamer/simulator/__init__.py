@@ -18,6 +18,7 @@ from .stronghold_scenario import (
     build_scenario_from_observation,
     melee_tiles_from_observation,
 )
+from .wave_scenario import build_wave_scenario
 
 __all__ = [
     "BattleSimulator",
@@ -29,6 +30,7 @@ __all__ = [
     "SimScenario",
     "build_scenario_from_files",
     "build_scenario_from_observation",
+    "build_wave_scenario",
     "compute_effective_stats",
     "effective_stats_as_rows",
     "evaluate_deployment_policy",

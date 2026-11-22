@@ -94,6 +94,7 @@ class SimEnemy(SchemaModel):
     speed: float = Field(default=1.0, ge=0)
     attack_interval: float = Field(default=1.5, gt=0)
     damage_type: str = "phys"
+    flying: bool = False
     spawn_at_s: float = Field(default=0, ge=0)
     spawn_interval_s: float = Field(default=0.5, ge=0)
     count: int = Field(default=1, ge=1)

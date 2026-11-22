@@ -126,9 +126,9 @@ generated_count = 23
 ## 6. 本仓库验证
 
 ```text
-pytest: 65 passed
+pytest: 68 passed
 ruff check: All checks passed
-ruff format --check: 81 files already formatted
+ruff format --check: 84 files already formatted
 ```
 
 真实服务器验证：本地 Stronghold-Protocol 0.3.3，准备期 + 作战 + 结算 + 下一回合；真实数据与 2 回合训练轨迹。详见 [`2026-11-22-live-server.md`](2026-11-22-live-server.md) 与 [`training.md`](../training.md)。

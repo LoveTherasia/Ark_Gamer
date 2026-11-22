@@ -11,19 +11,23 @@
 - 决策建议接入真实 `next_enemies.hp_now/atk_now`，输出下一波总有效 HP / 最高 ATK。
 - 最小训练闭环：`ActionTypeBandit`、`TrainingStep`、JSONL 轨迹、`scripts/sandbox_train.py`；2 个真实回合 smoke test。
 - Python 确定性模拟器核心 v0.1：路径、阻挡、索敌、基础伤害、漏怪；真实 observation → 场景；30 个固定种子反事实部署评估。
+- 全量真实数据读取 `StrongholdData`：干员/敌人/装备/盟约/领袖/波次/关卡/特性/策略；`knowledge import-stronghold` 导入真实记录。
+- 多干员/多路径/不同 gate 场景构建：`wave_scenario.py`、飞行敌人不被地面阻挡。
 - `GameState` 新增 `can_ready`、`hand_free`；`PieceState` 新增 `slot`；`WaveEnemy` 新增基础/生效 HP、ATK、防御、抗性、移动方式等字段。
 
 ### Changed
 
 - 撤退动作使用真实手牌槽位 `hand_index`；无空位时不再生成撤退候选。
 - 只有一个场上棋子且手牌为空时，不生成撤退候选，避免空场进入战斗。
-- 测试增至 65 项。
+- 测试增至 68 项。
 
 ### Verified
 
 - 完整回合：战斗模拟加载 0.3.3 的 379 个模块，`cleared 3/3`、`5/5`、`8/8` 等结果来自真实 MCP 战斗运行器。
 - 真实数据：`enemy_1007_slime` 第 1 回合 HP 412.5 / ATK 91，与 observation `hp_now=413` / `atk_now=91` 一致。
 - 训练：2 回合轨迹写入 `trajectory.jsonl`；策略权重根据 `killed - leaks - 0.5*hp_lost` 更新。
+- 多干员/多路径/不同 gate：wave1 单路线 6/6；wave5 lower 15/32、upper 7/32、split 12/32、4 干员 15/32。
+- 全量真实数据：266 干员、249 敌人、115 装备、23 盟约、10 领袖、38 波次、13 关卡；知识库 754 实体/451 关系。
 
 ### Known limitations
 

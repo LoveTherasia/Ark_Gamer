@@ -52,7 +52,51 @@ ark-gamer simulate `
 - `data/processed/sim_eval/calibration.json`
 - `data/processed/sim_eval/deployment_policy.json`
 
-## 4. 校准结果（真实 0.3.3）
+## 4. 多干员 / 多路径 / 不同 gate
+
+新增 `simulator/wave_scenario.py`，直接从真实 `waves.json` 构建多路线场景：
+
+- `routes` / `checkpoints` 展开为正交路径；
+- `spawns` 的 `routeIndex` 对应不同路线；
+- `motion=FLY` / `isFlyEnemy` 标记飞行，飞行敌人不会被地面阻挡；
+- `config.modes[mode].enemyScale[round]` 计算本回合 HP/ATK/speed；
+- `chess.json` 的 `rangeGrid` / `stats` 构建干员。
+
+用 `scripts/evaluate_wave_scenarios.py` 跑了同一波次的不同 gate 布局：
+
+| 场景 | 干员 | 敌人 | 击杀 | 漏怪 |
+|---|---:|---:|---:|---:|
+| wave1 单路线 | 2 | 6 | 6 | 0 |
+| wave5 lower gate | 2 | 32 | 15 | 16 |
+| wave5 upper gate | 2 | 32 | 7 | 25 |
+| wave5 split | 2 | 32 | 12 | 18 |
+| wave5 多路线 | 4 | 32 | 15 | 17 |
+
+结论：
+
+- 不同 gate 的覆盖率差异很大：同一套干员守 lower 明显好于 upper；split 居中。
+- 4 干员没有比 2 干员更好，说明当前 core 的阻挡/索敌/技能缺失导致结果不可信；不能据此判断“多干员一定更强”。
+- 该结果可用于定位引擎缺陷，但不能作为真实游戏结论。
+
+## 5. 真实数据完整性
+
+`StrongholdData` 读取全部主要数据文件：
+
+```text
+chess=266  enemies=249  items=115  bonds=23  bosses=10
+waves=38   stages=13   garrisons=249  bands=40
+```
+
+```powershell
+ark-gamer data summary --data-dir .external/Stronghold-Protocol-033/data
+ark-gamer knowledge import-stronghold --data-dir .external/Stronghold-Protocol-033/data --db data/processed/knowledge-real.db
+```
+
+实测导入：**754 个实体，451 条关系**（干员/盟约/装备/敌人/领袖/波次/关卡/策略）。
+
+注意：这证明“信息可读取、可检索”，**不等于所有技能/盟约/装备/敌人效果都已在 Python 引擎中生效**。当前 core 仍只执行基础攻击；效果建模是下一阶段工作。
+
+## 6. 校准结果（真实 0.3.3）
 
 使用同一回合的 `precombat.observation.json` 与 `battle.raw.json`：
 
@@ -70,7 +114,7 @@ ark-gamer simulate `
 
 这是一个有意义的校准结果：核心机制可运行，但保真度不足，下一阶段必须补技能/盟约或继续使用上游 JS sim。
 
-## 5. 30 个固定种子 episode
+## 7. 30 个固定种子 episode
 
 `scripts/evaluate_deployment_policy.py --seeds 30` 使用真实 wave 与真实可部署格，对每个种子：
 
@@ -99,15 +143,15 @@ planner_mean_leaks: 2.8
 - 这不是“策略很稳定”，而是**场景不具备区分度**；也说明缺少技能/多干员/多路径时，反事实信用分配无法体现价值。
 - 训练仍应继续使用上游 JS sim 作为战斗反馈；等 Python core 补齐技能/盟约并通过误差门槛后再替换。
 
-## 6. 测试
+## 8. 测试
 
 ```text
-65 passed
+68 passed
 ```
 
 覆盖：基本阻挡/击杀、block 容量导致漏怪、无干员全漏、确定性重复结果、路径连续性、真实 observation → 场景构建、真实数据回合倍率。
 
-## 7. 下一步
+## 9. 下一步
 
 1. 增加多干员、多路径、ranged/melee 混合场景，让反事实评估有区分度。
 2. 从 `chess.json` 的 `rangeGrid` 与技能数据补齐基础攻击范围/技能参数。

@@ -5,7 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from ark_gamer.data import load_enemy_catalog_from_stronghold
+from ark_gamer.data import (
+    knowledge_bundle_from_stronghold,
+    load_enemy_catalog_from_stronghold,
+    load_stronghold_data,
+)
 from ark_gamer.errors import DataValidationError, UnknownScalingKeyError
 from ark_gamer.schemas.enemy import EnemyContext
 from ark_gamer.simulator.enemy_stats import compute_effective_stats
@@ -79,3 +83,54 @@ def test_rejects_unknown_mode(tmp_path: Path) -> None:
     _write(data_dir / "enemies.json", {})
     with pytest.raises(DataValidationError, match="unknown mode"):
         load_enemy_catalog_from_stronghold(data_dir, "missing")
+
+
+def test_full_data_loader_and_knowledge_bundle(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    _write(data_dir / "config.json", {"modes": {}})
+    _write(
+        data_dir / "chess.json",
+        {
+            "chess_a": {
+                "chessId": "chess_a",
+                "name": "干员A",
+                "bonds": ["bond_a"],
+                "profession": "TANK",
+                "position": "MELEE",
+                "stats": {"maxHp": 100, "atk": 10},
+            }
+        },
+    )
+    _write(data_dir / "enemies.json", {"enemy_a": {"key": "enemy_a", "name": "敌人A"}})
+    _write(data_dir / "items.json", {"item_a": {"itemId": "item_a", "name": "装备A"}})
+    _write(data_dir / "bonds.json", {"bond_a": {"name": "盟约A"}})
+    _write(
+        data_dir / "bosses.json",
+        {"boss_a": {"bossId": "boss_a", "name": "领袖A", "enemyKey": "enemy_a"}},
+    )
+    _write(data_dir / "waves.json", {"wave_a": {"id": "wave_a"}})
+    _write(data_dir / "stages.json", {"stage_a": {"id": "stage_a", "name": "关卡A"}})
+    _write(data_dir / "garrisons.json", {})
+    _write(
+        data_dir / "bands.json",
+        {"band_a": {"bandId": "band_a", "name": "策略A", "bondIds": ["bond_a"]}},
+    )
+
+    data = load_stronghold_data(data_dir)
+    assert data.summary()["chess"] == 1
+    assert data.summary()["bonds"] == 1
+    bundle = knowledge_bundle_from_stronghold(data_dir, version="v1")
+    entity_ids = {entity.entity_id for entity in bundle.entities}
+    assert {
+        "chess_a",
+        "bond_a",
+        "item_a",
+        "enemy_a",
+        "boss:boss_a",
+        "wave_a",
+        "stage_a",
+        "band_a",
+    } <= entity_ids
+    relation_kinds = {relation.kind for relation in bundle.relations}
+    assert {"contributes_to_bond", "uses_enemy", "strategy_synergy"} <= relation_kinds

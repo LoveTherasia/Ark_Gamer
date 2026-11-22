@@ -53,9 +53,13 @@
 - ✅ 真实 observation → `SimScenario`（lane、range、hp_now/atk_now、chest 数据）。
 - ✅ `ActionTypeBandit` + JSONL 轨迹 + 2 回合真实训练 smoke test。
 - ✅ 30 个固定种子、每个 84 个候选部署的反事实评估。
+- ✅ 全量数据读取：266 干员、249 敌人、115 装备、23 盟约、10 领袖、38 波次、13 关卡、249 特性、40 策略；知识库导入 754 实体/451 关系。
+- ✅ 多干员/多路径/不同 gate：wave1 单路线 6/6；wave5 lower 15/32、upper 7/32、split 12/32、4 干员 15/32。
 - ✅ 与真实同回合战斗对比：Python core 2/5 vs 真实 5/5，漏怪 3 vs 0。
 - ❌ 校准未通过：真实雷蛇技能「反击电弧」+105% ATK、AoE、法术伤害未建模；盟约/天赋/装备也未建模。
 - ❌ 30 个固定种子评估中 rule/planner 都是 -2.0 reward，说明单干员单路径场景没有区分度，策略稳定性无法据此判断。
+- ❌ 4 干员没有优于 2 干员，暴露阻挡/索敌/技能缺失，当前 core 结果不能作为真实结论。
+- ❌ 数据“可读取/可检索”不等于技能/盟约/装备效果已在 Python 引擎中生效。
 - ❌ 没有可用 `train=True` 秒算训练房；真实训练用普通 solo 房间，每回合约 30–60 秒。
 
 规划验收“误差可接受”**未达成**。当前训练反馈仍使用上游 JS sim；Python core 仅作为后续替代基础。
@@ -94,9 +98,9 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 65 passed
+pytest: 68 passed
 ruff check: All checks passed
-ruff format --check: 81 files already formatted
+ruff format --check: 84 files already formatted
 CI: success
 ```
 

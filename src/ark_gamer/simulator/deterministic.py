@@ -102,6 +102,8 @@ class DeterministicBattleSimulator:
                     continue
                 if enemy.blocked_by is not None:
                     continue
+                if enemy.spec.flying:
+                    continue
                 tile = _current_tile(enemy)
                 for operator in operators:
                     if operator.hp <= 0 or operator.spec.block <= 0:

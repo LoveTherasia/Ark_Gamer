@@ -61,6 +61,8 @@ cli ──► sandbox ──► schemas
 | `sandbox/stronghold.py` | observation 映射、动作翻译 | 可用；已对真实 0.3.3 服务器验证准备期 |
 | `sandbox/mcp_transport.py` | MCP stdio 客户端（可选依赖） | 已对真实 stronghold-mcp 验证 |
 | `data/stronghold_data.py` | 真实 0.3.3 `enemies.json`/`config.json` → `EnemyCatalog` | 可用 |
+| `data/stronghold_data.py` | 全量 `StrongholdData` + 知识库 bundle | 可用 |
+| `simulator/wave_scenario.py` | 真实 wave/routes/spawns → 多路径场景 | 可用 |
 | `training/bandit.py` | 动作类型奖励加权策略 | smoke test |
 | `training/trajectory.py` | 训练轨迹 JSONL | 可用 |
 | `decision/features.py` | 决策特征 | 可用 |

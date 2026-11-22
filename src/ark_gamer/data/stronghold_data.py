@@ -8,10 +8,17 @@ base values are not treated as effective values.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from ..errors import DataValidationError
+from ..knowledge.models import (
+    EntityKind,
+    KnowledgeBundle,
+    KnowledgeEntity,
+    KnowledgeRelation,
+)
 from ..schemas.enemy import (
     EnemyBaseStats,
     EnemyCatalog,
@@ -28,6 +35,57 @@ def _read_json(path: Path) -> Any:
         raise DataValidationError(f"missing Stronghold data file: {path}") from exc
     except json.JSONDecodeError as exc:
         raise DataValidationError(f"invalid JSON in {path}: {exc}") from exc
+
+
+@dataclass(frozen=True)
+class StrongholdData:
+    root: Path
+    config: dict[str, Any]
+    chess: dict[str, Any]
+    enemies: dict[str, Any]
+    items: dict[str, Any]
+    bonds: dict[str, Any]
+    bosses: dict[str, Any]
+    waves: dict[str, Any]
+    stages: dict[str, Any]
+    garrisons: dict[str, Any]
+    bands: dict[str, Any]
+
+    def summary(self) -> dict[str, int]:
+        return {
+            "chess": len(self.chess),
+            "enemies": len(self.enemies),
+            "items": len(self.items),
+            "bonds": len(self.bonds),
+            "bosses": len(self.bosses),
+            "waves": len(self.waves),
+            "stages": len(self.stages),
+            "garrisons": len(self.garrisons),
+            "bands": len(self.bands),
+        }
+
+
+def load_stronghold_data(data_dir: str | Path) -> StrongholdData:
+    root = Path(data_dir)
+    values = {
+        name: _read_json(root / f"{name}.json")
+        for name in (
+            "config",
+            "chess",
+            "enemies",
+            "items",
+            "bonds",
+            "bosses",
+            "waves",
+            "stages",
+            "garrisons",
+            "bands",
+        )
+    }
+    for name, value in values.items():
+        if not isinstance(value, dict):
+            raise DataValidationError(f"{name}.json must contain a JSON object")
+    return StrongholdData(root=root, **values)
 
 
 def load_enemy_catalog_from_stronghold(
@@ -110,3 +168,166 @@ def load_enemy_catalog_from_stronghold(
         profile=profile,
         enemies=definitions,
     )
+
+
+def knowledge_bundle_from_stronghold(
+    data_dir: str | Path,
+    *,
+    version: str = "stronghold-0.3.3",
+) -> KnowledgeBundle:
+    """Load every major Stronghold record into the versioned knowledge schema."""
+
+    data = load_stronghold_data(data_dir)
+    entities: list[KnowledgeEntity] = []
+    relations: list[KnowledgeRelation] = []
+
+    def add_entity(
+        entity_id: str,
+        kind: EntityKind,
+        name: str,
+        raw: dict[str, Any],
+        tags: list[str] | None = None,
+    ) -> None:
+        entities.append(
+            KnowledgeEntity(
+                entity_id=entity_id,
+                kind=kind,
+                name=name or entity_id,
+                version=version,
+                tags=sorted({tag for tag in (tags or []) if tag}),
+                data=raw,
+            )
+        )
+
+    def add_relation(
+        relation_id: str,
+        source_id: str,
+        target_id: str,
+        kind: str,
+    ) -> None:
+        relations.append(
+            KnowledgeRelation(
+                relation_id=relation_id,
+                source_id=source_id,
+                target_id=target_id,
+                kind=kind,
+                version=version,
+            )
+        )
+
+    for chess_id, raw in data.chess.items():
+        if not isinstance(raw, dict):
+            continue
+        tags = [str(tag) for tag in raw.get("bonds") or []]
+        for key in ("profession", "position", "subProfessionName", "nationId"):
+            value = raw.get(key)
+            if isinstance(value, str):
+                tags.append(value)
+        add_entity(
+            str(raw.get("chessId") or chess_id),
+            EntityKind.OPERATOR,
+            str(raw.get("name") or chess_id),
+            raw,
+            tags,
+        )
+        for bond_id in raw.get("bonds") or []:
+            add_relation(
+                f"rel:{chess_id}:bond:{bond_id}",
+                str(raw.get("chessId") or chess_id),
+                str(bond_id),
+                "contributes_to_bond",
+            )
+
+    for bond_id, raw in data.bonds.items():
+        if not isinstance(raw, dict):
+            continue
+        add_entity(
+            str(bond_id),
+            EntityKind.BOND,
+            str(raw.get("name") or bond_id),
+            raw,
+            [str(tag) for tag in raw.get("tags") or []],
+        )
+
+    for item_id, raw in data.items.items():
+        if not isinstance(raw, dict):
+            continue
+        add_entity(
+            str(raw.get("itemId") or item_id),
+            EntityKind.EQUIPMENT,
+            str(raw.get("name") or item_id),
+            raw,
+            [str(tag) for tag in raw.get("tags") or []],
+        )
+
+    for enemy_id, raw in data.enemies.items():
+        if not isinstance(raw, dict):
+            continue
+        add_entity(
+            str(raw.get("key") or enemy_id),
+            EntityKind.ENEMY,
+            str(raw.get("name") or enemy_id),
+            raw,
+            [str(tag) for tag in raw.get("tags") or []],
+        )
+
+    for boss_id, raw in data.bosses.items():
+        if not isinstance(raw, dict):
+            continue
+        entity_id = f"boss:{boss_id}"
+        add_entity(
+            entity_id,
+            EntityKind.ENEMY,
+            str(raw.get("name") or boss_id),
+            raw,
+            ["boss"],
+        )
+        enemy_key = raw.get("enemyKey")
+        if isinstance(enemy_key, str):
+            add_relation(
+                f"rel:{boss_id}:enemy:{enemy_key}",
+                entity_id,
+                enemy_key,
+                "uses_enemy",
+            )
+
+    for wave_id, raw in data.waves.items():
+        if isinstance(raw, dict):
+            add_entity(wave_id, EntityKind.MECHANIC, wave_id, raw, ["wave"])
+
+    for stage_id, raw in data.stages.items():
+        if isinstance(raw, dict):
+            add_entity(
+                stage_id,
+                EntityKind.MECHANIC,
+                str(raw.get("name") or stage_id),
+                raw,
+                ["stage"],
+            )
+
+    for band_id, raw in data.bands.items():
+        if not isinstance(raw, dict):
+            continue
+        add_entity(
+            str(raw.get("bandId") or band_id),
+            EntityKind.STRATEGY,
+            str(raw.get("name") or band_id),
+            raw,
+            [str(tag) for tag in raw.get("tags") or []],
+        )
+        for bond_id in raw.get("bondIds") or []:
+            add_relation(
+                f"rel:band:{band_id}:bond:{bond_id}",
+                str(raw.get("bandId") or band_id),
+                str(bond_id),
+                "strategy_synergy",
+            )
+
+    # Drop relations whose target was not loaded (e.g. a future content set).
+    entity_ids = {entity.entity_id for entity in entities}
+    relations = [
+        relation
+        for relation in relations
+        if relation.source_id in entity_ids and relation.target_id in entity_ids
+    ]
+    return KnowledgeBundle(version=version, entities=entities, relations=relations)

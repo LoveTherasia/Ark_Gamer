@@ -1,0 +1,142 @@
+"""Build multi-operator, multi-route scenarios from real wave data."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from pathlib import Path
+
+from ..data.stronghold_data import StrongholdData, load_stronghold_data
+from ..errors import DataValidationError
+from ..schemas.common import GridPosition
+from .scenario import SimEnemy, SimOperator, SimScenario
+
+
+def _expand_route(route: dict) -> list[GridPosition]:
+    start = route.get("start")
+    end = route.get("end")
+    if not isinstance(start, list) or not isinstance(end, list):
+        raise DataValidationError("wave route needs start/end")
+    points = [start, *(route.get("checkpoints") or []), end]
+    path: list[GridPosition] = []
+    for index in range(len(points) - 1):
+        row, col = int(points[index][0]), int(points[index][1])
+        next_row, next_col = int(points[index + 1][0]), int(points[index + 1][1])
+        if not path:
+            path.append(GridPosition(row=row, col=col))
+        while row != next_row:
+            row += 1 if next_row > row else -1
+            path.append(GridPosition(row=row, col=col))
+        while col != next_col:
+            col += 1 if next_col > col else -1
+            path.append(GridPosition(row=row, col=col))
+    if len(path) < 2:
+        raise DataValidationError("wave route is too short")
+    return path
+
+
+def _scale(data: StrongholdData, mode_id: str, round_number: int) -> dict[str, float]:
+    mode = (data.config.get("modes") or {}).get(mode_id) or {}
+    row = (mode.get("enemyScale") or {}).get(str(round_number)) or {}
+    return {
+        "hp": float(row.get("hp", 1)),
+        "atk": float(row.get("atk", 1)),
+        "speed": float(row.get("speed", 1)),
+    }
+
+
+def make_operator(
+    data: StrongholdData,
+    chess_id: str,
+    position: GridPosition,
+    direction: str = "RIGHT",
+) -> SimOperator:
+    raw = data.chess.get(chess_id)
+    if not isinstance(raw, dict):
+        raise DataValidationError(f"unknown chess id {chess_id}")
+    stats = raw.get("stats") or {}
+    range_grid = raw.get("rangeGrid") or [[0, 0]]
+    return SimOperator(
+        operator_id=chess_id,
+        name=str(raw.get("name") or chess_id),
+        hp=float(stats.get("maxHp") or 1),
+        atk=float(stats.get("atk") or 0),
+        defense=float(stats.get("def") or 0),
+        res=float(stats.get("res") or 0),
+        block=int(stats.get("blockCnt") or 0),
+        attack_interval=float(stats.get("bat") or 1),
+        damage_type=str(raw.get("dmgType") or "phys"),
+        position=position,
+        range_offsets=[(int(d_row), int(d_col)) for d_row, d_col in range_grid],
+        direction=direction,
+    )
+
+
+def build_wave_scenario(
+    data_dir: str | Path,
+    wave_id: str,
+    placements: Iterable[tuple[str, GridPosition, str]],
+    *,
+    mode_id: str = "mode_single_normal",
+    round_number: int = 1,
+    life: int = 28,
+) -> SimScenario:
+    data = load_stronghold_data(data_dir)
+    wave = data.waves.get(wave_id)
+    if not isinstance(wave, dict):
+        raise DataValidationError(f"unknown wave id {wave_id}")
+    routes = wave.get("routes") or []
+    paths = [_expand_route(route) for route in routes if isinstance(route, dict)]
+    if not paths:
+        raise DataValidationError(f"wave {wave_id} has no routes")
+    scale = _scale(data, mode_id, round_number)
+    move_multiplier = float(wave.get("moveMultiplier") or 1)
+
+    enemies: list[SimEnemy] = []
+    for spawn in wave.get("spawns") or []:
+        if not isinstance(spawn, dict):
+            continue
+        route_index = int(spawn.get("routeIndex") or 0)
+        if route_index < 0 or route_index >= len(paths):
+            continue
+        key = str(spawn.get("key") or "")
+        raw = data.enemies.get(key)
+        if not isinstance(raw, dict):
+            continue
+        stats = raw.get("stats") or {}
+        flying = bool(raw.get("isFlyEnemy")) or str(stats.get("motion")) == "FLY"
+        enemies.append(
+            SimEnemy(
+                enemy_id=key,
+                name=str(raw.get("name") or key),
+                hp=float(stats.get("maxHp") or 1) * scale["hp"],
+                atk=float(stats.get("atk") or 0) * scale["atk"],
+                defense=float(stats.get("def") or 0),
+                res=float(stats.get("res") or 0),
+                speed=float(stats.get("moveSpeed") or 1) * scale["speed"] * move_multiplier,
+                attack_interval=float(stats.get("bat") or 1.5),
+                damage_type=str(stats.get("dmgType") or "phys"),
+                flying=flying,
+                spawn_at_s=float(spawn.get("time") or 0),
+                spawn_interval_s=float(spawn.get("interval") or 0.5),
+                count=max(1, int(spawn.get("count") or 1)),
+                path=paths[route_index],
+            )
+        )
+    if not enemies:
+        raise DataValidationError(f"wave {wave_id} has no usable spawns")
+
+    operators = [
+        make_operator(data, chess_id, position, direction)
+        for chess_id, position, direction in placements
+    ]
+    return SimScenario(
+        scenario_id=f"{wave_id}-{mode_id}-r{round_number}",
+        life=life,
+        max_time_s=float(wave.get("maxPlayTime") or 60),
+        operators=operators,
+        enemies=enemies,
+        notes=[
+            f"wave={wave_id} mode={mode_id} round={round_number}",
+            "phase-1 core: skills/talents/bonds/equipment not modeled",
+        ],
+    )

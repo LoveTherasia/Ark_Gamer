@@ -17,7 +17,7 @@
 - [x] 规则候选生成 + 硬约束 + 排序 + 终端呈现。
 - [x] 版本化 SQLite 知识库与关系子图。
 - [x] PC 端坐标转换、命中测试、截图接口、保守增量同步状态机。
-- [x] 65 项单元/CLI 测试通过；ruff 检查通过。
+- [x] 68 项单元/CLI 测试通过；ruff 检查通过。
 - [x] `sandbox probe` 已对真实 stronghold-mcp 验证 stdio 传输与 10 个工具。
 - [x] 在本地 Stronghold-Protocol 0.3.3 服务器上验证完整准备期 + 作战 + 结算 + 下一回合。
 - [x] 战斗模拟：`stronghold-agent` 插件 + MCP 本地战斗运行器已加载 0.3.3 sim。
@@ -62,6 +62,8 @@
 - [x] 用同一回合真实 observation + battle result 校准 Python core：当前 2/5 vs 5/5，误差大。
 - [x] 运行 2 个真实回合 smoke test（训练闭环链路可用）。
 - [x] 运行 30 个固定种子 episode 的反事实部署评估（84 候选/回合）。
+- [x] 全量真实数据读取与知识库导入（754 实体/451 关系）。
+- [x] 多干员/多路径/不同 gate 场景（wave1/wave5，lower/upper/split）。
 - [ ] 补齐技能/盟约/装备/敌人技能，使 Python core 的误差达到可用阈值。
 - [ ] 扩展多干员/多路径场景，重新评估策略稳定性。
 

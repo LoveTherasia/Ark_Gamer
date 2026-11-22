@@ -15,7 +15,11 @@ from rich.table import Table
 from rich.text import Text
 
 from .config import get_settings
-from .data import load_enemy_catalog_from_stronghold
+from .data import (
+    knowledge_bundle_from_stronghold,
+    load_enemy_catalog_from_stronghold,
+    load_stronghold_data,
+)
 from .decision.pipeline import DecisionPipeline
 from .decision.rules import validate_action
 from .errors import ArkGamerError
@@ -50,10 +54,12 @@ enemy_app = typer.Typer(no_args_is_help=True, help="敌人属性与动态倍率�
 decision_app = typer.Typer(no_args_is_help=True, help="决策候选与排序。")
 knowledge_app = typer.Typer(no_args_is_help=True, help="版本化知识库。")
 sandbox_app = typer.Typer(no_args_is_help=True, help="stronghold-mcp 沙盒接入。")
+data_app = typer.Typer(no_args_is_help=True, help="真实 Stronghold 数据读取。")
 app.add_typer(enemy_app, name="enemy")
 app.add_typer(decision_app, name="decision")
 app.add_typer(knowledge_app, name="knowledge")
 app.add_typer(sandbox_app, name="sandbox")
+app.add_typer(data_app, name="data")
 
 console = Console()
 error_console = Console(stderr=True)
@@ -321,6 +327,29 @@ def knowledge_search(
     console.print(table)
 
 
+@knowledge_app.command("import-stronghold")
+def knowledge_import_stronghold(
+    data_dir: Path = typer.Option(
+        ..., "--data-dir", help="Stronghold-Protocol 的 data/ 目录。", file_okay=False
+    ),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 路径，默认读取配置。"),
+    version: str = typer.Option("stronghold-0.3.3", "--version"),
+) -> None:
+    """Import all real chess/bond/equipment/enemy/wave/stage records."""
+
+    try:
+        bundle = knowledge_bundle_from_stronghold(data_dir, version=version)
+        stats = KnowledgeStore(db or get_settings().knowledge_db).import_bundle(bundle)
+    except (ArkGamerError, ValidationError, ValueError) as exc:
+        _fail(str(exc))
+    console.print(
+        Text(
+            f"已导入真实数据 {stats.version}：{stats.entities} 个实体，{stats.relations} 条关系",
+            style="green",
+        )
+    )
+
+
 @knowledge_app.command("graph")
 def knowledge_graph(
     entity_id: str = typer.Argument(..., help="起点实体 ID。"),
@@ -355,6 +384,26 @@ async def _probe_async(
 ) -> list[str]:
     async with McpToolTransport(command, args, env=env, timeout_s=timeout_s) as transport:
         return await transport.list_tools()
+
+
+@data_app.command("summary")
+def data_summary(
+    data_dir: Path = typer.Option(
+        ..., "--data-dir", help="Stronghold-Protocol 的 data/ 目录。", file_okay=False
+    ),
+) -> None:
+    """Show record counts from the real Stronghold data files."""
+
+    try:
+        data = load_stronghold_data(data_dir)
+    except ArkGamerError as exc:
+        _fail(str(exc))
+    table = Table(title="Stronghold data")
+    table.add_column("文件", style="cyan")
+    table.add_column("记录数", justify="right")
+    for name, count in data.summary().items():
+        table.add_row(f"{name}.json", str(count))
+    console.print(table)
 
 
 @sandbox_app.command("probe")
