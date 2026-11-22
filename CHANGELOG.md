@@ -2,6 +2,36 @@
 
 所有重要变更记录在此。格式参考 Keep a Changelog；版本遵循语义化版本。
 
+## [0.3.0] - 2026-11-22
+
+### Added
+
+- `ark-gamer data audit-prts`：对本地 0.3.3 数据与 PRTS 同赛季存档做字段级核对，输出 Markdown/JSON；可选技能表与敌人表。
+- `scripts/fetch_prts_snapshots.py`：下载 PRTS 快照并记录 URL、字节数、SHA-256。
+- `docs/data-sources.md`：来源层级、0.3.3/0.4.0 版本映射、冲突处理与复现方法。
+- `docs/verification/2026-11-22-prts-audit.md`：0.3.3 全量核对结果与待确认差异。
+- 知识库新增技能（285）、效果（361）、驻防/特性（249）、召唤物（22）实体，以及 `has_skill`、`has_garrison`、`has_effect`、`has_token`、`spawns_enemy`、`summons_boss` 等关系。
+
+### Changed
+
+- `StrongholdData` 增加 `effects` / `tokens`；`data summary` 同步显示。
+- 知识库实体从 754 增至 1671，关系从 451 增至 2223；测试增至 73 项。
+- 关卡实体使用 `stage:<id>`、token 使用 `token:<id>` 命名空间，避免与波次/敌人 ID 冲突。
+- 包版本升至 0.3.0；schema 仍为 0.2.0。
+
+### Verified
+
+- PRTS `alliance_2nd_p2.json`（act2autochess V2_2）：266/266 干员、115/115 装备、40/40 策略、23/23 盟约、10/10 领袖、361/361 效果。
+- 638 条技能实例按技能等级比较 blackboard：0 差异。
+- 10/10 领袖四档血池一致；249 个敌人全部在 PRTS 全局表中，2151 项属性中仅 2 项 `massLevel` 差异。
+- 审计结论 `warn`：`egirShip` 描述文字与 2 项 `massLevel` 待确认；无缺失记录或技能数值错误。
+
+### Known limitations
+
+- 技能/盟约/装备/敌人效果仍未逐条进入 Python 战斗引擎。
+- PRTS 基础表为 latest，与 0.3.3 发布时间存在时间差；重新抓取后需重跑审计。
+- 0.4.0 仅完成数量/ID 隔离对比，未迁移。
+
 ## [0.2.0] - 2026-11-22
 
 ### Added

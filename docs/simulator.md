@@ -85,6 +85,7 @@ ark-gamer simulate `
 ```text
 chess=266  enemies=249  items=115  bonds=23  bosses=10
 waves=38   stages=13   garrisons=249  bands=40
+effects=361  tokens=22
 ```
 
 ```powershell
@@ -92,9 +93,11 @@ ark-gamer data summary --data-dir .external/Stronghold-Protocol-033/data
 ark-gamer knowledge import-stronghold --data-dir .external/Stronghold-Protocol-033/data --db data/processed/knowledge-real.db
 ```
 
-实测导入：**754 个实体，451 条关系**（干员/盟约/装备/敌人/领袖/波次/关卡/策略）。
+实测导入：**1671 个实体，2223 条关系**（干员/盟约/装备/敌人/领袖/波次/关卡/策略/技能/效果/驻防/召唤物）。
 
 注意：这证明“信息可读取、可检索”，**不等于所有技能/盟约/装备/敌人效果都已在 Python 引擎中生效**。当前 core 仍只执行基础攻击；效果建模是下一阶段工作。
+
+PRTS 核对见 [`data-sources.md`](data-sources.md) 与 [`verification/2026-11-22-prts-audit.md`](verification/2026-11-22-prts-audit.md)：0.3.3 数据完整，638 条技能数值 0 差异，仅有描述/质量等级 2 处待确认。
 
 ## 6. 校准结果（真实 0.3.3）
 
@@ -146,7 +149,7 @@ planner_mean_leaks: 2.8
 ## 8. 测试
 
 ```text
-68 passed
+73 passed
 ```
 
 覆盖：基本阻挡/击杀、block 容量导致漏怪、无干员全漏、确定性重复结果、路径连续性、真实 observation → 场景构建、真实数据回合倍率。

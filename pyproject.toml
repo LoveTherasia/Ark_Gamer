@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ark-gamer"
-version = "0.2.0"
+version = "0.3.0"
 description = "卫戍协议智能体助手：沙盒训练闭环 + PC 端只读实时建议"
 readme = "README.md"
 requires-python = ">=3.11"

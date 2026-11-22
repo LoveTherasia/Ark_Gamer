@@ -13,11 +13,11 @@ runner = CliRunner()
 def test_info_and_version() -> None:
     result = runner.invoke(app, ["info"])
     assert result.exit_code == 0, result.output
-    assert "0.2.0" in result.output
+    assert "0.3.0" in result.output
 
     version_result = runner.invoke(app, ["--version"])
     assert version_result.exit_code == 0
-    assert "0.2.0" in version_result.output
+    assert "0.3.0" in version_result.output
 
 
 def test_enemy_stats_cli() -> None:

@@ -50,6 +50,8 @@ class StrongholdData:
     stages: dict[str, Any]
     garrisons: dict[str, Any]
     bands: dict[str, Any]
+    effects: dict[str, Any]
+    tokens: dict[str, Any]
 
     def summary(self) -> dict[str, int]:
         return {
@@ -62,6 +64,8 @@ class StrongholdData:
             "stages": len(self.stages),
             "garrisons": len(self.garrisons),
             "bands": len(self.bands),
+            "effects": len(self.effects),
+            "tokens": len(self.tokens),
         }
 
 
@@ -82,6 +86,11 @@ def load_stronghold_data(data_dir: str | Path) -> StrongholdData:
             "bands",
         )
     }
+    # Effects/tokens are present in the full 0.3.3 dataset but older fixtures
+    # only cover the core combat files. Treat them as optional supplements.
+    for name in ("effects", "tokens"):
+        path = root / f"{name}.json"
+        values[name] = _read_json(path) if path.exists() else {}
     for name, value in values.items():
         if not isinstance(value, dict):
             raise DataValidationError(f"{name}.json must contain a JSON object")
@@ -180,6 +189,8 @@ def knowledge_bundle_from_stronghold(
     data = load_stronghold_data(data_dir)
     entities: list[KnowledgeEntity] = []
     relations: list[KnowledgeRelation] = []
+    entity_ids: set[str] = set()
+    relation_ids: set[str] = set()
 
     def add_entity(
         entity_id: str,
@@ -188,6 +199,9 @@ def knowledge_bundle_from_stronghold(
         raw: dict[str, Any],
         tags: list[str] | None = None,
     ) -> None:
+        if entity_id in entity_ids:
+            return
+        entity_ids.add(entity_id)
         entities.append(
             KnowledgeEntity(
                 entity_id=entity_id,
@@ -205,6 +219,9 @@ def knowledge_bundle_from_stronghold(
         target_id: str,
         kind: str,
     ) -> None:
+        if relation_id in relation_ids:
+            return
+        relation_ids.add(relation_id)
         relations.append(
             KnowledgeRelation(
                 relation_id=relation_id,
@@ -237,6 +254,38 @@ def knowledge_bundle_from_stronghold(
                 str(bond_id),
                 "contributes_to_bond",
             )
+        for index, skill in enumerate(raw.get("skills") or []):
+            if not isinstance(skill, dict) or not skill.get("skillId"):
+                continue
+            skill_id = str(skill["skillId"])
+            add_entity(
+                skill_id,
+                EntityKind.MECHANIC,
+                str(skill.get("name") or skill_id),
+                skill,
+                ["skill", str(skill.get("skillType") or "")],
+            )
+            add_relation(
+                f"rel:{chess_id}:skill:{skill_id}:{index}",
+                str(raw.get("chessId") or chess_id),
+                skill_id,
+                "has_skill",
+            )
+        for token_id in raw.get("tokens") or []:
+            if isinstance(token_id, str):
+                add_relation(
+                    f"rel:{chess_id}:token:{token_id}",
+                    str(raw.get("chessId") or chess_id),
+                    f"token:{token_id}",
+                    "has_token",
+                )
+        for garrison_id in raw.get("garrisonIds") or []:
+            add_relation(
+                f"rel:{chess_id}:garrison:{garrison_id}",
+                str(raw.get("chessId") or chess_id),
+                str(garrison_id),
+                "has_garrison",
+            )
 
     for bond_id, raw in data.bonds.items():
         if not isinstance(raw, dict):
@@ -248,17 +297,43 @@ def knowledge_bundle_from_stronghold(
             raw,
             [str(tag) for tag in raw.get("tags") or []],
         )
+        effect_id = raw.get("effectId")
+        if isinstance(effect_id, str):
+            add_relation(
+                f"rel:bond:{bond_id}:effect:{effect_id}",
+                str(bond_id),
+                f"effect:{effect_id}",
+                "has_effect",
+            )
 
     for item_id, raw in data.items.items():
         if not isinstance(raw, dict):
             continue
+        item_key = str(raw.get("itemId") or item_id)
         add_entity(
-            str(raw.get("itemId") or item_id),
+            item_key,
             EntityKind.EQUIPMENT,
             str(raw.get("name") or item_id),
             raw,
             [str(tag) for tag in raw.get("tags") or []],
         )
+        effect_id = raw.get("effectId")
+        if isinstance(effect_id, str):
+            add_relation(
+                f"rel:item:{item_id}:effect:{effect_id}",
+                item_key,
+                f"effect:{effect_id}",
+                "has_effect",
+            )
+        for field, kind in (("giveBondId", "grants_bond"), ("requiresBondId", "requires_bond")):
+            bond_id = raw.get(field)
+            if isinstance(bond_id, str):
+                add_relation(
+                    f"rel:item:{item_id}:{kind}:{bond_id}",
+                    item_key,
+                    bond_id,
+                    kind,
+                )
 
     for enemy_id, raw in data.enemies.items():
         if not isinstance(raw, dict):
@@ -292,13 +367,38 @@ def knowledge_bundle_from_stronghold(
             )
 
     for wave_id, raw in data.waves.items():
-        if isinstance(raw, dict):
-            add_entity(wave_id, EntityKind.MECHANIC, wave_id, raw, ["wave"])
+        if not isinstance(raw, dict):
+            continue
+        add_entity(wave_id, EntityKind.MECHANIC, wave_id, raw, ["wave", str(raw.get("kind") or "")])
+        spawned: set[str] = set()
+        for spawn in raw.get("spawns") or []:
+            if isinstance(spawn, dict) and isinstance(spawn.get("key"), str):
+                spawned.add(spawn["key"])
+        for groups in (raw.get("branches") or {}).values():
+            for group in groups or []:
+                for spawn in group or []:
+                    if isinstance(spawn, dict) and isinstance(spawn.get("key"), str):
+                        spawned.add(spawn["key"])
+        for enemy_key in sorted(spawned):
+            add_relation(
+                f"rel:{wave_id}:spawn:{enemy_key}",
+                wave_id,
+                enemy_key,
+                "spawns_enemy",
+            )
+        wave_boss_id = raw.get("bossId")
+        if isinstance(wave_boss_id, str):
+            add_relation(
+                f"rel:{wave_id}:boss:{wave_boss_id}",
+                wave_id,
+                f"boss:{wave_boss_id}",
+                "summons_boss",
+            )
 
     for stage_id, raw in data.stages.items():
         if isinstance(raw, dict):
             add_entity(
-                stage_id,
+                f"stage:{stage_id}",
                 EntityKind.MECHANIC,
                 str(raw.get("name") or stage_id),
                 raw,
@@ -322,9 +422,56 @@ def knowledge_bundle_from_stronghold(
                 str(bond_id),
                 "strategy_synergy",
             )
+        effect_id = raw.get("effectId")
+        if isinstance(effect_id, str):
+            add_relation(
+                f"rel:band:{band_id}:effect:{effect_id}",
+                str(raw.get("bandId") or band_id),
+                f"effect:{effect_id}",
+                "has_effect",
+            )
+
+    for effect_id, raw in data.effects.items():
+        if not isinstance(raw, dict):
+            continue
+        add_entity(
+            f"effect:{raw.get('effectId') or effect_id}",
+            EntityKind.MECHANIC,
+            str(raw.get("name") or effect_id),
+            raw,
+            ["effect", str(raw.get("effectType") or "")],
+        )
+
+    for garrison_id, raw in data.garrisons.items():
+        if not isinstance(raw, dict):
+            continue
+        add_entity(
+            str(raw.get("garrisonId") or garrison_id),
+            EntityKind.MECHANIC,
+            str(raw.get("desc") or garrison_id),
+            raw,
+            ["garrison", str(raw.get("eventType") or "")],
+        )
+        for owner in raw.get("owners") or []:
+            add_relation(
+                f"rel:garrison:{garrison_id}:owner:{owner}",
+                str(raw.get("garrisonId") or garrison_id),
+                str(owner),
+                "available_to",
+            )
+
+    for token_id, raw in data.tokens.items():
+        if not isinstance(raw, dict):
+            continue
+        add_entity(
+            f"token:{raw.get('tokenId') or token_id}",
+            EntityKind.OTHER,
+            str(raw.get("name") or token_id),
+            raw,
+            ["token", str(raw.get("kind") or "")],
+        )
 
     # Drop relations whose target was not loaded (e.g. a future content set).
-    entity_ids = {entity.entity_id for entity in entities}
     relations = [
         relation
         for relation in relations

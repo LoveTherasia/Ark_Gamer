@@ -1,6 +1,6 @@
 # 沙盒训练闭环（最小版）
 
-本文描述 0.2.0 的沙盒训练 smoke test：真实 Stronghold-Protocol 服务器 + stronghold-mcp 战斗模拟 + 最小奖励加权策略。
+本文描述 0.3.0 的沙盒训练 smoke test：真实 Stronghold-Protocol 服务器 + stronghold-mcp 战斗模拟 + 最小奖励加权策略。
 
 > 这不是深度强化学习，也不是可用的最终策略。它验证的是“状态 → 动作 → 真实战斗结果 → 奖励 → 策略更新 → 轨迹落盘”这条数据链路。
 

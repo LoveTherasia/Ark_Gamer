@@ -2,7 +2,7 @@
 
 面向《明日方舟》卫戍协议玩法的智能体助手：先在沙盒中完整复现游玩与战斗结算，让模型基于“当前局面 + 模拟结果”学习决策；再在 PC 端真实对局中做**只读**局面同步与实时建议。
 
-> v0.2.0 · 阶段 0 收尾 / 阶段 1 smoke test
+> v0.3.0 · 阶段 0 收尾 / 阶段 1 smoke test
 >
 > 这是陪玩辅助，不是代打。PC 端只读：不注入、不修改游戏、不发送输入、不对抗反作弊。
 
@@ -30,7 +30,8 @@
 |---|---|---|
 | 统一数据契约 | ✅ | Pydantic v2：状态帧、动作空间、敌人、模拟结果、校准记录 |
 | 敌人属性计算 | ✅ | 难度 × 模式 × 人数 × 回合 × 自定义倍率 + 绝对覆盖，可解释输出 |
-| 真实数据读取 | ✅ | `enemy real` + `data summary`；全量 754 实体/451 关系导入知识库 |
+| 真实数据读取 | ✅ | `enemy real` + `data summary`；1671 实体/2223 关系导入知识库 |
+| 数据核对 | 🟡 | 0.3.3 ↔ PRTS 同赛季存档；技能 638 条 0 差异，2 处待确认 |
 | stronghold-mcp 接入 | 🟡 | 0.3.3 全流程（准备/作战/结算/下一回合）已验证；0.4.0 待验证 |
 | 决策层 | 🟡 | 规则候选 + 真实波次 HP/ATK；LLM/RAG 待接入 |
 | 沙盒训练闭环 | 🟡 | 真实战斗结果 + 2 回合 bandit smoke test；策略质量未评估 |
@@ -46,7 +47,8 @@
 - 真实数据：`enemy_1007_slime` 第 1 回合计算 HP 412.5 / ATK 91，与服务器 `hp_now=413` / `atk_now=91` 一致。
 - 最小训练：2 个真实回合写入 `trajectory.jsonl`，按战斗奖励更新 `ActionTypeBandit` 权重。
 - Python core：wave1 单路线 2 干员 6/6；wave5 多路径/不同 gate 下 lower 15/32、upper 7/32、split 12/32；4 干员没有优于 2 干员，说明技能/阻挡交互仍需校准。
-- 全量真实数据：266 干员、249 敌人、115 装备、23 盟约、10 领袖、38 波次；知识库导入 754 实体/451 关系。
+- 全量真实数据：266 干员、249 敌人、115 装备、23 盟约、10 领袖、38 波次、361 效果；知识库导入 1671 实体/2223 关系。
+- PRTS 核对：同赛季 266/266 干员、115/115 装备、40/40 策略、23/23 盟约、10/10 领袖、361/361 效果；638 条技能数值 0 差异；敌人仅 2 项 `massLevel` 待确认。详见 [`docs/verification/2026-11-22-prts-audit.md`](docs/verification/2026-11-22-prts-audit.md)。
 - 0.4.0、组队、完整 14 回合与策略质量仍待验证。
 
 ---
@@ -63,6 +65,7 @@ python -m pip install -e ".[dev]"
 ark-gamer info
 ark-gamer enemy stats --id enemy.example.husk --difficulty hard --mode challenge --players 2 --custom 1.1
 ark-gamer enemy real --data-dir .external/Stronghold-Protocol-033/data --id enemy_1007_slime --mode mode_single_normal --round 1
+ark-gamer data audit-prts --data-dir .external/Stronghold-Protocol-033/data --prts-archive .external/prts-snapshots/alliance_2nd_p2.json
 ark-gamer decision demo
 ark-gamer simulate --observation .external/round-verification/precombat.observation.json --data-dir .external/Stronghold-Protocol-033/data
 ark-gamer knowledge import
@@ -185,8 +188,9 @@ Ark_Gamer/
 ## 7. 数据与版本基线
 
 - 规划稿 `v0.2` 以 **stronghold-mcp 0.3.x / Stronghold-Protocol 0.3.x** 为基线。
-- 上游 `Stronghold-Protocol` 已于 2026-11-15 发布 **0.4.0（规程·序列Ⅰ）**；本项目尚未锁定 0.4.0 的字段与规则差异。
-- 适配层的 MCP 工具名与 observation 字段于 **2026-11-22** 对照 stronghold-mcp README/源码核对；并已在本机 **Stronghold-Protocol 0.3.3** 真实服务器上完成准备期观察 + 购买验证。作战期与 0.4.0 仍未验证。
+- 上游 `Stronghold-Protocol` 已于 2026-11-15 发布 **0.4.0（规程·序列Ⅰ）**；本项目已完成数量/ID 隔离对比（0.4.0：310 干员、116 装备、61 策略、26 盟约、465 效果），但尚未迁移字段与规则。
+- 适配层的 MCP 工具名与 observation 字段于 **2026-11-22** 对照 stronghold-mcp README/源码核对；并已在本机 **Stronghold-Protocol 0.3.3** 真实服务器上完成准备期、作战期、结算与下一回合验证。0.4.0 仍未验证。
+- 0.3.3 已完成 PRTS 同赛季数据核对：干员/装备/策略/盟约/领袖/效果数量全部一致，638 条技能数值 0 差异，详见 [`docs/verification/2026-11-22-prts-audit.md`](docs/verification/2026-11-22-prts-audit.md)。
 - 阶段 0 必须先产出：真实字段清单、版本锁定、敌人属性计算表、schema v0.2 确认记录。
 
 因此：示例数据只用于验证结构；任何真实训练/建议都必须先确认目标服务器版本。
@@ -230,6 +234,7 @@ Ark_Gamer/
 - [架构与模块边界](docs/architecture.md)
 - [数据契约](docs/schema.md)
 - [Python 确定性模拟器](docs/simulator.md)
+- [数据来源、版本映射与核对方法](docs/data-sources.md)
 - [沙盒训练闭环](docs/training.md)
 - [阶段与里程碑](docs/roadmap.md)
 - [进度对照：规划稿 vs 当前实现](docs/progress.md)
@@ -237,6 +242,7 @@ Ark_Gamer/
 - [合规与安全边界](docs/compliance.md)
 - [验证记录：stronghold-mcp 适配（2026-11-22）](docs/verification/2026-11-22-stronghold-adapter.md)
 - [验证记录：本地真实游戏服务器（2026-11-22）](docs/verification/2026-11-22-live-server.md)
+- [验证记录：PRTS 多来源数据核对（2026-11-22）](docs/verification/2026-11-22-prts-audit.md)
 - [ADR：src 布局与 schema-first](docs/adr/0001-src-layout-and-schema-first.md)
 - [ADR：PC 端只读适配](docs/adr/0002-read-only-pc-adapter.md)
 - [ADR：上游版本锁定](docs/adr/0003-upstream-version-pinning.md)

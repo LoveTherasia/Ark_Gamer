@@ -16,6 +16,7 @@ from rich.text import Text
 
 from .config import get_settings
 from .data import (
+    audit_stronghold_data,
     knowledge_bundle_from_stronghold,
     load_enemy_catalog_from_stronghold,
     load_stronghold_data,
@@ -404,6 +405,94 @@ def data_summary(
     for name, count in data.summary().items():
         table.add_row(f"{name}.json", str(count))
     console.print(table)
+
+
+@data_app.command("audit-prts")
+def data_audit_prts(
+    data_dir: Path = typer.Option(
+        ..., "--data-dir", help="Stronghold-Protocol 的 data/ 目录。", file_okay=False
+    ),
+    prts_archive: Path = typer.Option(
+        ...,
+        "--prts-archive",
+        help="PRTS alliance_2nd_p2.json（act2autochess V2_2）。",
+        exists=True,
+        dir_okay=False,
+    ),
+    skill_table: Path | None = typer.Option(
+        None,
+        "--skill-table",
+        help="可选：PRTS excel/skill_table.json。",
+        exists=True,
+        dir_okay=False,
+    ),
+    enemy_database: Path | None = typer.Option(
+        None,
+        "--enemy-database",
+        help="可选：PRTS levels/enemydata/enemy_database.json。",
+        exists=True,
+        dir_okay=False,
+    ),
+    json_output: bool = typer.Option(False, "--json", help="输出机器可读 JSON。"),
+    report_path: Path | None = typer.Option(
+        None,
+        "--report",
+        help="把 Markdown 核对报告写入该路径。",
+        dir_okay=False,
+    ),
+    json_report_path: Path | None = typer.Option(
+        None,
+        "--json-report",
+        help="把 JSON 核对报告写入该路径（UTF-8）。",
+        dir_okay=False,
+    ),
+) -> None:
+    """Cross-check local 0.3.3 data against PRTS and print a report."""
+
+    try:
+        report = audit_stronghold_data(
+            data_dir,
+            prts_archive,
+            skill_table=skill_table,
+            enemy_database=enemy_database,
+        )
+    except (ArkGamerError, ValueError) as exc:
+        _fail(str(exc))
+
+    if report_path is not None:
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(report.to_markdown(), encoding="utf-8")
+    if json_report_path is not None:
+        json_report_path.parent.mkdir(parents=True, exist_ok=True)
+        json_report_path.write_text(
+            json.dumps(report.to_dict(), ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+    if json_output:
+        typer.echo(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        table = Table(title="PRTS vs Stronghold 0.3.3")
+        table.add_column("检查", style="cyan")
+        table.add_column("状态")
+        table.add_column("上游", justify="right")
+        table.add_column("参考", justify="right")
+        table.add_column("说明")
+        for finding in report.findings:
+            table.add_row(
+                finding.check,
+                finding.status,
+                "" if finding.upstream is None else str(finding.upstream),
+                "" if finding.reference is None else str(finding.reference),
+                finding.summary,
+            )
+        console.print(table)
+        console.print(f"结论：{report.status}")
+        if report_path is not None:
+            console.print(f"报告：{report_path}")
+
+    if report.status == "fail":
+        raise typer.Exit(code=1)
 
 
 @sandbox_app.command("probe")
