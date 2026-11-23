@@ -17,7 +17,8 @@ src/ark_gamer/simulator/enemy_generator.py
 - `GEN-02` 关卡 / 特训类型 / Boss
 - `GEN-03` 15 回合类型表与 pick
 - `GEN-04` 占位符替换 / 数量 / 时间窗
-- `GEN-06` 规程版本差异
+
+并额外完成 P1 的 `GEN-06` 规程版本差异。
 
 ## 2. 种子链
 
