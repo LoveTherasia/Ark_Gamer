@@ -1,14 +1,23 @@
 """Sub-profession battle profiles used by the Python core.
 
-The upstream engine has a large behaviour table (server/sim/professions.js).
-This module starts with the high-frequency branches that change the generic
-attack cycle: target priority, multi-hit, splash, range-AOE, hit-all-blocked
-and slow-on-hit.  It is deliberately data-driven and easy to extend.
+The upstream engine resolves each unit's class trait from
+``server/sim/professions.js``: profession defaults, sub-profession flags and
+the trait blackboard.  This module mirrors that table for the traits the
+Python battle core can execute: targeting, splash/range AOE, hit-all-blocked,
+anti-air/ground-only, self-heal, dodge, ranged falloff, instructor bonus,
+weaken-on-hit, healing attacks and bard regeneration.
+
+Operators whose trait needs a mechanic not modelled here (summons, dolls,
+projectile interception, push/pull, ...) still get a profile and the generic
+attack cycle; the missing part is tracked by SIM-20/SIM-21 and the trait
+coverage report.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+
+from .scenario import SimEffect, SimOperator
 
 
 @dataclass(frozen=True)
@@ -24,41 +33,210 @@ class ProfessionProfile:
     damage_type: str | None = None
     can_hit_fly: bool | None = None
 
+    # Trait behaviours executed by the deterministic engine.
+    ground_only: bool = False
+    no_attack: bool = False
+    no_attack_unless_skill: bool = False
+    self_heal_flat: float = 0.0
+    dodge: float = 0.0
+    ranged_scale: float = 1.0
+    unblocked_scale: float = 1.0
+    on_hit_status: str = ""
+    on_hit_duration: float = 0.0
+    on_hit_value: float = 0.0
+    no_heal: bool = False
+    heal_mode: str = ""
+    heal_count: int = 1
+    heal_falloff: float = 1.0
+    aura_regen_ratio: float = 0.0
+
 
 PROFILES: dict[str, ProfessionProfile] = {
+    # ---- SNIPER
     "fastshot": ProfessionProfile(target_priority="fly", can_hit_fly=True),
-    "longrange": ProfessionProfile(target_priority="low_def"),
-    "splashcaster": ProfessionProfile(splash_radius=1.1),
-    "aoesniper": ProfessionProfile(splash_radius=1.1),
-    "bombarder": ProfessionProfile(splash_radius=0.9),
-    "hammer": ProfessionProfile(splash_radius=1.0, splash_ratio=0.5),
-    "blastcaster": ProfessionProfile(range_aoe=True),
-    "sword": ProfessionProfile(hit_times=2),
-    "swordmaster": ProfessionProfile(hit_times=2),
-    "artsfghter": ProfessionProfile(damage_type="arts"),
-    "centurion": ProfessionProfile(hit_all_blocked=True),
-    "crusher": ProfessionProfile(hit_all_blocked=True),
-    "pusher": ProfessionProfile(hit_all_blocked=True),
-    "instructor": ProfessionProfile(),
-    "lord": ProfessionProfile(can_hit_fly=True),
-    "slower": ProfessionProfile(slow_duration=0.8, slow_mult=0.2),
-    "mystic": ProfessionProfile(),
-    "funnel": ProfessionProfile(),
-    "tactician": ProfessionProfile(),
-    "charger": ProfessionProfile(),
-    "shotprotector": ProfessionProfile(can_hit_fly=True),
-    "alchemist": ProfessionProfile(can_hit_fly=True),
-    "hookmaster": ProfessionProfile(can_hit_fly=True),
-    "agent": ProfessionProfile(can_hit_fly=True),
-    "fortress": ProfessionProfile(can_hit_fly=False),
+    "closerange": ProfessionProfile(can_hit_fly=True),
+    "longrange": ProfessionProfile(target_priority="low_def", can_hit_fly=True),
+    "aoesniper": ProfessionProfile(splash_radius=1.1, can_hit_fly=True),
+    "bombarder": ProfessionProfile(
+        splash_radius=0.9,
+        ground_only=True,
+        can_hit_fly=False,
+    ),
+    "hunter": ProfessionProfile(can_hit_fly=True),
+    "loopshooter": ProfessionProfile(can_hit_fly=True),
+    "reaperrange": ProfessionProfile(range_aoe=True, can_hit_fly=True),
+    "siegesniper": ProfessionProfile(can_hit_fly=True),
+    "supportiveranger": ProfessionProfile(can_hit_fly=True),
+    # ---- CASTER
+    "splashcaster": ProfessionProfile(splash_radius=1.1, can_hit_fly=True),
+    "blastcaster": ProfessionProfile(range_aoe=True, can_hit_fly=True),
+    "chain": ProfessionProfile(can_hit_fly=True),
+    "funnel": ProfessionProfile(can_hit_fly=True),
+    "mystic": ProfessionProfile(can_hit_fly=True),
+    "phalanx": ProfessionProfile(
+        range_aoe=True,
+        no_attack_unless_skill=True,
+        can_hit_fly=False,
+    ),
+    "primcaster": ProfessionProfile(can_hit_fly=True),
+    "corecaster": ProfessionProfile(can_hit_fly=True),
+    # ---- MEDIC
+    "physician": ProfessionProfile(heal_mode="single", can_hit_fly=True),
+    "ringhealer": ProfessionProfile(
+        heal_mode="multi",
+        heal_count=3,
+        can_hit_fly=True,
+    ),
+    "chainhealer": ProfessionProfile(
+        heal_mode="chain",
+        heal_count=3,
+        heal_falloff=0.75,
+        can_hit_fly=True,
+    ),
+    "healer": ProfessionProfile(heal_mode="single", can_hit_fly=True),
+    "wandermedic": ProfessionProfile(heal_mode="single", can_hit_fly=True),
+    "incantationmedic": ProfessionProfile(can_hit_fly=True),
+    # ---- SUPPORT
+    "slower": ProfessionProfile(slow_duration=0.8, slow_mult=0.2, can_hit_fly=True),
+    "underminer": ProfessionProfile(can_hit_fly=True),
+    "bard": ProfessionProfile(
+        no_attack=True,
+        aura_regen_ratio=0.1,
+        can_hit_fly=False,
+    ),
+    "blessing": ProfessionProfile(can_hit_fly=True),
+    "ritualist": ProfessionProfile(can_hit_fly=True),
+    "craftsman": ProfessionProfile(can_hit_fly=False),
+    "summoner": ProfessionProfile(can_hit_fly=False),
+    "traper": ProfessionProfile(ground_only=True, can_hit_fly=False),
+    "skywalker": ProfessionProfile(can_hit_fly=True),
+    "stalker": ProfessionProfile(
+        range_aoe=True,
+        dodge=0.5,
+        can_hit_fly=False,
+    ),
+    # ---- TANK
     "protector": ProfessionProfile(can_hit_fly=False),
     "guardian": ProfessionProfile(can_hit_fly=False),
+    "shotprotector": ProfessionProfile(can_hit_fly=True),
     "primprotector": ProfessionProfile(can_hit_fly=False),
-    "unyield": ProfessionProfile(can_hit_fly=False),
-    "musha": ProfessionProfile(can_hit_fly=False),
-    "reaper": ProfessionProfile(can_hit_fly=False),
+    "unyield": ProfessionProfile(can_hit_fly=False, no_heal=True),
+    "duelist": ProfessionProfile(can_hit_fly=False),
+    "fortress": ProfessionProfile(
+        splash_radius=1.0,
+        ground_only=True,
+        can_hit_fly=False,
+    ),
+    # ---- WARRIOR
+    "centurion": ProfessionProfile(hit_all_blocked=True, can_hit_fly=False),
+    "crusher": ProfessionProfile(hit_all_blocked=True, can_hit_fly=False),
+    "fearless": ProfessionProfile(can_hit_fly=False),
+    "fighter": ProfessionProfile(can_hit_fly=False),
+    "hammer": ProfessionProfile(
+        splash_radius=1.0,
+        splash_ratio=0.5,
+        can_hit_fly=False,
+    ),
+    "instructor": ProfessionProfile(unblocked_scale=1.2, can_hit_fly=False),
+    "librator": ProfessionProfile(
+        no_attack_unless_skill=True,
+        can_hit_fly=False,
+    ),
+    "lord": ProfessionProfile(ranged_scale=0.8, can_hit_fly=True),
+    "musha": ProfessionProfile(
+        self_heal_flat=50.0,
+        no_heal=True,
+        can_hit_fly=False,
+    ),
+    "reaper": ProfessionProfile(
+        range_aoe=True,
+        self_heal_flat=50.0,
+        no_heal=True,
+        can_hit_fly=False,
+    ),
+    "sword": ProfessionProfile(hit_times=2, can_hit_fly=False),
+    "artsfghter": ProfessionProfile(damage_type="arts", can_hit_fly=False),
+    "swordmaster": ProfessionProfile(hit_times=2, can_hit_fly=False),
+    # ---- PIONEER
+    "pioneer": ProfessionProfile(can_hit_fly=False),
+    "charger": ProfessionProfile(can_hit_fly=False),
+    "tactician": ProfessionProfile(can_hit_fly=True),
+    "agent": ProfessionProfile(can_hit_fly=True),
+    "counsellor": ProfessionProfile(can_hit_fly=False),
+    # ---- SPECIAL
+    "alchemist": ProfessionProfile(can_hit_fly=True),
+    "dollkeeper": ProfessionProfile(can_hit_fly=False),
+    "executor": ProfessionProfile(can_hit_fly=False),
+    "geek": ProfessionProfile(can_hit_fly=False),
+    "hookmaster": ProfessionProfile(can_hit_fly=True),
+    "merchant": ProfessionProfile(can_hit_fly=False),
+    "pusher": ProfessionProfile(hit_all_blocked=True, can_hit_fly=False),
+    "artsprotector": ProfessionProfile(damage_type="arts", can_hit_fly=False),
+    "primguard": ProfessionProfile(can_hit_fly=False),
+    "watchman": ProfessionProfile(can_hit_fly=True),
 }
 
 
 def profile_for(sub_profession: str | None) -> ProfessionProfile:
     return PROFILES.get(str(sub_profession or ""), ProfessionProfile())
+
+
+def _trait_number(bb: dict[str, float], *keys: str) -> float | None:
+    for key in keys:
+        value = bb.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+    return None
+
+
+def profile_for_operator(operator: SimOperator) -> ProfessionProfile:
+    """Resolve a profile plus the current record's trait blackboard."""
+
+    return profile_for_traits(operator.sub_profession, operator.talents)
+
+
+def profile_for_traits(
+    sub_profession: str,
+    talents: list[SimEffect],
+) -> ProfessionProfile:
+    """Resolve a profile plus trait blackboard values."""
+
+    profile = profile_for(sub_profession)
+    trait_bb: dict[str, float] = {}
+    for effect in talents:
+        if effect.kind == "trait":
+            for key, value in effect.bb.items():
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    trait_bb[str(key)] = float(value)
+
+    if sub_profession == "lord":
+        scale = _trait_number(trait_bb, "atk_scale")
+        if scale is not None:
+            profile = replace(profile, ranged_scale=scale)
+    elif sub_profession == "instructor":
+        scale = _trait_number(trait_bb, "atk_scale")
+        if scale is not None:
+            profile = replace(profile, unblocked_scale=scale)
+    elif sub_profession == "underminer":
+        value = _trait_number(trait_bb, "atk")
+        duration = _trait_number(trait_bb, "duration")
+        if value is not None and duration is not None:
+            profile = replace(
+                profile,
+                on_hit_status="weaken",
+                on_hit_duration=duration,
+                on_hit_value=abs(value),
+            )
+    elif sub_profession == "stalker":
+        dodge = _trait_number(trait_bb, "prob")
+        if dodge is not None:
+            profile = replace(profile, dodge=dodge)
+    elif sub_profession in {"musha", "reaper"}:
+        heal = _trait_number(trait_bb, "value")
+        if heal is not None:
+            profile = replace(profile, self_heal_flat=heal)
+    elif sub_profession == "bard":
+        ratio = _trait_number(trait_bb, "attack@atk_to_hp_recovery_ratio")
+        if ratio is not None:
+            profile = replace(profile, aura_regen_ratio=ratio)
+    return profile

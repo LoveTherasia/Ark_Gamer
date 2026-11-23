@@ -774,6 +774,15 @@ def _current_interval(state: _OperatorState, time_s: float) -> float:
     return max(0.05, interval)
 
 
+def _target_damage_scale(source: _OperatorState, target: _EnemyState) -> float:
+    scale = 1.0
+    if source.spec.ranged_scale != 1.0 and target.blocked_by is not source:
+        scale *= source.spec.ranged_scale
+    if source.spec.unblocked_scale != 1.0 and target.blocked_by is None:
+        scale *= source.spec.unblocked_scale
+    return scale
+
+
 def _expire_enemy_debuffs(enemy: _EnemyState, time_s: float) -> None:
     if enemy.atk_debuff_until >= 0 and time_s + 1e-9 >= enemy.atk_debuff_until:
         enemy.atk_debuff_mult = 1.0
@@ -1021,6 +1030,9 @@ class DeterministicBattleSimulator:
             for _ in range(skill.hit_times):
                 if target.hp <= 0:
                     break
+                if target.spec.dodge > 0 and rng.random() < min(1.0, target.spec.dodge):
+                    combat_events.add("dodge:all")
+                    continue
                 raw = _enemy_attack_power(enemy, time_s) * skill.atk_scale + skill.damage
                 damage = _damage(
                     raw,
@@ -1095,6 +1107,13 @@ class DeterministicBattleSimulator:
                 remove_operator(target)
             return True
 
+        def self_heal(source: _OperatorState) -> None:
+            amount = source.spec.self_heal_flat
+            if amount <= 0 or source.hp <= 0 or source.hp >= source.max_hp:
+                return
+            source.hp = min(source.max_hp, source.hp + amount)
+            combat_events.add("trait:self-heal")
+
         def after_kill(source: _OperatorState, target: _EnemyState, time_s: float) -> None:
             if source.hp <= 0:
                 return
@@ -1130,6 +1149,8 @@ class DeterministicBattleSimulator:
             applied = min(amount, max(0.0, target.hp))
             target.hp -= applied
             damage_by_type[damage_type] = damage_by_type.get(damage_type, 0.0) + applied
+            if applied > 0:
+                self_heal(source)
             bus.emit(
                 "damaged",
                 source=source,
@@ -1281,6 +1302,10 @@ class DeterministicBattleSimulator:
 
         def strike_enemy(enemy: _EnemyState, target: _OperatorState, time_s: float) -> None:
             if enemy_skill_attack(enemy, target, time_s):
+                return
+            if target.spec.dodge > 0 and rng.random() < min(1.0, target.spec.dodge):
+                combat_events.add("dodge:all")
+                counter_attack(target, enemy, time_s)
                 return
             kit = target.kit
             talent = kit.talent if kit else None
@@ -1442,6 +1467,18 @@ class DeterministicBattleSimulator:
                             operator.shield,
                             operator.shield_initial * remaining,
                         )
+                if operator.spec.aura_regen_ratio > 0:
+                    amount = operator.atk * operator.spec.aura_regen_ratio * dt
+                    if amount > 0:
+                        keys = {tile.key() for tile in _operator_range(operator, time_s)}
+                        for ally in operators:
+                            if (
+                                ally.hp > 0
+                                and ally.spec.position.key() in keys
+                                and ally.hp < ally.max_hp
+                            ):
+                                ally.hp = min(ally.max_hp, ally.hp + amount)
+                                combat_events.add("trait:aura-regen")
 
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
@@ -1478,14 +1515,50 @@ class DeterministicBattleSimulator:
                 active = _skill_is_active(operator, time_s)
                 skill = operator.skill
                 skill_kit = operator.skill_kit if active else None
+                if operator.spec.no_attack or (operator.spec.no_attack_unless_skill and not active):
+                    operator.next_attack += frame_seconds(interval)
+                    continue
                 if skill_kit is not None and skill_kit.no_attack:
                     operator.next_attack += frame_seconds(interval)
                     continue
                 attack_range = _operator_range(operator, time_s)
+                if operator.spec.heal_mode:
+                    keys = {tile.key() for tile in attack_range}
+                    candidates = [
+                        ally
+                        for ally in operators
+                        if ally.hp > 0
+                        and ally.hp + 1e-9 < ally.max_hp
+                        and not ally.spec.no_heal
+                        and ally.spec.position.key() in keys
+                    ]
+                    candidates.sort(key=lambda ally: ally.hp / max(1.0, ally.max_hp))
+                    count = 1
+                    if operator.spec.heal_mode in {"multi", "chain"}:
+                        count = max(1, operator.spec.heal_count)
+                    base = operator.atk
+                    if active and skill is not None:
+                        base *= 1.0 + skill.atk_pct
+                    for index, ally in enumerate(candidates[:count]):
+                        amount = base
+                        if operator.spec.heal_mode == "chain" and index > 0:
+                            amount *= operator.spec.heal_falloff**index
+                        ally.hp = min(ally.max_hp, ally.hp + amount)
+                        bus.emit(
+                            "heal",
+                            source=operator,
+                            target=ally,
+                            amount=amount,
+                            time=time_s,
+                        )
+                        combat_events.add("heal")
+                    operator.next_attack += frame_seconds(interval)
+                    continue
                 targets = [
                     enemy
                     for enemy in enemies
                     if enemy.spawn_at <= time_s + 1e-9
+                    and not (operator.spec.ground_only and enemy.spec.flying)
                     and (operator.spec.can_hit_fly is not False or not enemy.spec.flying)
                     and any(tile.key() == _current_tile(enemy).key() for tile in attack_range)
                 ]
@@ -1567,7 +1640,11 @@ class DeterministicBattleSimulator:
                             if target not in enemies:
                                 break
                             damage = _damage(
-                                attack * atk_scale * hit_damage_mult * operator.damage_mult,
+                                attack
+                                * atk_scale
+                                * hit_damage_mult
+                                * _target_damage_scale(operator, target)
+                                * operator.damage_mult,
                                 _enemy_defense(target, time_s),
                                 target.res,
                                 damage_type,
@@ -1590,6 +1667,8 @@ class DeterministicBattleSimulator:
                             damage_by_type[damage_type] = (
                                 damage_by_type.get(damage_type, 0.0) + applied
                             )
+                            if applied > 0:
+                                self_heal(operator)
                             bus.emit(
                                 "damaged",
                                 source=operator,
@@ -1677,6 +1756,26 @@ class DeterministicBattleSimulator:
                             if talent.on_hit_dot is not None:
                                 _apply_dot(target, talent.on_hit_dot, operator, time_s)
                                 combat_events.add("dot:applied")
+                        if operator.spec.on_hit_status and operator.spec.on_hit_duration > 0:
+                            if operator.spec.on_hit_status == "weaken":
+                                _apply_enemy_debuff(
+                                    target,
+                                    OnHitDebuff(
+                                        atk_pct=-operator.spec.on_hit_value,
+                                        duration=operator.spec.on_hit_duration,
+                                    ),
+                                    time_s,
+                                    rng,
+                                    combat_events,
+                                )
+                            elif operator.spec.on_hit_status == "slow":
+                                _apply_slow(
+                                    target,
+                                    time_s,
+                                    operator.spec.on_hit_duration,
+                                    max(0.05, 1.0 - operator.spec.on_hit_value),
+                                )
+                                combat_events.add("status:slow")
                         if operator.spec.slow_duration > 0:
                             _apply_slow(
                                 target,
@@ -1691,6 +1790,8 @@ class DeterministicBattleSimulator:
                         for other in list(enemies):
                             if other is target or other not in enemies or other.hp <= 0:
                                 continue
+                            if operator.spec.ground_only and other.spec.flying:
+                                continue
                             if operator.spec.can_hit_fly is False and other.spec.flying:
                                 continue
                             other_tile = _current_tile(other)
@@ -1704,6 +1805,7 @@ class DeterministicBattleSimulator:
                                 attack
                                 * atk_scale
                                 * hit_damage_mult
+                                * _target_damage_scale(operator, other)
                                 * operator.damage_mult
                                 * operator.spec.splash_ratio,
                                 _enemy_defense(other, time_s),
@@ -1729,6 +1831,8 @@ class DeterministicBattleSimulator:
                             damage_by_type[damage_type] = (
                                 damage_by_type.get(damage_type, 0.0) + applied
                             )
+                            if applied > 0:
+                                self_heal(operator)
                             bus.emit(
                                 "damaged",
                                 source=operator,

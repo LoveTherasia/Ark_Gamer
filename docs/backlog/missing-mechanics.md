@@ -176,7 +176,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
   - 依赖：`SIM-07`, `SIM-09`
   - 上游依据：SIM.md §8；server/sim/professions.js
-  - 当前状态：新增 professions.py 第一版：fastshot/longrange/splashcaster/aoesniper/bombarder/hammer/blastcaster/sword/swordmaster/artsfghter/centurion/crusher/pusher/lord/slower 等；已接入目标优先级、多击、溅射、range-AOE、hit-all-blocked、slow-on-hit。其余子职业仍走 generic。
+  - 当前状态：professions.py 已覆盖 act3 v3_1 全部 62 个 subProfession：对空/仅地面、目标优先级、溅射/范围 AOE、攻击所有阻挡、多段、法术伤害、停顿、削弱、武者/收割者自愈、闪避、领主远程衰减、教官未阻挡增伤、通常不攻击、治疗攻击、吟游者范围回复、禁疗判定。仍缺召唤/傀儡/弹道/推拉/chain/funnel/mystic/阵法与解放者未攻击属性 ramp、散射手前方增伤等长尾。
   - 验收：
     - [ ] 当前卡池每个 subProfessionId 都能解析到行为
     - [ ] 先覆盖高频 15 个分支并通过 golden test

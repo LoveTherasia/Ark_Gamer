@@ -160,6 +160,21 @@ class SimOperator(SchemaModel):
     splash_ratio: float = Field(default=1.0, ge=0, le=1)
     range_aoe: bool = False
     hit_all_blocked: bool = False
+    ground_only: bool = False
+    no_attack: bool = False
+    no_attack_unless_skill: bool = False
+    self_heal_flat: float = Field(default=0.0, ge=0)
+    dodge: float = Field(default=0.0, ge=0, le=1)
+    ranged_scale: float = Field(default=1.0, ge=0)
+    unblocked_scale: float = Field(default=1.0, ge=0)
+    on_hit_status: str = ""
+    on_hit_duration: float = Field(default=0.0, ge=0)
+    on_hit_value: float = Field(default=0.0, ge=0)
+    no_heal: bool = False
+    heal_mode: str = ""
+    heal_count: int = Field(default=1, ge=1)
+    heal_falloff: float = Field(default=1.0, ge=0, le=1)
+    aura_regen_ratio: float = Field(default=0.0, ge=0)
     slow_duration: float = Field(default=0.0, ge=0)
     slow_mult: float = Field(default=0.2, gt=0, le=1)
     can_hit_fly: bool | None = None

@@ -23,7 +23,7 @@ from .effects import (
     select_skill,
     talent_effects,
 )
-from .professions import profile_for
+from .professions import profile_for_traits
 from .scenario import SimEnemy, SimOperator, SimScenario
 
 
@@ -213,12 +213,17 @@ def build_scenario_from_observation(
         skill_name = str(shown_skill.get("name") or "") if isinstance(shown_skill, dict) else ""
         skill = select_skill(chess_record, skill_name=skill_name or None) if apply_effects else None
         sub_profession = str(chess_record.get("subProfessionId") or "")
-        profile = profile_for(sub_profession)
+        talents = talent_effects(chess_record) if apply_effects else []
+        profile = profile_for_traits(sub_profession, talents)
         position_type = str(chess_record.get("position") or "MELEE").upper()
         damage_type = profile.damage_type or str(piece.get("dmg") or "phys")
-        can_hit_fly = (
-            profile.can_hit_fly if profile.can_hit_fly is not None else position_type != "MELEE"
-        )
+        raw_can_hit_fly = chess_record.get("canHitFly")
+        if isinstance(raw_can_hit_fly, bool):
+            can_hit_fly = raw_can_hit_fly
+        else:
+            can_hit_fly = (
+                profile.can_hit_fly if profile.can_hit_fly is not None else position_type != "MELEE"
+            )
         operators.append(
             SimOperator(
                 uid=piece.get("uid"),
@@ -240,6 +245,21 @@ def build_scenario_from_observation(
                 splash_ratio=profile.splash_ratio,
                 range_aoe=profile.range_aoe,
                 hit_all_blocked=profile.hit_all_blocked,
+                ground_only=profile.ground_only,
+                no_attack=profile.no_attack,
+                no_attack_unless_skill=profile.no_attack_unless_skill,
+                self_heal_flat=profile.self_heal_flat,
+                dodge=profile.dodge,
+                ranged_scale=profile.ranged_scale,
+                unblocked_scale=profile.unblocked_scale,
+                on_hit_status=profile.on_hit_status,
+                on_hit_duration=profile.on_hit_duration,
+                on_hit_value=profile.on_hit_value,
+                no_heal=profile.no_heal,
+                heal_mode=profile.heal_mode,
+                heal_count=profile.heal_count,
+                heal_falloff=profile.heal_falloff,
+                aura_regen_ratio=profile.aura_regen_ratio,
                 slow_duration=profile.slow_duration,
                 slow_mult=profile.slow_mult,
                 can_hit_fly=can_hit_fly,
@@ -253,7 +273,7 @@ def build_scenario_from_observation(
                 direction=str(piece.get("dir") or "RIGHT"),
                 sp_recovery=float(stats.get("spRecovery") or 1.0),
                 skills=[skill] if skill is not None else [],
-                talents=talent_effects(chess_record) if apply_effects else [],
+                talents=talents,
                 equipment=_piece_equipment(piece, items_data) if apply_effects else [],
                 bonds=(
                     _piece_bonds(

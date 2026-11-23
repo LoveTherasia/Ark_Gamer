@@ -118,9 +118,9 @@ data/versions/act3autochess-v3_1/chess.json
 结果：
 
 ```text
-pytest: 152 passed
+pytest: 161 passed
 ruff check: All checks passed
-ruff format --check: 130 files already formatted
+ruff format --check: 131 files already formatted
 mypy: Success
 ```
 
@@ -131,14 +131,14 @@ version=act3autochess@V3_1
 mode=mode_single_5
 match_seed=1
 rounds_played=14
-life_remaining=914
+life_remaining=921
 round14=act3autochess_h07_03_s
 ```
 
 真实生命 28：
 
 ```text
-rounds_played=11
+rounds_played=12
 life_remaining=0
 ```
 
