@@ -67,6 +67,8 @@ class ProfessionProfile:
     ammo_max: int = 0
     ammo_scale: float = 1.0
     block_fly: bool = False
+    doll_duration: float = 0.0
+    doll_no_attack: bool = False
 
 
 PROFILES: dict[str, ProfessionProfile] = {
@@ -320,4 +322,7 @@ def profile_for_traits(
         )
     elif sub_profession == "skywalker":
         profile = replace(profile, block_fly=True)
+    elif sub_profession == "dollkeeper":
+        duration = _trait_number(trait_bb, "duration")
+        profile = replace(profile, doll_duration=duration or 20.0)
     return profile

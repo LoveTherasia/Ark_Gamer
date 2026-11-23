@@ -194,6 +194,8 @@ class SimOperator(SchemaModel):
     ammo_max: int = Field(default=0, ge=0)
     ammo_scale: float = Field(default=1.0, ge=0)
     block_fly: bool = False
+    doll_duration: float = Field(default=0.0, ge=0)
+    doll_no_attack: bool = False
     ignore_trait_static: bool = False
     slow_duration: float = Field(default=0.0, ge=0)
     slow_mult: float = Field(default=0.2, gt=0, le=1)

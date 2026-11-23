@@ -100,6 +100,9 @@ class _OperatorState:
     ammo: int = 0
     reload_accum: float = 0.0
     last_attack_at: float = -1.0
+    doll_active: bool = False
+    doll_until: float = -1.0
+    doll_used: bool = False
     counter_ready_at: float = 0.0
     stun_until: float = -1.0
     freeze_until: float = -1.0
@@ -850,6 +853,8 @@ def _try_activate_skill(
     skill = state.skill
     if skill is None:
         return
+    if state.doll_active and state.spec.doll_no_attack:
+        return
     if time_s + 1e-9 < state.silence_until:
         return
     if skill.sp_type == "ON_DEPLOY":
@@ -989,6 +994,34 @@ class DeterministicBattleSimulator:
                 held.blocked_by = None
             operator.blocked.clear()
             operators.remove(operator)
+
+        def handle_lethal(
+            operator: _OperatorState,
+            source: object,
+            time_s: float,
+        ) -> None:
+            if (
+                operator.spec.doll_duration > 0
+                and not operator.doll_active
+                and not operator.doll_used
+            ):
+                operator.doll_used = True
+                operator.doll_active = True
+                operator.doll_until = time_s + frame_seconds(operator.spec.doll_duration)
+                operator.hp = operator.max_hp
+                operator.block = 0
+                _release_excess_blocked(operator)
+                operator.stun_until = -1.0
+                operator.freeze_until = -1.0
+                operator.sleep_until = -1.0
+                operator.fear_until = -1.0
+                operator.silence_until = -1.0
+                combat_events.add("trait:doll-switch")
+                return
+            before = operator in operators
+            remove_operator(operator)
+            if before and operator not in operators:
+                bus.emit("operator_down", source=source, target=operator)
 
         def gain_sp_on_damage(operator: _OperatorState) -> None:
             if _skill_is_active(operator, time_s):
@@ -1153,7 +1186,7 @@ class DeterministicBattleSimulator:
                 target.levitate_until = max(target.levitate_until, time_s + skill.levitate)
                 combat_events.add("status:levitate")
             if target.hp <= 1e-9:
-                remove_operator(target)
+                handle_lethal(target, enemy, time_s)
             return True
 
         def on_damage_output(
@@ -1444,8 +1477,7 @@ class DeterministicBattleSimulator:
                 target.hp = active_kit.min_hp
                 combat_events.add("skill:min-hp")
             if target.hp <= 1e-9:
-                remove_operator(target)
-                bus.emit("operator_down", source=enemy, target=target)
+                handle_lethal(target, enemy, time_s)
 
         time_s = 0.0
         dt = scenario.tick_s
@@ -1574,6 +1606,11 @@ class DeterministicBattleSimulator:
                         operator.reload_accum -= 1.0
                         operator.ammo += 1
                         combat_events.add("trait:ammo-reload")
+                if operator.doll_active and time_s + 1e-9 >= operator.doll_until:
+                    operator.doll_active = False
+                    operator.hp = operator.max_hp
+                    operator.block = max(0, operator.spec.block)
+                    combat_events.add("trait:doll-return")
 
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
@@ -1610,6 +1647,9 @@ class DeterministicBattleSimulator:
                 skill = operator.skill
                 skill_kit = operator.skill_kit if active else None
                 if operator.spec.no_attack or (operator.spec.no_attack_unless_skill and not active):
+                    operator.next_attack = time_s
+                    continue
+                if operator.doll_active and operator.spec.doll_no_attack:
                     operator.next_attack = time_s
                     continue
                 if skill_kit is not None and skill_kit.no_attack:
@@ -2090,7 +2130,7 @@ class DeterministicBattleSimulator:
                 if operator.self_damage_per_sec > 0:
                     operator.hp -= operator.self_damage_per_sec * dt
                     if operator.hp <= 1e-9:
-                        remove_operator(operator)
+                        handle_lethal(operator, operator, time_s)
 
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:

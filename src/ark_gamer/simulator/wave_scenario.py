@@ -119,9 +119,10 @@ def make_operator(
         for point in (trait_raw.get("rangeGrid") or [])
         if isinstance(point, (list, tuple)) and len(point) >= 2
     ]
+    char_id = str(raw.get("charId") or "")
     return SimOperator(
         operator_id=chess_id,
-        char_id=str(raw.get("charId") or ""),
+        char_id=char_id,
         name=str(raw.get("name") or chess_id),
         hp=float(stats.get("maxHp") or 1),
         atk=float(stats.get("atk") or 0),
@@ -170,6 +171,8 @@ def make_operator(
         ammo_max=profile.ammo_max,
         ammo_scale=profile.ammo_scale,
         block_fly=profile.block_fly,
+        doll_duration=profile.doll_duration,
+        doll_no_attack=char_id == "char_1023_ghost2",
         ignore_trait_static=sub_profession in {"phalanx", "librator"},
         slow_duration=profile.slow_duration,
         slow_mult=profile.slow_mult,

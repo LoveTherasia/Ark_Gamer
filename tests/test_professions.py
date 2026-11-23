@@ -139,6 +139,15 @@ def test_act3_profiles_cover_class_traits() -> None:
             "sub_profession": "skywalker",
             "block_fly": True,
         },
+        "chess_char_3_24_a": {  # 风丸, 傀儡师
+            "sub_profession": "dollkeeper",
+            "doll_duration": 20.0,
+        },
+        "chess_char_4_10_a": {  # 归溟幽灵鲨, 傀儡师
+            "sub_profession": "dollkeeper",
+            "doll_duration": 20.0,
+            "doll_no_attack": True,
+        },
         "chess_char_5_26_a": {  # 阿米娅, 咒愈师
             "sub_profession": "incantationmedic",
             "heal_on_damage_ratio": 0.5,
@@ -661,3 +670,20 @@ def test_skywalker_blocks_flying_enemy() -> None:
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert result.leaks == []
     assert result.surviving_enemies == 1
+
+
+def test_dollkeeper_switches_and_returns_once() -> None:
+    operator = _simple_operator(hp=100, doll_duration=1.0)
+    enemy = _simple_enemy(atk=1000)
+    enemy.path = [GridPosition(row=0, col=1), GridPosition(row=0, col=2)]
+    scenario = SimScenario(
+        scenario_id="doll",
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=2.0,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "trait:doll-switch" in result.applied_effects
+    assert "trait:doll-return" in result.applied_effects
+    # the second lethal hit removes the operator for good
+    assert any("operator lost" in warning for warning in result.warnings)

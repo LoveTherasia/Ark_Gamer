@@ -39,6 +39,7 @@ class / subProfession 默认行为（server/sim/professions.js）
 | 秘术师无目标储能 | mystic | `store_max` |
 | 猎手弹药与装填 | hunter | `ammo_max`、`ammo_scale` |
 | 飞行器阻挡飞行敌人 | skywalker | `block_fly` |
+| 傀儡师替身 | dollkeeper | `doll_duration`、`doll_no_attack` |
 | 咒愈师伤害转治疗 | incantationmedic | `heal_on_damage_ratio` |
 | 治疗攻击 | physician、ringhealer、chainhealer、healer、wandermedic | `heal_mode`、`heal_count`、`heal_falloff` |
 | 吟游者范围回复 | bard | `aura_regen_ratio` |
@@ -58,7 +59,7 @@ class / subProfession 默认行为（server/sim/professions.js）
 ## 3. 验证
 
 ```text
-pytest: 170 passed
+pytest: 171 passed
 ruff check: All checks passed
 ruff format --check: 131 files already formatted
 mypy: Success
@@ -83,6 +84,7 @@ tests/test_professions.py
 - 散射手前方 150%、驭械术师浮游单元 ramp；
 - 链术师弹射衰减、秘术师无目标储能；
 - 猎手弹药消耗/装填、飞行器阻挡飞行敌人；
+- 傀儡师致命伤切换替身、20 秒后返回（归溟幽灵鲨替身不攻击）；
 - 咒愈师伤害转治疗；
 - 吟游者不攻击 + 范围回复；
 - 行医/链愈师/群愈师治疗模式；
@@ -111,7 +113,6 @@ life_remaining=0
 这些子职业/机制已经有 profile 占位，但完整语义仍需要后续实现：
 
 - 召唤物、token、地雷、装置（summoner、craftsman、traper、tactician、bard 的部分）；
-- 傀儡师替身（dollkeeper）；
 - 弹道拦截、迷迭香/狙击的 projectile 规则；
 - 推/拉与力度-重量（pusher、hookmaster）；
 - 行医的元素损伤回复；

@@ -213,6 +213,7 @@ def build_scenario_from_observation(
         skill_name = str(shown_skill.get("name") or "") if isinstance(shown_skill, dict) else ""
         skill = select_skill(chess_record, skill_name=skill_name or None) if apply_effects else None
         sub_profession = str(chess_record.get("subProfessionId") or "")
+        char_id = str(chess_record.get("charId") or "")
         talents = talent_effects(chess_record) if apply_effects else []
         profile = profile_for_traits(sub_profession, talents)
         position_type = str(chess_record.get("position") or "MELEE").upper()
@@ -234,7 +235,7 @@ def build_scenario_from_observation(
             SimOperator(
                 uid=piece.get("uid"),
                 operator_id=chess_id,
-                char_id=str(chess_record.get("charId") or ""),
+                char_id=char_id,
                 name=str(piece.get("name") or chess_id),
                 hp=float(piece.get("hp") or stats.get("maxHp") or 1),
                 atk=float(piece.get("atk") or stats.get("atk") or 0),
@@ -285,6 +286,8 @@ def build_scenario_from_observation(
                 ammo_max=profile.ammo_max,
                 ammo_scale=profile.ammo_scale,
                 block_fly=profile.block_fly,
+                doll_duration=profile.doll_duration,
+                doll_no_attack=char_id == "char_1023_ghost2",
                 ignore_trait_static=sub_profession in {"phalanx", "librator"},
                 slow_duration=profile.slow_duration,
                 slow_mult=profile.slow_mult,
