@@ -23,6 +23,7 @@
 - 技能运行时补充：maxChargeTime 充能、ON_DEPLOY、技能 range_grid；PRTS skill_table 718 条 act3 技能元数据对拍 0 差异。
 - 30Hz 帧对齐：`timing.py` + 攻击/技能持续时间按帧取整，测试覆盖 1.2s=36 tick、1.25s=38 tick。
 - 子职业第一版：fastshot/longrange/溅射/range-AOE/二连击/法术/阻挡群攻/对空/减速。
+- 新增 5 个上游 JS `makeBattle(content:'none')` golden 场景，Python/JS 的 killed/leaked/damage 对拍通过。
 
 ### Changed
 
@@ -59,7 +60,7 @@
 - 完整对局：真实服务器连续 5 回合；离线战斗链真实生命 28 到第 9 回合，压力生命 999 可完成全部 14 个 wave（后期漏怪极大）。
 - wave5 upper 13→14 杀、split 13→14 杀、4 干员 15→16 杀；wave1 6/6 不变。
 - 30 个固定种子：baseline rule 4.0/planner 5.0，effects 均 5.0（wave1 失去区分度）。
-- 测试增至 126 项。
+- 测试增至 131 项。
 
 ### Known limitations
 

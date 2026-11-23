@@ -17,7 +17,7 @@
 - [x] 规则候选生成 + 硬约束 + 排序 + 终端呈现。
 - [x] 版本化 SQLite 知识库与关系子图。
 - [x] PC 端坐标转换、命中测试、截图接口、保守增量同步状态机。
-- [x] 126 项单元/CLI 测试通过；ruff 检查通过。
+- [x] 131 项单元/CLI 测试通过；ruff 检查通过。
 - [x] `sandbox probe` 已对真实 stronghold-mcp 验证 stdio 传输与 10 个工具。
 - [x] 在本地 Stronghold-Protocol 0.3.3 服务器上验证完整准备期 + 作战 + 结算 + 下一回合。
 - [x] 战斗模拟：`stronghold-agent` 插件 + MCP 本地战斗运行器已加载 0.3.3 sim。

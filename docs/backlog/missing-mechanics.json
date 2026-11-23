@@ -1270,14 +1270,14 @@
       "id": "TEST-01",
       "area": "test",
       "title": "与上游 JS sim 的战斗 golden 对拍",
-      "status": "missing",
+      "status": "done",
       "priority": "P0",
       "size": "M",
       "deps": [
         "SIM-33"
       ],
       "upstream": "test/golden/*.json；SIM.md §10",
-      "current": "只有单回合真实数据校准，没有上游 golden 对拍。",
+      "current": "新增 tests/fixtures/upstream_battle_basic.json + test_upstream_battle_golden.py：5 个固定场景（1/2/3 敌人、无干员漏怪、单干员清场）的 killed/leaked/damage 与上游 JS makeBattle(content:'none') 逐项一致。",
       "acceptance": [
         "至少 5 个固定场景",
         "Python/JS 击杀/漏怪/伤害逐字段对拍",

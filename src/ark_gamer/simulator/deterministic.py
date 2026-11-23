@@ -923,15 +923,16 @@ class DeterministicBattleSimulator:
                                 damage = 0.0
                             else:
                                 damage = float(damage_event.get("amount", damage))
-                            target.hp -= damage
+                            applied = min(damage, max(0.0, target.hp))
+                            target.hp -= applied
                             damage_by_type[damage_type] = (
-                                damage_by_type.get(damage_type, 0.0) + damage
+                                damage_by_type.get(damage_type, 0.0) + applied
                             )
                             bus.emit(
                                 "damaged",
                                 source=operator,
                                 target=target,
-                                amount=damage,
+                                amount=applied,
                                 damage_type=damage_type,
                             )
                             if target.hp <= 1e-9:
@@ -1036,15 +1037,16 @@ class DeterministicBattleSimulator:
                                 if splash_event.cancelled
                                 else float(splash_event.get("amount", splash))
                             )
-                            other.hp -= splash
+                            applied = min(splash, max(0.0, other.hp))
+                            other.hp -= applied
                             damage_by_type[damage_type] = (
-                                damage_by_type.get(damage_type, 0.0) + splash
+                                damage_by_type.get(damage_type, 0.0) + applied
                             )
                             bus.emit(
                                 "damaged",
                                 source=operator,
                                 target=other,
-                                amount=splash,
+                                amount=applied,
                                 damage_type=damage_type,
                             )
                             if other.hp <= 1e-9:

@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 37，partial 22，blocked 1，done 9
+- 状态：missing 36，partial 22，blocked 1，done 10
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -282,11 +282,11 @@ python scripts/backlog.py render
     - [ ] 敌人 AI 测试
     - [ ] 报告自动更新
 
-- [ ] **TEST-01 — 与上游 JS sim 的战斗 golden 对拍**
-  - 状态：`missing` · 优先级：`P0` · 规模：`M` · 领域：`test`
+- [x] **TEST-01 — 与上游 JS sim 的战斗 golden 对拍**
+  - 状态：`done` · 优先级：`P0` · 规模：`M` · 领域：`test`
   - 依赖：`SIM-33`
   - 上游依据：test/golden/*.json；SIM.md §10
-  - 当前状态：只有单回合真实数据校准，没有上游 golden 对拍。
+  - 当前状态：新增 tests/fixtures/upstream_battle_basic.json + test_upstream_battle_golden.py：5 个固定场景（1/2/3 敌人、无干员漏怪、单干员清场）的 killed/leaked/damage 与上游 JS makeBattle(content:'none') 逐项一致。
   - 验收：
     - [ ] 至少 5 个固定场景
     - [ ] Python/JS 击杀/漏怪/伤害逐字段对拍

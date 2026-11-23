@@ -1,0 +1,42 @@
+{
+  "clear_one": {
+    "killed": 1,
+    "total": 1,
+    "leaked": 0,
+    "damage": 550,
+    "attacks": 2,
+    "time": 8.033
+  },
+  "leak_one": {
+    "killed": 0,
+    "total": 1,
+    "leaked": 1,
+    "damage": 0,
+    "attacks": 0,
+    "time": 16
+  },
+  "leak_two": {
+    "killed": 0,
+    "total": 2,
+    "leaked": 2,
+    "damage": 0,
+    "attacks": 0,
+    "time": 17
+  },
+  "clear_two": {
+    "killed": 2,
+    "total": 2,
+    "leaked": 0,
+    "damage": 1100,
+    "attacks": 4,
+    "time": 10
+  },
+  "clear_three": {
+    "killed": 3,
+    "total": 3,
+    "leaked": 0,
+    "damage": 1650,
+    "attacks": 6,
+    "time": 11.967
+  }
+}
