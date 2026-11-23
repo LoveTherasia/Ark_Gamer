@@ -38,7 +38,8 @@
 - Token 技能与落地效果：读取 token 自身的 `atk_scale`/`stun`/`max_target`；耀阳落地真实伤害+眩晕、迷迭香战术装备落地震眩与减防。
 - Token 被动天赋：夜莺幻影 30% 物理闪避/3% 每秒流失、机械师结构体 40% 护盾、token taunt 与技能倍率。
 - 范围说明：酒神、可露希尔等非当前卫戍协议重点干员暂不进入 summon 接入清单。
-- 移除干员死亡时的 `operator lost` warning；战前摆放 UI 不实现，战前召唤物自动落位。
+- 干员死亡保留 `operator lost` warning，但仅作诊断，不进入 `result_reward`/训练信号；战前摆放 UI 不实现，战前召唤物自动落位。
+- 召唤物再部署：战前 placeable token 读取 `respawnTime`，死亡/到期后在主人周围自动刷新；技能临时 token 默认不刷新。
 - `canHitFly` 优先读取真实记录，修复轰击术师/阵法术师等“远程站位但不能对空”的干员。
 
 ### Changed
@@ -76,7 +77,7 @@
 - 完整对局：真实服务器连续 5 回合；离线战斗链真实生命 28 到第 9 回合，压力生命 999 可完成全部 14 个 wave（后期漏怪极大）。
 - wave5 upper 13→14 杀、split 13→14 杀、4 干员 15→16 杀；wave1 6/6 不变。
 - 30 个固定种子：baseline rule 4.0/planner 5.0，effects 均 5.0（wave1 失去区分度）。
-- 测试增至 181 项。
+- 测试增至 183 项。
 
 ### Known limitations
 

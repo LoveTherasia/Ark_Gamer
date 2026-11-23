@@ -175,6 +175,8 @@ class SimTokenSpawn(SchemaModel):
     hp_drain_ratio: float = Field(default=0.0, ge=0)
     shield_ratio: float = Field(default=0.0, ge=0)
     shield_duration: float = Field(default=0.0, ge=0)
+    respawn_time: float = Field(default=0.0, ge=0)
+    auto_respawn: bool = False
 
 
 class SimOperator(SchemaModel):
@@ -195,6 +197,9 @@ class SimOperator(SchemaModel):
     token_def_debuff_flat: float = 0.0
     token_def_debuff_duration: float = Field(default=0.0, ge=0)
     hp_drain_ratio: float = Field(default=0.0, ge=0)
+    respawn_time: float = Field(default=0.0, ge=0)
+    auto_respawn: bool = False
+    token_spawn: SimTokenSpawn | None = None
     expire_at: float = Field(default=-1.0)
     token_spawns: list[SimTokenSpawn] = Field(default_factory=list)
     start_tokens: list[SimTokenSpawn] = Field(default_factory=list)

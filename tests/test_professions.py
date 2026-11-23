@@ -685,5 +685,5 @@ def test_dollkeeper_switches_and_returns_once() -> None:
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert "trait:doll-switch" in result.applied_effects
     assert "trait:doll-return" in result.applied_effects
-    # the second lethal hit removes the operator for good, without a warning
-    assert not any("operator lost" in warning for warning in result.warnings)
+    # the second lethal hit removes the operator for good; the message stays diagnostic
+    assert any("operator lost" in warning for warning in result.warnings)

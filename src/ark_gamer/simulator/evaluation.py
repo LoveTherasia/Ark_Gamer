@@ -20,6 +20,12 @@ from .scenario import SimScenario, turn_offset
 
 
 def result_reward(result: SimulationResult) -> float:
+    """Battle reward used by planning/training.
+
+    ``result.warnings`` are diagnostic only (including the operator-lost
+    message) and deliberately do not enter the reward or training signal.
+    """
+
     killed = sum(event.count for event in result.kills)
     leaks = sum(event.count for event in result.leaks)
     return killed - leaks - 0.5 * result.hp_lost

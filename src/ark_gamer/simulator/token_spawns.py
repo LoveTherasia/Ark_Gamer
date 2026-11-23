@@ -181,6 +181,8 @@ def build_token_spawns(
             hp_drain_ratio=float(talent_fields.get("hp_drain_ratio") or 0.0),
             shield_ratio=float(talent_fields.get("shield_ratio") or 0.0),
             shield_duration=float(talent_fields.get("duration") or 0.0),
+            respawn_time=float((raw.get("stats") or {}).get("respawnTime") or 0.0),
+            auto_respawn=False,
         )
     ]
 
@@ -243,6 +245,8 @@ def build_start_tokens(
                 hp_drain_ratio=float(talent_fields.get("hp_drain_ratio") or 0.0),
                 shield_ratio=float(talent_fields.get("shield_ratio") or 0.0),
                 shield_duration=float(talent_fields.get("duration") or 0.0),
+                respawn_time=float(stats.get("respawnTime") or 0.0),
+                auto_respawn=True,
             )
         )
     return result

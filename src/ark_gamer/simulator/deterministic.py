@@ -960,6 +960,7 @@ class DeterministicBattleSimulator:
         damage_by_type: dict[str, float] = {}
         combat_events: set[str] = set()
         life = scenario.life
+        token_respawns: list[tuple[float, str, SimTokenSpawn]] = []
         warnings = [
             "phase-1 core: numeric talents/equipment/bonds, selected skill, generic "
             "enemy skills and stun/freeze/sleep/fear are modeled; summons, elements, "
@@ -982,6 +983,18 @@ class DeterministicBattleSimulator:
             if operator not in operators:
                 return
             if operator.spec.is_token:
+                if (
+                    operator.spec.auto_respawn
+                    and operator.spec.respawn_time > 0
+                    and operator.spec.token_spawn is not None
+                ):
+                    token_respawns.append(
+                        (
+                            time_s_state[0] + frame_seconds(operator.spec.respawn_time),
+                            operator.spec.owner_operator_id,
+                            operator.spec.token_spawn.model_copy(update={"trigger": "respawn"}),
+                        )
+                    )
                 for held in list(operator.blocked):
                     held.blocked_by = None
                 operator.blocked.clear()
@@ -1005,6 +1018,7 @@ class DeterministicBattleSimulator:
                     and token.spec.owner_operator_id == operator.spec.operator_id
                 ):
                     remove_operator(token)
+            warnings.append(f"operator lost: {operator.spec.name or operator.spec.operator_id}")
             for held in list(operator.blocked):
                 held.blocked_by = None
             operator.blocked.clear()
@@ -1124,6 +1138,9 @@ class DeterministicBattleSimulator:
                         dodge=spawn.dodge,
                         taunt=spawn.taunt,
                         hp_drain_ratio=spawn.hp_drain_ratio,
+                        respawn_time=spawn.respawn_time,
+                        auto_respawn=spawn.auto_respawn,
+                        token_spawn=spawn,
                         token_skill_atk_scale=spawn.skill_atk_scale,
                         token_skill_stun=spawn.skill_stun,
                         token_skill_max_targets=spawn.skill_max_targets,
@@ -1148,6 +1165,8 @@ class DeterministicBattleSimulator:
                     bus.emit("spawn", side="operator", unit=state)
                     bus.emit("deploy", source=state, time=time_s)
                     combat_events.add(f"token:spawn:{spawn.token_id}")
+                    if trigger == "respawn":
+                        combat_events.add(f"token:respawn:{spawn.token_id}")
                     if spawn.on_deploy_radius > 0:
                         victims = [
                             enemy
@@ -1692,6 +1711,26 @@ class DeterministicBattleSimulator:
                         "",
                         time_s,
                         spawns=operator.spec.start_tokens,
+                    )
+            for respawn_at, owner_id, spawn in list(token_respawns):
+                if time_s + 1e-9 < respawn_at:
+                    continue
+                token_respawns.remove((respawn_at, owner_id, spawn))
+                owner = next(
+                    (
+                        state
+                        for state in operators
+                        if not state.spec.is_token and state.spec.operator_id == owner_id
+                    ),
+                    None,
+                )
+                if owner is not None:
+                    spawn_tokens(
+                        owner,
+                        "respawn",
+                        "",
+                        time_s,
+                        spawns=[spawn],
                     )
             for operator in list(operators):
                 if operator.hp <= 0:

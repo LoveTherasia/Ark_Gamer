@@ -7,7 +7,9 @@ import pytest
 from ark_gamer.data import load_stronghold_data
 from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
+from ark_gamer.simulator.evaluation import result_reward
 from ark_gamer.simulator.scenario import (
+    SimEffect,
     SimEnemy,
     SimOperator,
     SimScenario,
@@ -363,6 +365,88 @@ def test_token_hp_drain_removes_token() -> None:
     assert "token:expire:token_drain" in result.applied_effects
 
 
+def test_token_redeploys_after_respawn_time() -> None:
+    operator = SimOperator(
+        operator_id="owner",
+        name="owner",
+        hp=1000,
+        atk=0,
+        block=0,
+        attack_interval=100,
+        position=GridPosition(row=0, col=1),
+        start_tokens=[
+            SimTokenSpawn(
+                token_id="token_respawn",
+                name="respawn",
+                trigger="battle_start",
+                spawn_mode="adjacent",
+                duration=0.1,
+                hp=100,
+                atk=0,
+                block=0,
+                attack_interval=1,
+                respawn_time=0.5,
+                auto_respawn=True,
+            )
+        ],
+    )
+    scenario = SimScenario(
+        scenario_id="token-respawn",
+        operators=[operator],
+        enemies=[
+            SimEnemy(
+                enemy_id="enemy",
+                hp=10000,
+                atk=0,
+                speed=0,
+                count=1,
+                path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+            )
+        ],
+        max_time_s=0.8,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "token:expire:token_respawn" in result.applied_effects
+    assert "token:respawn:token_respawn" in result.applied_effects
+
+
+def test_operator_lost_warning_is_diagnostic_only() -> None:
+    operator = SimOperator(
+        operator_id="op",
+        name="op",
+        hp=100,
+        atk=0,
+        block=0,
+        attack_interval=100,
+        position=GridPosition(row=0, col=1),
+        equipment=[
+            SimEffect(
+                name="self-damage",
+                kind="equipment",
+                bb={"self_damage_per_sec": 1000},
+            )
+        ],
+    )
+    scenario = SimScenario(
+        scenario_id="warning-reward",
+        operators=[operator],
+        enemies=[
+            SimEnemy(
+                enemy_id="enemy",
+                hp=10000,
+                atk=0,
+                speed=0,
+                count=1,
+                path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+            )
+        ],
+        max_time_s=0.2,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert any("operator lost" in warning for warning in result.warnings)
+    assert result_reward(result) == result_reward(result.model_copy(update={"warnings": []}))
+
+
 @pytest.mark.skipif(not _has_data(), reason="Stronghold 0.4.0 data is not installed")
 def test_act3_token_passives() -> None:
     data = load_stronghold_data(ACT3_DATA)
@@ -371,11 +455,15 @@ def test_act3_token_passives() -> None:
     assert bird.dodge == pytest.approx(0.3)
     assert bird.hp_drain_ratio == pytest.approx(0.03)
     assert bird.taunt == 1
+    assert bird.respawn_time == pytest.approx(20.0)
+    assert bird.auto_respawn
 
     machine = build_start_tokens(data.tokens, data.chess["chess_char_6_15_a"])
     structure = next(spawn for spawn in machine if spawn.token_id == "token_10069_mcnist_mcgraf")
     assert structure.shield_ratio == pytest.approx(0.4)
     assert structure.duration == pytest.approx(30.0)
+    assert structure.respawn_time == pytest.approx(40.0)
+    assert structure.auto_respawn
 
 
 @pytest.mark.skipif(not _has_data(), reason="Stronghold 0.4.0 data is not installed")
