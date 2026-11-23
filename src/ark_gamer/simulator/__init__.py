@@ -21,6 +21,7 @@ from .enemy_stats import (
 )
 from .engine import BattleSimulator, PlaceholderSimulator
 from .evaluation import evaluate_deployment_policy, result_reward
+from .hooks import HookBus, HookEvent
 from .reference import NodeReferenceSimulator
 from .scenario import SimEnemy, SimOperator, SimScenario
 from .stronghold_scenario import (
@@ -35,6 +36,8 @@ __all__ = [
     "DeterministicBattleSimulator",
     "GeneratedSpawn",
     "GeneratedWave",
+    "HookBus",
+    "HookEvent",
     "MatchWavesSetup",
     "NodeReferenceSimulator",
     "PlaceholderSimulator",

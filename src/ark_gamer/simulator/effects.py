@@ -58,6 +58,9 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     freeze = _first_number(bb, "attack@freeze", "freeze")
     sleep = _first_number(bb, "attack@sleep", "sleep")
     fear = _first_number(bb, "attack@fear", "fear")
+    slow = _first_number(bb, "attack@sluggish", "sluggish")
+    cold = _first_number(bb, "attack@cold", "cold")
+    levitate = _first_number(bb, "attack@levitate", "levitate")
     stun_prob = _first_number(bb, "attack@buff_prob", "attack@prob", "prob")
     return SimSkill(
         skill_id=str(raw.get("skillId") or "skill"),
@@ -80,6 +83,10 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         freeze_duration=max(0.0, float(freeze or 0)),
         sleep_duration=max(0.0, float(sleep or 0)),
         fear_duration=max(0.0, float(fear or 0)),
+        slow_duration=max(0.0, float(slow or 0)),
+        slow_mult=0.2,
+        cold_duration=max(0.0, float(cold or 0)),
+        levitate_duration=max(0.0, float(levitate or 0)),
         stun_prob=min(1.0, max(0.0, float(1.0 if stun_prob is None else stun_prob))),
         active=active,
     )
@@ -250,6 +257,9 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
         freeze = float(bb.get("freeze") or bb.get("attack@freeze") or 0.0)
         sleep = float(bb.get("sleep") or bb.get("attack@sleep") or 0.0)
         fear = float(bb.get("fear") or bb.get("attack@fear") or 0.0)
+        slow = float(bb.get("sluggish") or bb.get("attack@sluggish") or 0.0)
+        cold = float(bb.get("cold") or bb.get("attack@cold") or 0.0)
+        levitate = float(bb.get("levitate") or bb.get("attack@levitate") or 0.0)
         prob = float(bb.get("prob") or bb.get("attack@prob") or 1.0)
         move_speed = float(bb.get("move_speed") or 1.0)
         result.append(
@@ -268,6 +278,10 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                 freeze=max(0.0, freeze),
                 sleep=max(0.0, sleep),
                 fear=max(0.0, fear),
+                slow=max(0.0, slow),
+                slow_mult=0.2,
+                cold=max(0.0, cold),
+                levitate=max(0.0, levitate),
                 stun_prob=min(1.0, max(0.0, prob)),
                 damage=max(0.0, float(bb.get("damage") or 0.0)),
                 atk_pct=float(bb.get("atk") or 0.0),

@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 40，partial 21，blocked 1，done 7
+- 状态：missing 39，partial 21，blocked 1，done 8
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -61,11 +61,11 @@ python scripts/backlog.py render
     - [ ] 同一场景重复运行结果逐字段一致
     - [ ] 存在帧顺序测试覆盖 spawn → buff → enemy → ally → projectile → end
 
-- [ ] **SIM-02 — 通用 Hook Bus 与事件优先级**
-  - 状态：`missing` · 优先级：`P0` · 规模：`L` · 领域：`sim`
+- [x] **SIM-02 — 通用 Hook Bus 与事件优先级**
+  - 状态：`done` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-01`
   - 上游依据：SIM.md §5、§6；design/engine.md §5.4
-  - 当前状态：没有通用 hook/事件系统；干员和敌人逻辑写死在主循环，无法挂接 kit/装备/策略的自定义行为。
+  - 当前状态：HookBus 已实现优先级/owner/unsubscribe/cancel；引擎已发出 spawn/deploy/tick/before_attack/after_attack/before_damage/damaged/kill/operator_down/leak/skill_start/skill_end，并有修改伤害与取消攻击的测试。
   - 验收：
     - [ ] 支持 beforeAttack / onAttack / onDamaged / onKill / onDeploy / tick / skillStart / skillEnd 等 hook
     - [ ] hook 支持优先级、注册顺序、重入与取消/修改事件的语义
@@ -132,7 +132,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-02`
   - 上游依据：SIM.md §3 状态表
-  - 当前状态：只有 stun/freeze/sleep/fear，且 fear 只是停止行动，没有逃跑移动。
+  - 当前状态：已支持 stun/freeze/sleep/fear，以及 sluggish/slow、cold、levitate 的基础状态；silence/disarm/bind/stealth/camouflage/resist/taunt 等仍未完整接入。
   - 验收：
     - [ ] 支持 cold、slow、sluggish、bind、silence、disarm、stealth、camou、invulnerable、levitate、groundbind、attract、resist、taunt、weaken、fragile、palsy、tremble
     - [ ] 每种状态有最小行为测试

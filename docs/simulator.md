@@ -66,6 +66,7 @@ match seed
 | `simulator/stronghold_scenario.py` | 真实 observation → 场景，并装入技能/天赋/装备/盟约/策略 |
 | `simulator/enemy_generator.py` | 官方出怪生成器：seed → setup → schedule → picks → 占位符替换 |
 | `simulator/battle_grid.py` | 地形格、可部署/可通行、官方 groundPaths、SPFA fallback |
+| `simulator/hooks.py` | Hook Bus：优先级、取消、payload、owner 清理 |
 | `simulator/wave_scenario.py` | 真实 wave → 多路径场景；默认技能/天赋/盟约可开关；支持 match seed |
 | `simulator/evaluation.py` | 候选部署的反事实模拟与策略对比 |
 | `ark-gamer simulate` | 从真实 observation 运行 Python core |
@@ -246,7 +247,7 @@ planner_mean_leaks: 0
 ## 9. 测试
 
 ```text
-110 passed
+116 passed
 ```
 
 覆盖：基本阻挡/击杀、block 容量导致漏怪、无干员全漏、确定性重复结果、路径连续性、spawn 时间、技能多目标/法术伤害/SP 充能、天赋/装备/盟约层数、装备自伤、真实 observation → 场景构建、真实数据回合倍率。

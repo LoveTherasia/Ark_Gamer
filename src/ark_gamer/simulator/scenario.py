@@ -71,6 +71,10 @@ class SimSkill(SchemaModel):
     freeze_duration: float = Field(default=0.0, ge=0)
     sleep_duration: float = Field(default=0.0, ge=0)
     fear_duration: float = Field(default=0.0, ge=0)
+    slow_duration: float = Field(default=0.0, ge=0)
+    slow_mult: float = Field(default=0.2, gt=0, le=1)
+    cold_duration: float = Field(default=0.0, ge=0)
+    levitate_duration: float = Field(default=0.0, ge=0)
     stun_prob: float = Field(default=1.0, ge=0, le=1)
     cast_at_s: float | None = Field(default=None, ge=0)
     active: bool = True
@@ -93,6 +97,10 @@ class SimEnemySkill(SchemaModel):
     freeze: float = Field(default=0.0, ge=0)
     sleep: float = Field(default=0.0, ge=0)
     fear: float = Field(default=0.0, ge=0)
+    slow: float = Field(default=0.0, ge=0)
+    slow_mult: float = Field(default=0.2, gt=0, le=1)
+    cold: float = Field(default=0.0, ge=0)
+    levitate: float = Field(default=0.0, ge=0)
     stun_prob: float = Field(default=1.0, ge=0, le=1)
     damage: float = Field(default=0.0, ge=0)
     atk_pct: float = 0.0

@@ -18,6 +18,8 @@
 - 战斗默认 tick 改为 1/30；加入 elemental 伤害与元素抗性。
 - 新增 `battle_grid.py`：地形可通行/可部署、官方 groundPaths、SPFA fallback；seed 场景按真实 stage 展开路线。
 - 敌人支持 `rangeRadius` 远程攻击和 `attackAnim.hit` 前摇；干员优先攻击自己阻挡的敌人，敌人远程目标按 taunt/aggro_seq 选择。
+- 新增 `HookBus`：优先级/取消/payload/owner，引擎发出 spawn/deploy/tick/attack/damage/kill/leak/skill 事件。
+- 状态第一批：sluggish/slow、cold（二次寒冷冻结）、levitate；技能/敌人技能解析与状态事件同步。
 
 ### Changed
 
@@ -54,7 +56,7 @@
 - 完整对局：真实服务器连续 5 回合；离线战斗链真实生命 28 到第 9 回合，压力生命 999 可完成全部 14 个 wave（后期漏怪极大）。
 - wave5 upper 13→14 杀、split 13→14 杀、4 干员 15→16 杀；wave1 6/6 不变。
 - 30 个固定种子：baseline rule 4.0/planner 5.0，effects 均 5.0（wave1 失去区分度）。
-- 测试增至 110 项。
+- 测试增至 116 项。
 
 ### Known limitations
 

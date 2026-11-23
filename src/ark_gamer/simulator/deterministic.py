@@ -27,6 +27,7 @@ from ..schemas.simulation import (
     SimulationOutcome,
     SimulationResult,
 )
+from .hooks import HookBus
 from .scenario import SimEffect, SimEnemy, SimEnemySkill, SimOperator, SimScenario, SimSkill
 
 
@@ -56,10 +57,17 @@ class _OperatorState:
     freeze_until: float = -1.0
     sleep_until: float = -1.0
     fear_until: float = -1.0
+    silence_until: float = -1.0
+    disarm_until: float = -1.0
+    levitate_until: float = -1.0
+    slow_until: float = -1.0
+    slow_mult: float = 1.0
+    cold_until: float = -1.0
     revive_chance: float = 0.0
     revive_used: bool = False
     applied: list[str] = field(default_factory=list)
     blocked: list[_EnemyState] = field(default_factory=list)
+    skill_was_active: bool = False
 
 
 @dataclass
@@ -80,6 +88,11 @@ class _EnemyState:
     freeze_until: float = -1.0
     sleep_until: float = -1.0
     fear_until: float = -1.0
+    slow_until: float = -1.0
+    slow_mult: float = 1.0
+    cold_until: float = -1.0
+    bind_until: float = -1.0
+    levitate_until: float = -1.0
     base_atk: float = 0.0
     base_defense: float = 0.0
     base_res: float = 0.0
@@ -399,6 +412,7 @@ def _operator_disabled(state: _OperatorState, time_s: float) -> bool:
         or time_s + 1e-9 < state.freeze_until
         or time_s + 1e-9 < state.sleep_until
         or time_s + 1e-9 < state.fear_until
+        or time_s + 1e-9 < state.levitate_until
     )
 
 
@@ -408,16 +422,31 @@ def _enemy_disabled(state: _EnemyState, time_s: float) -> bool:
         or time_s + 1e-9 < state.freeze_until
         or time_s + 1e-9 < state.sleep_until
         or time_s + 1e-9 < state.fear_until
+        or time_s + 1e-9 < state.levitate_until
     )
+
+
+def _enemy_move_multiplier(state: _EnemyState, time_s: float) -> float:
+    if time_s + 1e-9 < state.slow_until:
+        return max(0.0, state.slow_mult)
+    return 1.0
 
 
 def _skill_is_active(state: _OperatorState, time_s: float) -> bool:
     return state.skill is not None and (time_s + 1e-9 < state.skill_until or state.burst_pending)
 
 
-def _try_activate_skill(state: _OperatorState, time_s: float, *, auto: bool) -> None:
+def _try_activate_skill(
+    state: _OperatorState,
+    time_s: float,
+    *,
+    auto: bool,
+    bus: HookBus | None = None,
+) -> None:
     skill = state.skill
     if skill is None:
+        return
+    if time_s + 1e-9 < state.silence_until:
         return
     if (
         skill.cast_at_s is not None
@@ -432,6 +461,8 @@ def _try_activate_skill(state: _OperatorState, time_s: float, *, auto: bool) -> 
         else:
             state.burst_pending = True
         state.applied.append(f"skill:{skill.name or skill.skill_id}")
+        if bus is not None:
+            bus.emit("skill_start", source=state, skill=skill, time=time_s)
         return
     if not auto:
         return
@@ -441,6 +472,8 @@ def _try_activate_skill(state: _OperatorState, time_s: float, *, auto: bool) -> 
         state.skill_until = time_s + skill.duration
         state.sp = 0.0
         state.applied.append(f"skill:{skill.name or skill.skill_id}")
+        if bus is not None:
+            bus.emit("skill_start", source=state, skill=skill, time=time_s)
         return
     if state.sp + 1e-9 < skill.sp_cost:
         return
@@ -450,6 +483,8 @@ def _try_activate_skill(state: _OperatorState, time_s: float, *, auto: bool) -> 
     else:
         state.burst_pending = True
     state.applied.append(f"skill:{skill.name or skill.skill_id}")
+    if bus is not None:
+        bus.emit("skill_start", source=state, skill=skill, time=time_s)
 
 
 class DeterministicBattleSimulator:
@@ -461,7 +496,9 @@ class DeterministicBattleSimulator:
         scenario: SimScenario,
         *,
         seed: int = 0,
+        hooks: HookBus | None = None,
     ) -> SimulationResult:
+        bus = hooks or HookBus()
         all_states = [_make_operator_state(spec) for spec in scenario.operators]
         operators = list(all_states)
         enemies: list[_EnemyState] = []
@@ -473,6 +510,12 @@ class DeterministicBattleSimulator:
                         enemy_spec.spawn_at_s + index * enemy_spec.spawn_interval_s,
                     )
                 )
+
+        for operator in operators:
+            bus.emit("spawn", side="operator", unit=operator)
+            bus.emit("deploy", source=operator, time=0.0)
+        for enemy in enemies:
+            bus.emit("spawn", side="enemy", unit=enemy)
 
         rng = random.Random(seed)
         kills: dict[str, int] = {}
@@ -625,6 +668,20 @@ class DeterministicBattleSimulator:
             if skill.fear > 0 and rng.random() < skill.stun_prob:
                 target.fear_until = max(target.fear_until, time_s + skill.fear)
                 combat_events.add("status:fear")
+            if skill.slow > 0 and rng.random() < skill.stun_prob:
+                target.slow_until = max(target.slow_until, time_s + skill.slow)
+                target.slow_mult = skill.slow_mult
+                combat_events.add("status:slow")
+            if skill.cold > 0 and rng.random() < skill.stun_prob:
+                if time_s + 1e-9 < target.cold_until:
+                    target.freeze_until = max(target.freeze_until, time_s + skill.cold)
+                    combat_events.add("status:freeze")
+                else:
+                    target.cold_until = max(target.cold_until, time_s + skill.cold)
+                    combat_events.add("status:cold")
+            if skill.levitate > 0 and rng.random() < skill.stun_prob:
+                target.levitate_until = max(target.levitate_until, time_s + skill.levitate)
+                combat_events.add("status:levitate")
             if target.hp <= 1e-9:
                 remove_operator(target)
             return True
@@ -640,15 +697,32 @@ class DeterministicBattleSimulator:
                 target.spec.element_res,
             )
             damage *= target.damage_taken_mult
+            damage_event = bus.emit(
+                "before_damage",
+                source=enemy,
+                target=target,
+                amount=damage,
+                damage_type=enemy.spec.damage_type,
+            )
+            damage = 0.0 if damage_event.cancelled else float(damage_event.get("amount", damage))
             target.hp -= damage
+            bus.emit(
+                "damaged",
+                source=enemy,
+                target=target,
+                amount=damage,
+                damage_type=enemy.spec.damage_type,
+            )
             if damage > 0:
                 gain_sp_on_damage(target)
             if target.hp <= 1e-9:
                 remove_operator(target)
+                bus.emit("operator_down", source=enemy, target=target)
 
         time_s = 0.0
         dt = scenario.tick_s
         while time_s <= scenario.max_time_s + 1e-9:
+            bus.emit("tick", time=time_s, operators=operators, enemies=enemies)
             for enemy in list(enemies):
                 _expire_enemy_buff(enemy, time_s)
             for operator in list(operators):
@@ -658,7 +732,12 @@ class DeterministicBattleSimulator:
                     operator,
                     time_s,
                     auto=scenario.auto_cast_skills,
+                    bus=bus,
                 )
+                active_now = _skill_is_active(operator, time_s)
+                if operator.skill_was_active and not active_now:
+                    bus.emit("skill_end", source=operator, skill=operator.skill, time=time_s)
+                operator.skill_was_active = active_now
                 skill = operator.skill
                 if (
                     skill is not None
@@ -693,6 +772,9 @@ class DeterministicBattleSimulator:
                     continue
                 if _operator_disabled(operator, time_s):
                     continue
+                if time_s + 1e-9 < operator.disarm_until:
+                    operator.next_attack += operator.interval
+                    continue
                 if time_s + 1e-9 < operator.next_attack:
                     continue
                 targets = [
@@ -724,47 +806,117 @@ class DeterministicBattleSimulator:
                 selected = (
                     blocked_targets + sorted(others, key=lambda enemy: enemy.progress, reverse=True)
                 )[:max_targets]
-                for target in selected:
-                    for _ in range(hit_times):
-                        if target not in enemies:
-                            break
-                        damage = _damage(
-                            attack * atk_scale * operator.damage_mult,
-                            target.defense,
-                            target.res,
-                            damage_type,
-                            target.spec.element_res,
-                        )
-                        damage *= target.damage_taken_mult
-                        target.hp -= damage
-                        damage_by_type[damage_type] = damage_by_type.get(damage_type, 0.0) + damage
-                        if target.hp <= 1e-9:
-                            kill(target)
-                        elif active and skill is not None:
-                            if skill.stun_duration > 0 and rng.random() < skill.stun_prob:
-                                target.stun_until = max(
-                                    target.stun_until,
-                                    time_s + skill.stun_duration,
-                                )
-                                combat_events.add("status:stun")
-                            if skill.freeze_duration > 0 and rng.random() < skill.stun_prob:
-                                target.freeze_until = max(
-                                    target.freeze_until,
-                                    time_s + skill.freeze_duration,
-                                )
-                                combat_events.add("status:freeze")
-                            if skill.sleep_duration > 0 and rng.random() < skill.stun_prob:
-                                target.sleep_until = max(
-                                    target.sleep_until,
-                                    time_s + skill.sleep_duration,
-                                )
-                                combat_events.add("status:sleep")
-                            if skill.fear_duration > 0 and rng.random() < skill.stun_prob:
-                                target.fear_until = max(
-                                    target.fear_until,
-                                    time_s + skill.fear_duration,
-                                )
-                                combat_events.add("status:fear")
+                attack_event = bus.emit(
+                    "before_attack",
+                    source=operator,
+                    targets=selected,
+                    attack=attack,
+                    atk_scale=atk_scale,
+                    hit_times=hit_times,
+                    damage_type=damage_type,
+                    active=active,
+                )
+                if not attack_event.cancelled:
+                    selected = list(attack_event.get("targets", selected))
+                    attack = float(attack_event.get("attack", attack))
+                    atk_scale = float(attack_event.get("atk_scale", atk_scale))
+                    hit_times = max(1, int(attack_event.get("hit_times", hit_times)))
+                    damage_type = str(attack_event.get("damage_type", damage_type))
+                    for target in selected:
+                        for _ in range(hit_times):
+                            if target not in enemies:
+                                break
+                            damage = _damage(
+                                attack * atk_scale * operator.damage_mult,
+                                target.defense,
+                                target.res,
+                                damage_type,
+                                target.spec.element_res,
+                            )
+                            damage *= target.damage_taken_mult
+                            damage_event = bus.emit(
+                                "before_damage",
+                                source=operator,
+                                target=target,
+                                amount=damage,
+                                damage_type=damage_type,
+                            )
+                            if damage_event.cancelled:
+                                damage = 0.0
+                            else:
+                                damage = float(damage_event.get("amount", damage))
+                            target.hp -= damage
+                            damage_by_type[damage_type] = (
+                                damage_by_type.get(damage_type, 0.0) + damage
+                            )
+                            bus.emit(
+                                "damaged",
+                                source=operator,
+                                target=target,
+                                amount=damage,
+                                damage_type=damage_type,
+                            )
+                            if target.hp <= 1e-9:
+                                kill(target)
+                                bus.emit("kill", source=operator, target=target)
+                            elif active and skill is not None:
+                                if skill.stun_duration > 0 and rng.random() < skill.stun_prob:
+                                    target.stun_until = max(
+                                        target.stun_until,
+                                        time_s + skill.stun_duration,
+                                    )
+                                    combat_events.add("status:stun")
+                                if skill.freeze_duration > 0 and rng.random() < skill.stun_prob:
+                                    target.freeze_until = max(
+                                        target.freeze_until,
+                                        time_s + skill.freeze_duration,
+                                    )
+                                    combat_events.add("status:freeze")
+                                if skill.sleep_duration > 0 and rng.random() < skill.stun_prob:
+                                    target.sleep_until = max(
+                                        target.sleep_until,
+                                        time_s + skill.sleep_duration,
+                                    )
+                                    combat_events.add("status:sleep")
+                                if skill.fear_duration > 0 and rng.random() < skill.stun_prob:
+                                    target.fear_until = max(
+                                        target.fear_until,
+                                        time_s + skill.fear_duration,
+                                    )
+                                    combat_events.add("status:fear")
+                                if skill.slow_duration > 0 and rng.random() < skill.stun_prob:
+                                    target.slow_until = max(
+                                        target.slow_until,
+                                        time_s + skill.slow_duration,
+                                    )
+                                    target.slow_mult = skill.slow_mult
+                                    combat_events.add("status:slow")
+                                if skill.cold_duration > 0 and rng.random() < skill.stun_prob:
+                                    if time_s + 1e-9 < target.cold_until:
+                                        target.freeze_until = max(
+                                            target.freeze_until,
+                                            time_s + skill.cold_duration,
+                                        )
+                                        combat_events.add("status:freeze")
+                                    else:
+                                        target.cold_until = max(
+                                            target.cold_until,
+                                            time_s + skill.cold_duration,
+                                        )
+                                        combat_events.add("status:cold")
+                                if skill.levitate_duration > 0 and rng.random() < skill.stun_prob:
+                                    target.levitate_until = max(
+                                        target.levitate_until,
+                                        time_s + skill.levitate_duration,
+                                    )
+                                    combat_events.add("status:levitate")
+                    bus.emit(
+                        "after_attack",
+                        source=operator,
+                        targets=selected,
+                        damage_type=damage_type,
+                        time=time_s,
+                    )
 
                 if not active and skill is not None and skill.sp_type == "INCREASE_WHEN_ATTACK":
                     operator.sp += 1.0
@@ -822,13 +974,15 @@ class DeterministicBattleSimulator:
                     continue
                 if _enemy_disabled(enemy, time_s):
                     continue
+                if time_s + 1e-9 < enemy.bind_until:
+                    continue
                 if (
                     enemy.spec.apply_way != "MELEE"
                     and enemy.spec.range_radius > 0
                     and _enemy_target(enemy, operators) is not None
                 ):
                     continue
-                enemy.progress += enemy.speed * dt
+                enemy.progress += enemy.speed * _enemy_move_multiplier(enemy, time_s) * dt
                 path_end = len(enemy.spec.path) - 1
                 if enemy.progress >= path_end - 1e-9:
                     enemies.remove(enemy)
@@ -838,6 +992,7 @@ class DeterministicBattleSimulator:
                         damage_sum + enemy.spec.leak_damage,
                     )
                     life = max(0, life - enemy.spec.leak_damage)
+                    bus.emit("leak", enemy=enemy, life_lost=enemy.spec.leak_damage)
 
             pending = any(enemy.spawn_at > time_s + 1e-9 for enemy in enemies)
             if not enemies and not pending:

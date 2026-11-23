@@ -38,14 +38,14 @@
       "id": "SIM-02",
       "area": "sim",
       "title": "通用 Hook Bus 与事件优先级",
-      "status": "missing",
+      "status": "done",
       "priority": "P0",
       "size": "L",
       "deps": [
         "SIM-01"
       ],
       "upstream": "SIM.md §5、§6；design/engine.md §5.4",
-      "current": "没有通用 hook/事件系统；干员和敌人逻辑写死在主循环，无法挂接 kit/装备/策略的自定义行为。",
+      "current": "HookBus 已实现优先级/owner/unsubscribe/cancel；引擎已发出 spawn/deploy/tick/before_attack/after_attack/before_damage/damaged/kill/operator_down/leak/skill_start/skill_end，并有修改伤害与取消攻击的测试。",
       "acceptance": [
         "支持 beforeAttack / onAttack / onDamaged / onKill / onDeploy / tick / skillStart / skillEnd 等 hook",
         "hook 支持优先级、注册顺序、重入与取消/修改事件的语义",
@@ -257,7 +257,7 @@
         "SIM-02"
       ],
       "upstream": "SIM.md §3 状态表",
-      "current": "只有 stun/freeze/sleep/fear，且 fear 只是停止行动，没有逃跑移动。",
+      "current": "已支持 stun/freeze/sleep/fear，以及 sluggish/slow、cold、levitate 的基础状态；silence/disarm/bind/stealth/camouflage/resist/taunt 等仍未完整接入。",
       "acceptance": [
         "支持 cold、slow、sluggish、bind、silence、disarm、stealth、camou、invulnerable、levitate、groundbind、attract、resist、taunt、weaken、fragile、palsy、tremble",
         "每种状态有最小行为测试",

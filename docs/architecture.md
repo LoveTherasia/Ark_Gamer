@@ -68,6 +68,7 @@ cli ──► sandbox ──► schemas
 | `simulator/wave_scenario.py` | 真实 wave/routes/spawns → 多路径场景；支持 match seed 生成器 | 可用 |
 | `simulator/enemy_generator.py` | match seed → setup/schedule/picks → 占位符替换 | 可用（act2/act3 对拍） |
 | `simulator/battle_grid.py` | stages.json 地形、可部署/可通行、官方 groundPaths + SPFA fallback | 可用（基础） |
+| `simulator/hooks.py` | 战斗 Hook Bus（优先级/取消/payload/owner） | 可用 |
 | `training/bandit.py` | 动作类型奖励加权策略 | smoke test |
 | `training/trajectory.py` | 训练轨迹 JSONL | 可用 |
 | `decision/features.py` | 决策特征 | 可用 |

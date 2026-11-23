@@ -168,6 +168,37 @@ def test_elemental_damage_uses_element_resistance() -> None:
     assert result.damage_by_type["elemental"] == pytest.approx(50.0)
 
 
+def test_operator_skill_applies_slow_cold_and_levitate_statuses() -> None:
+    from ark_gamer.simulator.scenario import SimSkill
+
+    for field, event in (
+        ("slow_duration", "status:slow"),
+        ("cold_duration", "status:cold"),
+        ("levitate_duration", "status:levitate"),
+    ):
+        operator = _operator(atk=10, interval=0.5)
+        operator.skills = [
+            SimSkill(
+                skill_id=field,
+                name=field,
+                duration=1.0,
+                sp_cost=0,
+                active=True,
+                stun_prob=1.0,
+                **{field: 1.0},
+            )
+        ]
+        scenario = SimScenario(
+            scenario_id=field,
+            life=5,
+            max_time_s=0.5,
+            operators=[operator],
+            enemies=[_enemy(hp=1000, speed=0)],
+        )
+        result = DeterministicBattleSimulator().simulate_scenario(scenario)
+        assert event in result.applied_effects
+
+
 def test_deterministic_repeat() -> None:
     simulator = DeterministicBattleSimulator()
     scenario = SimScenario(
