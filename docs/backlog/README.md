@@ -8,6 +8,7 @@
 |---|---|
 | [`missing-mechanics.json`](missing-mechanics.json) | 唯一事实来源：任务、优先级、依赖、验收标准 |
 | [`missing-mechanics.md`](missing-mechanics.md) | 从 JSON 生成的勾选清单，不要手改 |
+| [`complex-skill-mechanics.md`](complex-skill-mechanics.md) | 复杂专属技能机制清单；等大系统完成后再逐项回填 |
 | [`effect-keys-act3.csv`](effect-keys-act3.csv) | 当前规程全部 `partial` / `unsupported` blackboard 键 |
 | [`enemy-skill-records-act3.csv`](enemy-skill-records-act3.csv) | 当前规程仍不可执行的敌人技能记录 |
 
