@@ -28,6 +28,21 @@ from .scenario import SimEnemy, SimOperator, SimScenario
 from .token_spawns import build_start_tokens, build_token_spawns
 
 
+def _immunity_names(record: dict, stats: dict) -> set[str]:
+    names: set[str] = set()
+    for source in (
+        record.get("otherImmunities"),
+        stats.get("otherImmunities"),
+        record.get("immunities"),
+        stats.get("immunities"),
+    ):
+        if isinstance(source, list):
+            names.update(str(name).lower() for name in source)
+        elif isinstance(source, dict):
+            names.update(str(key).lower() for key, enabled in source.items() if enabled)
+    return names
+
+
 def _read_json(path: Path) -> Any:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -352,6 +367,12 @@ def build_scenario_from_observation(
                 element_res=float(preview.get("element_res") or stats.get("elementDmgRes") or 0),
                 weight=max(0, int(stats.get("massLevel") or 0)),
                 static_body=bool(enemy_record.get("staticBody")),
+                no_displace=any(
+                    "displace" in name for name in _immunity_names(enemy_record, stats)
+                ),
+                unbalance_immune=any(
+                    "unbalance" in name for name in _immunity_names(enemy_record, stats)
+                ),
                 speed=float(preview.get("speed") or stats.get("moveSpeed") or 1),
                 attack_interval=float(stats.get("bat") or 1.5),
                 attack_windup=float(((enemy_record.get("attackAnim") or {}).get("hit")) or 0),

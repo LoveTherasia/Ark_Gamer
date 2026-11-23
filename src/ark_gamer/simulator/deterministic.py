@@ -209,6 +209,14 @@ class _EnemyState:
     dot_source: _OperatorState | None = None
     arts_fragile_value: float = 0.0
     arts_fragile_until: float = -1.0
+    rupture_until: float = -1.0
+    rupture_next: float = 0.0
+    rupture_interval: float = 2.0 / 30.0
+    rupture_per_tile: float = 0.0
+    rupture_damage_type: str = "true"
+    rupture_last_row: float = 0.0
+    rupture_last_col: float = 0.0
+    rupture_source: _OperatorState | None = None
     base_atk: float = 0.0
     base_defense: float = 0.0
     base_res: float = 0.0
@@ -1200,6 +1208,9 @@ class DeterministicBattleSimulator:
                     return True
             return False
 
+        def displacement_immune(enemy: _EnemyState, time_s: float) -> bool:
+            return enemy.spec.no_displace or time_s + 1e-9 < enemy.levitate_until
+
         def displace_enemy(
             enemy: _EnemyState,
             distance: float,
@@ -1209,6 +1220,9 @@ class DeterministicBattleSimulator:
             reason: str,
             unbalance: float,
         ) -> float:
+            if displacement_immune(enemy, time_s):
+                combat_events.add("displace:immune")
+                return 0.0
             if enemy.spec.static_body or enemy not in enemies or enemy.hp <= 0:
                 if enemy.spec.static_body:
                     combat_events.add("displace:static")
@@ -1292,7 +1306,7 @@ class DeterministicBattleSimulator:
             return max(0, int(enemy.spec.weight))
 
         def apply_unbalance(enemy: _EnemyState, duration: float, time_s: float) -> None:
-            if duration <= 0:
+            if duration <= 0 or enemy.spec.unbalance_immune:
                 return
             enemy.unbalance_until = max(
                 enemy.unbalance_until,
@@ -1321,6 +1335,75 @@ class DeterministicBattleSimulator:
                 time_s,
             )
             combat_events.add("displace:damage")
+
+        def apply_rupture(
+            source: _OperatorState,
+            enemy: _EnemyState,
+            skill_kit: SkillKit,
+            time_s: float,
+        ) -> None:
+            if (
+                skill_kit.rupture_duration <= 0
+                or skill_kit.rupture_per_tile <= 0
+                or enemy not in enemies
+                or enemy.hp <= 0
+            ):
+                return
+            if time_s + 1e-9 >= enemy.rupture_until:
+                enemy.rupture_source = source
+                enemy.rupture_per_tile = skill_kit.rupture_per_tile
+                enemy.rupture_interval = max(1.0 / 30.0, skill_kit.rupture_interval)
+                enemy.rupture_damage_type = skill_kit.rupture_damage_type
+                enemy.rupture_last_row = enemy.row
+                enemy.rupture_last_col = enemy.col
+            enemy.rupture_until = max(
+                enemy.rupture_until,
+                time_s + frame_seconds(skill_kit.rupture_duration),
+            )
+            enemy.rupture_next = min(
+                enemy.rupture_next if enemy.rupture_next > 0 else time_s + enemy.rupture_interval,
+                time_s + enemy.rupture_interval,
+            )
+            combat_events.add("rupture:applied")
+
+        def tick_rupture(enemy: _EnemyState, time_s: float) -> None:
+            if enemy.rupture_until < 0 or enemy.rupture_source is None:
+                return
+            source = enemy.rupture_source
+            while time_s + 1e-9 >= enemy.rupture_next and time_s <= enemy.rupture_until + 1e-9:
+                delta = math.hypot(
+                    enemy.row - enemy.rupture_last_row,
+                    enemy.col - enemy.rupture_last_col,
+                )
+                enemy.rupture_last_row = enemy.row
+                enemy.rupture_last_col = enemy.col
+                if 1e-9 < delta <= 4.0:
+                    damage_enemy(
+                        source,
+                        enemy,
+                        enemy.rupture_per_tile * delta,
+                        enemy.rupture_damage_type,
+                        time_s,
+                    )
+                    combat_events.add("rupture:tick")
+                enemy.rupture_next += enemy.rupture_interval
+            if time_s + 1e-9 >= enemy.rupture_until:
+                delta = math.hypot(
+                    enemy.row - enemy.rupture_last_row,
+                    enemy.col - enemy.rupture_last_col,
+                )
+                if 1e-9 < delta <= 4.0 and enemy in enemies and enemy.hp > 0:
+                    damage_enemy(
+                        source,
+                        enemy,
+                        enemy.rupture_per_tile * delta,
+                        enemy.rupture_damage_type,
+                        time_s,
+                    )
+                    combat_events.add("rupture:tick")
+                enemy.rupture_until = -1.0
+                enemy.rupture_source = None
+                enemy.rupture_next = 0.0
 
         def push_enemy(
             source: _OperatorState,
@@ -1354,6 +1437,13 @@ class DeterministicBattleSimulator:
                 u_row, u_col = facing_row, facing_col
             length = math.hypot(u_row, u_col)
             if length <= 1e-9 or level <= -3:
+                return 0.0
+            if displacement_immune(enemy, time_s):
+                combat_events.add("displace:immune")
+                return 0.0
+            if enemy.spec.static_body:
+                apply_unbalance(enemy, UNBALANCE_MIN, time_s)
+                combat_events.add("displace:static")
                 return 0.0
             distance = PUSH_TILES.get(min(3, level), 0.0)
             unbalance = PUSH_UNBALANCE.get(
@@ -1408,6 +1498,17 @@ class DeterministicBattleSimulator:
             elif level == -2:
                 distance = min(full, PULL_CRAWL)
             else:
+                return 0.0
+            if displacement_immune(enemy, time_s):
+                combat_events.add("displace:immune")
+                return 0.0
+            if enemy.spec.static_body:
+                apply_unbalance(
+                    enemy,
+                    PULL_UNBALANCE_WEAK if level < -1 else PULL_UNBALANCE,
+                    time_s,
+                )
+                combat_events.add("displace:static")
                 return 0.0
             unbalance = PULL_UNBALANCE_WEAK if level < -1 else PULL_UNBALANCE
             apply_unbalance(enemy, unbalance, time_s)
@@ -2060,6 +2161,7 @@ class DeterministicBattleSimulator:
                 )
                 amount *= victim.damage_taken_mult
                 damage_enemy(source, victim, amount, damage_type, time_s)
+                apply_rupture(source, victim, skill_kit, time_s)
                 if skill_kit.push_force is not None:
                     pushed = push_enemy(
                         source,
@@ -3109,6 +3211,7 @@ class DeterministicBattleSimulator:
                             )
                             combat_events.add("status:slow")
                         if active and skill_kit is not None:
+                            apply_rupture(operator, target, skill_kit, time_s)
                             if skill_kit.push_force is not None:
                                 pushed = push_enemy(
                                     operator,
@@ -3399,6 +3502,9 @@ class DeterministicBattleSimulator:
                     )
                     life = max(0, life - enemy.spec.leak_damage)
                     bus.emit("leak", enemy=enemy, life_lost=enemy.spec.leak_damage)
+
+            for enemy in list(enemies):
+                tick_rupture(enemy, time_s)
 
             pending = any(enemy.spawn_at > time_s + 1e-9 for enemy in enemies)
             if not enemies and not pending:

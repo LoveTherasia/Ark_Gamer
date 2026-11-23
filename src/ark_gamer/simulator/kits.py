@@ -132,6 +132,10 @@ class SkillKit:
     push_damage_scale: float = 0.0
     pull_damage_scale: float = 0.0
     displacement_damage_type: str = "phys"
+    rupture_duration: float = 0.0
+    rupture_per_tile: float = 0.0
+    rupture_interval: float = 2.0 / 30.0
+    rupture_damage_type: str = "true"
 
 
 @dataclass(frozen=True)
@@ -1492,6 +1496,10 @@ def _tier4_weedy(operator: SimOperator) -> Kit:
             ),
             push_force=int(_number(s3.bb.get("force"), 1)),
             push_mode="directional",
+            rupture_duration=_number(s3.bb.get("duration"), s3.duration or 5.0),
+            rupture_per_tile=_number(s3.bb.get("value"), 1200.0) * _number(s3.bb.get("dist"), 1.0),
+            rupture_interval=_number(s3.bb.get("interval"), 2.0 / 30.0),
+            rupture_damage_type="true",
         )
     return _notes_kit(
         operator,

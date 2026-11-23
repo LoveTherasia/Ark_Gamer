@@ -771,6 +771,39 @@ def test_pull_displacement_moves_enemy_toward_operator() -> None:
     assert "displace:pull" in result.applied_effects
 
 
+def test_no_displace_immune_enemy_is_not_pushed() -> None:
+    operator = _operator(
+        "char_400_weedy",
+        atk=100,
+        interval=0.1,
+        col=1,
+        direction="RIGHT",
+        skills=[
+            SimSkill(
+                skill_id="skchr_weedy_2",
+                name="水炮模式",
+                duration=10,
+                sp_cost=0,
+                init_sp=0,
+                sp_type="INCREASE_WITH_TIME",
+                runtime_kind="duration",
+                active=True,
+            )
+        ],
+    )
+    enemy = _enemy(
+        hp=10000,
+        enemy_id="immune",
+        weight=0,
+        static_body=False,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+    )
+    enemy.no_displace = True
+    result, _ = _run(operator, enemy, seconds=0.05)
+    assert "displace:immune" in result.applied_effects
+    assert "displace:push" not in result.applied_effects
+
+
 def test_push_wall_collision_stuns_and_repaths() -> None:
     operator = _operator(
         "char_400_weedy",
@@ -922,6 +955,51 @@ def test_siegesniper_targets_heaviest_enemy_first() -> None:
     DeterministicBattleSimulator().simulate_scenario(scenario, seed=1, hooks=bus)
     assert events
     assert events[0] == "heavy"
+
+
+def test_weedy_s3_rupture_damages_per_tile_moved() -> None:
+    operator = _operator(
+        "char_400_weedy",
+        atk=100,
+        interval=1000,
+        col=1,
+        direction="RIGHT",
+        skills=[
+            SimSkill(
+                skill_id="skchr_weedy_3",
+                name="液氮大炮",
+                duration=0,
+                sp_cost=0,
+                init_sp=0,
+                sp_type="INCREASE_WITH_TIME",
+                runtime_kind="instant",
+                bb={
+                    "atk_scale": 2.9,
+                    "force": 1,
+                    "value": 1200,
+                    "dist": 1,
+                    "duration": 5,
+                    "interval": 0.066,
+                },
+                active=True,
+            )
+        ],
+    )
+    enemy = _enemy(
+        hp=100000,
+        enemy_id="rupture-target",
+        weight=0,
+        path=[
+            GridPosition(row=0, col=2),
+            GridPosition(row=0, col=3),
+            GridPosition(row=0, col=4),
+            GridPosition(row=0, col=5),
+        ],
+    )
+    result, _ = _run(operator, enemy, seconds=0.1)
+    assert "rupture:applied" in result.applied_effects
+    assert "rupture:tick" in result.applied_effects
+    assert result.damage_by_type["true"] >= 2040.0
 
 
 def test_displacement_damage_scales_with_tiles_moved(monkeypatch) -> None:

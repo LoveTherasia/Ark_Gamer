@@ -83,6 +83,13 @@ target_priority = "heaviest"
 
 `staticBody` 单位不产生位移，但仍记录 `displace:static`。
 
+位移免疫：
+
+- `no_displace` / `noDisplace`：完全不移动，记录 `displace:immune`；
+- 浮空 `levitate`：位移免疫，记录 `displace:immune`；
+- `unbalance_immune`：可以被推拉，但不进入失衡；
+- `staticBody`：不移动，只获得 0.1 秒失衡下限。
+
 ## 4. 位移后的完整行为
 
 ### 2D 身体位置
@@ -161,7 +168,35 @@ displacement_damage_type
 ATK × scale × 实际移动格数
 ```
 
-记录 `displace:damage`。当前引擎已支持；默认没有 kit 配置非零值。
+记录 `displace:damage`。
+
+### 温蒂 S3 移动创伤
+
+真实数据：
+
+```text
+value = 1200
+dist = 1
+duration = 5
+interval = 0.066
+```
+
+每次更新：
+
+```text
+伤害 = value × dist × 本次移动距离
+```
+
+- 真实伤害；
+- 单次位移超过 4 格时不结算；
+- 持续期间每 0.066 秒更新一次，结束时补最后一次；
+- 被推/拉、正常移动、路径重算移动都会被计入；
+- 事件：
+
+```text
+rupture:applied
+rupture:tick
+```
 
 ### 方向修正
 
@@ -200,13 +235,16 @@ displace:blocked:wall
 displace:blocked:body
 displace:slide
 displace:damage
+displace:immune
+rupture:applied
+rupture:tick
 status:unbalance
 ```
 
 ## 6. 测试
 
 ```text
-pytest: 204 passed
+pytest: 206 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy: Success
@@ -222,12 +260,12 @@ mypy: Success
 - 位移后路径重算并回到路径；
 - 失衡与攻击打断；
 - 位移伤害；
+- 温蒂 S3 移动创伤持续伤害；
+- `no_displace` 位移免疫；
 - 真实 act3 波次解析 `massLevel` 与 `staticBody`。
 
 ## 7. 仍缺
 
-- 位移免疫 `noDisplace` / 失衡免疫；
 - 撞墙/撞人的数据驱动眩晕时长与撞人连锁；
 - 位移途中的动态障碍；
-- 温蒂 S3 的“移动创伤”持续按移动距离结算；
 - 传送、路径改写（明确不实现）。

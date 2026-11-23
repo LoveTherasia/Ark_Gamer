@@ -347,6 +347,8 @@ class SimEnemy(SchemaModel):
     element_res: float = Field(default=0, ge=0, le=100)
     weight: int = Field(default=0, ge=0)
     static_body: bool = False
+    no_displace: bool = False
+    unbalance_immune: bool = False
     speed: float = Field(default=1.0, ge=0)
     attack_interval: float = Field(default=1.5, gt=0)
     attack_windup: float = Field(default=0.0, ge=0)

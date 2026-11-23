@@ -78,6 +78,21 @@ def _expand_route(route: dict, grid: BattleGrid | None = None) -> list[GridPosit
     return path
 
 
+def _immunity_names(record: dict, stats: dict) -> set[str]:
+    names: set[str] = set()
+    for source in (
+        record.get("otherImmunities"),
+        stats.get("otherImmunities"),
+        record.get("immunities"),
+        stats.get("immunities"),
+    ):
+        if isinstance(source, list):
+            names.update(str(name).lower() for name in source)
+        elif isinstance(source, dict):
+            names.update(str(key).lower() for key, enabled in source.items() if enabled)
+    return names
+
+
 def _scale(data: StrongholdData, mode_id: str, round_number: int) -> dict[str, float]:
     mode = (data.config.get("modes") or {}).get(mode_id) or {}
     row = (mode.get("enemyScale") or {}).get(str(round_number)) or {}
@@ -275,6 +290,9 @@ def build_wave_scenario(
             continue
         stats = raw.get("stats") or {}
         flying = bool(raw.get("isFlyEnemy")) or str(stats.get("motion")) == "FLY"
+        immunity_names = _immunity_names(raw, stats)
+        no_displace = any("displace" in name for name in immunity_names)
+        unbalance_immune = any("unbalance" in name for name in immunity_names)
         enemies.append(
             SimEnemy(
                 enemy_id=key,
@@ -286,6 +304,8 @@ def build_wave_scenario(
                 element_res=float(stats.get("elementDmgRes") or 0),
                 weight=max(0, int(stats.get("massLevel") or 0)),
                 static_body=bool(raw.get("staticBody")),
+                no_displace=no_displace,
+                unbalance_immune=unbalance_immune,
                 speed=float(stats.get("moveSpeed") or 1) * scale["speed"] * move_multiplier,
                 attack_interval=float(stats.get("bat") or 1.5),
                 attack_windup=float(((raw.get("attackAnim") or {}).get("hit")) or 0),
