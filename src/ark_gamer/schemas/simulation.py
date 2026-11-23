@@ -37,6 +37,15 @@ class LeakEvent(SchemaModel):
     at_second: float | None = Field(default=None, ge=0)
 
 
+class TokenStats(SchemaModel):
+    token_id: str
+    name: str = ""
+    deployed: int = Field(default=0, ge=0)
+    kills: int = Field(default=0, ge=0)
+    damage: float = Field(default=0.0, ge=0)
+    healing: float = Field(default=0.0, ge=0)
+
+
 class SimulationResult(SchemaModel):
     schema_version: str = SCHEMA_VERSION
     simulator_version: str
@@ -48,6 +57,7 @@ class SimulationResult(SchemaModel):
     hp_lost: int = Field(default=0, ge=0)
     surviving_enemies: int = Field(default=0, ge=0)
     damage_by_type: dict[str, float] = Field(default_factory=dict)
+    token_stats: list[TokenStats] = Field(default_factory=list)
     applied_effects: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 

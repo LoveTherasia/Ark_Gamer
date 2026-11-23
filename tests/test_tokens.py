@@ -189,6 +189,63 @@ def test_token_on_deploy_effect() -> None:
     assert "status:stun" in result.applied_effects
 
 
+def test_token_stats_count_damage_and_kills() -> None:
+    operator = SimOperator(
+        operator_id="summoner",
+        name="summoner",
+        hp=1000,
+        atk=0,
+        block=0,
+        attack_interval=100,
+        position=GridPosition(row=0, col=1),
+        skills=[
+            SimSkill(
+                skill_id="spawn",
+                name="spawn",
+                duration=5,
+                sp_cost=0,
+                init_sp=1,
+                sp_type="INCREASE_WITH_TIME",
+            )
+        ],
+        token_spawns=[
+            SimTokenSpawn(
+                token_id="token_stats",
+                name="stats",
+                trigger="skill_start",
+                skill_id="spawn",
+                duration=2,
+                spawn_mode="adjacent",
+                hp=100,
+                atk=100,
+                block=0,
+                attack_interval=0.5,
+                range_offsets=[(0, 0)],
+            )
+        ],
+    )
+    scenario = SimScenario(
+        scenario_id="token-stats",
+        operators=[operator],
+        enemies=[
+            SimEnemy(
+                enemy_id="enemy",
+                hp=100,
+                atk=0,
+                speed=0,
+                count=1,
+                path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+            )
+        ],
+        max_time_s=0.2,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    stats = next(stat for stat in result.token_stats if stat.token_id == "token_stats")
+    assert stats.deployed == 1
+    assert stats.damage > 0
+    assert stats.kills == 1
+
+
 def test_token_expires_after_duration() -> None:
     operator = SimOperator(
         operator_id="summoner",

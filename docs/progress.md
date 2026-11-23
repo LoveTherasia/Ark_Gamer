@@ -109,7 +109,7 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 184 passed
+pytest: 185 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy (simulator/data modules): Success

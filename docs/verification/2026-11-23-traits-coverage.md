@@ -59,7 +59,7 @@ class / subProfession 默认行为（server/sim/professions.js）
 ## 3. 验证
 
 ```text
-pytest: 184 passed
+pytest: 185 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy: Success

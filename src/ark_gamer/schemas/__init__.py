@@ -47,6 +47,7 @@ from .simulation import (
     LeakEvent,
     SimulationOutcome,
     SimulationResult,
+    TokenStats,
 )
 from .state import (
     BondState,
@@ -100,6 +101,7 @@ __all__ = [
     "StatMultipliers",
     "StatOverrides",
     "StrategyState",
+    "TokenStats",
     "WaveEnemy",
     "WaveSpec",
     "action_to_dict",

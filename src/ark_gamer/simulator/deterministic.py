@@ -28,6 +28,7 @@ from ..schemas.simulation import (
     LeakEvent,
     SimulationOutcome,
     SimulationResult,
+    TokenStats,
 )
 from .hooks import HookBus
 from .kits import Dot, Kit, OnHitDebuff, OnHitStatus, SkillKit, build_kit
@@ -964,11 +965,39 @@ class DeterministicBattleSimulator:
         token_respawns: list[tuple[float, str, SimTokenSpawn]] = []
         summon_ready: list[tuple[str, SimTokenSpawn]] = []
         summon_placements_applied: set[int] = set()
+        token_stats: dict[str, TokenStats] = {}
         warnings = [
             "phase-1 core: numeric talents/equipment/bonds, selected skill, generic "
             "enemy skills and stun/freeze/sleep/fear are modeled; summons, elements, "
             "projectiles, map devices and animation timing are not"
         ]
+
+        def token_stat(source: _OperatorState) -> TokenStats | None:
+            if not source.spec.is_token:
+                return None
+            stats = token_stats.get(source.spec.token_id)
+            if stats is None:
+                stats = TokenStats(
+                    token_id=source.spec.token_id,
+                    name=source.spec.name,
+                )
+                token_stats[source.spec.token_id] = stats
+            return stats
+
+        def record_token_damage(source: _OperatorState, amount: float) -> None:
+            stats = token_stat(source)
+            if stats is not None and amount > 0:
+                stats.damage += amount
+
+        def record_token_kill(source: _OperatorState) -> None:
+            stats = token_stat(source)
+            if stats is not None:
+                stats.kills += 1
+
+        def record_token_healing(target: _OperatorState, amount: float) -> None:
+            stats = token_stat(target)
+            if stats is not None and amount > 0:
+                stats.healing += amount
 
         def release(enemy: _EnemyState) -> None:
             blocker = enemy.blocked_by
@@ -1159,6 +1188,9 @@ class DeterministicBattleSimulator:
                     state = _make_operator_state(spec)
                     operators.append(state)
                     all_states.append(state)
+                    stats = token_stat(state)
+                    if stats is not None:
+                        stats.deployed += 1
                     if spawn.shield_ratio > 0:
                         state.shield = state.max_hp * spawn.shield_ratio
                         state.shield_initial = state.shield
@@ -1401,6 +1433,7 @@ class DeterministicBattleSimulator:
                 return
             ally = min(candidates, key=lambda item: item.hp / max(1.0, item.max_hp))
             ally.hp = min(ally.max_hp, ally.hp + damage * ratio)
+            record_token_healing(ally, damage * ratio)
             combat_events.add("trait:incantation-heal")
 
         def after_kill(source: _OperatorState, target: _EnemyState, time_s: float) -> None:
@@ -1438,6 +1471,7 @@ class DeterministicBattleSimulator:
             applied = min(amount, max(0.0, target.hp))
             target.hp -= applied
             damage_by_type[damage_type] = damage_by_type.get(damage_type, 0.0) + applied
+            record_token_damage(source, applied)
             if applied > 0:
                 on_damage_output(source, applied, time_s)
             bus.emit(
@@ -1450,6 +1484,7 @@ class DeterministicBattleSimulator:
             if target.hp <= 1e-9 and target in enemies:
                 kill(target)
                 bus.emit("kill", source=source, target=target)
+                record_token_kill(source)
                 after_kill(source, target, time_s)
             return applied
 
@@ -1878,6 +1913,7 @@ class DeterministicBattleSimulator:
                                 and ally.hp < ally.max_hp
                             ):
                                 ally.hp = min(ally.max_hp, ally.hp + amount)
+                                record_token_healing(ally, amount)
                                 combat_events.add("trait:aura-regen")
                 if operator.spec.ramp_max > 0 and operator.spec.ramp_time > 0 and not active_now:
                     operator.ramp_accum += dt
@@ -1975,6 +2011,7 @@ class DeterministicBattleSimulator:
                         if operator.spec.heal_mode == "chain" and index > 0:
                             amount *= operator.spec.heal_falloff**index
                         ally.hp = min(ally.max_hp, ally.hp + amount)
+                        record_token_healing(ally, amount)
                         bus.emit(
                             "heal",
                             source=operator,
@@ -2136,6 +2173,7 @@ class DeterministicBattleSimulator:
                             damage_by_type[damage_type] = (
                                 damage_by_type.get(damage_type, 0.0) + applied
                             )
+                            record_token_damage(operator, applied)
                             if applied > 0:
                                 on_damage_output(operator, applied, time_s)
                             bus.emit(
@@ -2148,6 +2186,7 @@ class DeterministicBattleSimulator:
                             if target.hp <= 1e-9:
                                 kill(target)
                                 bus.emit("kill", source=operator, target=target)
+                                record_token_kill(operator)
                                 after_kill(operator, target, time_s)
                             elif active and skill is not None:
                                 if (
@@ -2318,6 +2357,7 @@ class DeterministicBattleSimulator:
                             damage_by_type[damage_type] = (
                                 damage_by_type.get(damage_type, 0.0) + applied
                             )
+                            record_token_damage(operator, applied)
                             if applied > 0:
                                 on_damage_output(operator, applied, time_s)
                             bus.emit(
@@ -2330,6 +2370,7 @@ class DeterministicBattleSimulator:
                             if other.hp <= 1e-9:
                                 kill(other)
                                 bus.emit("kill", source=operator, target=other)
+                                record_token_kill(operator)
                                 after_kill(operator, other, time_s)
                     if operator.spec.chain_count > 1 and selected:
                         chained = {id(enemy) for enemy in selected}
@@ -2517,6 +2558,7 @@ class DeterministicBattleSimulator:
             hp_lost=hp_lost,
             surviving_enemies=len(enemies),
             damage_by_type={key: round(value, 6) for key, value in sorted(damage_by_type.items())},
+            token_stats=sorted(token_stats.values(), key=lambda stats: stats.token_id),
             applied_effects=applied_effects,
             warnings=warnings,
         )

@@ -409,7 +409,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P1` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-13`, `SIM-21`
   - 上游依据：SIM.md §2、§7；DATA.md tokens.json；content/tokens.js
-  - 当前状态：已支持技能生成与整备区召唤物：对应干员部署后 placeable token 进入整备区，由 SimScenario.summon_placements 表示玩家部署；未部署时不生成单位。真实 tokens.json 属性、攻击/阻挡/被治疗、到期移除、刷新、deploy_limit 上限、主人死亡联动移除、respawnTime 自动再部署；触发 skill_start/skill_end/attack/placement/battle_start。token 自身 atk_scale/stun/max_target、闪避、taunt、生命流失、落地护盾与落地震眩/伤害已执行。技能示例：夕 S3、风丸 S2、耀骑士 S3、迷迭香 S3、罗比菈塔 S2；整备区示例：夜莺/白铁/浊心斯卡蒂/伺夜/缪尔赛思/涤火杰西卡/机械师。酒神/可露希尔等非当前卫戍协议重点干员暂不接入；不实现手动召回/整备区 UI。干员 lost warning 保留为诊断，不参与训练。
+  - 当前状态：已支持技能生成与整备区召唤物：对应干员部署后 placeable token 进入整备区，由 SimScenario.summon_placements 表示玩家部署；未部署时不生成单位。真实 tokens.json 属性、攻击/阻挡/被治疗、到期移除、刷新、deploy_limit 上限、主人死亡联动移除、respawnTime 自动再部署；触发 skill_start/skill_end/attack/placement/battle_start。token 自身 atk_scale/stun/max_target、闪避、taunt、生命流失、落地护盾与落地震眩/伤害已执行；SimulationResult.token_stats 记录 token 独立击杀/伤害/治疗。技能示例：夕 S3、风丸 S2、耀骑士 S3、迷迭香 S3、罗比菈塔 S2；整备区示例：夜莺/白铁/浊心斯卡蒂/伺夜/缪尔赛思/涤火杰西卡/机械师。酒神/可露希尔等非当前卫戍协议重点干员暂不接入；不实现手动召回/整备区 UI。干员 lost warning 保留为诊断，不参与训练。
   - 验收：
     - [ ] token 作为独立单位生成，拥有属性/技能/天赋
     - [ ] 支持部署限制、持有上限、召回/死亡/再部署
