@@ -57,7 +57,7 @@
 - 历史盟约 0.3.3 数据：266 干员、249 敌人、115 装备、23 盟约、10 领袖、38 波次、361 效果；知识库 1671 实体/2223 关系。
 - 当前规程 `act3autochess@V3_1`：310 干员、343 敌人、116 装备、26 盟约、16 领袖、50 波次、465 效果；知识库导入 2113 实体/2580 关系。
 - PRTS 核对（0.3.3 同赛季）：266/266 干员、115/115 装备、40/40 策略、23/23 盟约、10/10 领袖、361/361 效果；638 条技能数值 0 差异；敌人仅 2 项 `massLevel` 待确认。详见 [`docs/verification/2026-11-22-prts-audit.md`](docs/verification/2026-11-22-prts-audit.md)。
-- 完整对局尝试：真实服务器连续 5 回合；当前规程 seed=1 离线链压力生命 999 下可完成 14/14 个 wave（含 Boss），真实生命 28 下第 8 回合归零。详见 [`docs/verification/2026-11-22-full-match.md`](docs/verification/2026-11-22-full-match.md)。
+- 完整对局尝试：真实服务器连续 5 回合；当前规程 seed=1 离线链压力生命 999 下可完成 14/14 个 wave（含 Boss），真实生命 28 下第 11 回合归零。详见 [`docs/verification/2026-11-22-full-match.md`](docs/verification/2026-11-22-full-match.md)。
 - 0.4.0 规程真实房间、组队、合法 28 生命通关与策略质量仍待验证。
 
 ---
@@ -264,6 +264,7 @@ Ark_Gamer/
 - [验证记录：本地真实游戏服务器（2026-11-22）](docs/verification/2026-11-22-live-server.md)
 - [验证记录：版本化更新与更新检查（2026-11-22）](docs/verification/2026-11-22-versioning.md)
 - [验证记录：出怪生成器对拍（2026-11-23）](docs/verification/2026-11-23-enemy-generator.md)
+- [验证记录：P0 战斗机制第一批（2026-11-23）](docs/verification/2026-11-23-battle-p0.md)
 - [对比记录：与上游 Stronghold-Protocol 0.4.0 的机制差距（2026-11-22）](docs/verification/2026-11-22-upstream-gap.md)
 - [缺失机制 Backlog（可逐项勾选）](docs/backlog/README.md)
 - [验证记录：PRTS 多来源数据核对（2026-11-22）](docs/verification/2026-11-22-prts-audit.md)

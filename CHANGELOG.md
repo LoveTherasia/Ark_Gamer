@@ -16,6 +16,8 @@
 - 官方出怪生成器移植：match seed → setup RNG → schedule → 15 回合 pick → 占位符替换；act2/act3 与 JS 对拍一致。
 - `simulate_full_match.py` 默认按 `--match-seed` 生成敌人组合，保留 `--raw-waves` 旧模板模式。
 - 战斗默认 tick 改为 1/30；加入 elemental 伤害与元素抗性。
+- 新增 `battle_grid.py`：地形可通行/可部署、官方 groundPaths、SPFA fallback；seed 场景按真实 stage 展开路线。
+- 敌人支持 `rangeRadius` 远程攻击和 `attackAnim.hit` 前摇；干员优先攻击自己阻挡的敌人，敌人远程目标按 taunt/aggro_seq 选择。
 
 ### Changed
 
@@ -52,7 +54,7 @@
 - 完整对局：真实服务器连续 5 回合；离线战斗链真实生命 28 到第 9 回合，压力生命 999 可完成全部 14 个 wave（后期漏怪极大）。
 - wave5 upper 13→14 杀、split 13→14 杀、4 干员 15→16 杀；wave1 6/6 不变。
 - 30 个固定种子：baseline rule 4.0/planner 5.0，effects 均 5.0（wave1 失去区分度）。
-- 测试增至 106 项。
+- 测试增至 110 项。
 
 ### Known limitations
 

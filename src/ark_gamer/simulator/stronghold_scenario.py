@@ -202,7 +202,7 @@ def build_scenario_from_observation(
     mode_id = _mode_id(raw, config, version)
 
     operators: list[SimOperator] = []
-    for piece in raw.get("board") or []:
+    for board_index, piece in enumerate(raw.get("board") or []):
         if not isinstance(piece, dict) or piece.get("row") is None:
             continue
         chess_id = str(piece.get("id"))
@@ -223,6 +223,7 @@ def build_scenario_from_observation(
                 element_res=float(piece.get("element_res") or stats.get("elementDmgRes") or 0),
                 block=int(piece.get("block") or stats.get("blockCnt") or 0),
                 attack_interval=float(stats.get("bat") or 1.0),
+                aggro_seq=int(piece.get("aggro_seq") or piece.get("deploy_seq") or board_index),
                 damage_type=str(piece.get("dmg") or "phys"),
                 position=GridPosition(
                     row=int(piece["row"]),
@@ -273,6 +274,11 @@ def build_scenario_from_observation(
                 element_res=float(preview.get("element_res") or stats.get("elementDmgRes") or 0),
                 speed=float(preview.get("speed") or stats.get("moveSpeed") or 1),
                 attack_interval=float(stats.get("bat") or 1.5),
+                attack_windup=float(((enemy_record.get("attackAnim") or {}).get("hit")) or 0),
+                range_radius=float(preview.get("range_radius") or stats.get("rangeRadius") or 0),
+                apply_way=str(
+                    preview.get("apply_way") or enemy_record.get("applyWay") or "MELEE"
+                ).upper(),
                 damage_type=str(preview.get("dmg") or "phys"),
                 spawn_at_s=float(preview.get("at_s") or 0),
                 count=max(1, int(preview.get("count") or 1)),

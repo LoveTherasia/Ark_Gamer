@@ -119,6 +119,8 @@ class SimOperator(SchemaModel):
     element_res: float = Field(default=0, ge=0, le=100)
     block: int = Field(default=0, ge=0)
     attack_interval: float = Field(default=1.0, gt=0)
+    taunt: int = Field(default=0, ge=0)
+    aggro_seq: int = Field(default=0, ge=0)
     damage_type: str = "phys"
     position: GridPosition
     range_tiles: list[GridPosition] = Field(default_factory=list)
@@ -176,6 +178,9 @@ class SimEnemy(SchemaModel):
     element_res: float = Field(default=0, ge=0, le=100)
     speed: float = Field(default=1.0, ge=0)
     attack_interval: float = Field(default=1.5, gt=0)
+    attack_windup: float = Field(default=0.0, ge=0)
+    range_radius: float = Field(default=0.0, ge=0)
+    apply_way: str = "MELEE"
     damage_type: str = "phys"
     flying: bool = False
     spawn_at_s: float = Field(default=0, ge=0)

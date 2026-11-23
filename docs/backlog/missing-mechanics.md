@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 44，partial 17，blocked 1，done 7
+- 状态：missing 40，partial 21，blocked 1，done 7
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -73,10 +73,10 @@ python scripts/backlog.py render
     - [ ] 未注册 hook 时结果与当前基线一致（除时间步变化）
 
 - [ ] **SIM-03 — SPFA 寻路、障碍与重寻路**
-  - 状态：`missing` · 优先级：`P0` · 规模：`L` · 领域：`sim`
+  - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-04`
   - 上游依据：SIM.md §1.2；research 08 §3.4；server/sim/grid.js
-  - 当前状态：waves.json 路线被直连成折线，敌人按 progress 沿折线移动；没有障碍、SPFA、视线平滑或重寻路。
+  - 当前状态：BattleGrid 已读取官方 groundPaths/groundPathsWithDevices，并提供 4 方向 SPFA fallback；尚未做障碍变化重寻路和完全平滑对拍。
   - 验收：
     - [ ] 4 方向 SPFA 从终点生成 flow field，箱子代价 1000
     - [ ] Bresenham 视线平滑与官方路线 fixture 对齐
@@ -84,10 +84,10 @@ python scripts/backlog.py render
     - [ ] 存在至少 3 张地图的路径 golden test
 
 - [ ] **SIM-04 — 地形格属性、高台/低地与部署合法性**
-  - 状态：`missing` · 优先级：`P0` · 规模：`L` · 领域：`sim`
+  - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：无
   - 上游依据：DATA.md stages.json；SIM.md §1.2、§2；geometry-time.md
-  - 当前状态：场景只有坐标和范围，没有读取 stages.json 的 tile 属性；部署不检查高台/低地/可通行/可部署。
+  - 当前状态：已解析 stages.json 的 tile/height/buildable/passable，并提供 deployable/passable 查询；部署合法性尚未接入所有入口，地形效果未执行。
   - 验收：
     - [ ] 读取 tileKey/height/buildable/passable/groundPassable/flyPassable/special
     - [ ] 地面/飞行单位按 passable 移动，近战/远程按 buildable 部署
@@ -110,7 +110,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-06`
   - 上游依据：SIM.md §1.2、§3；targeting.js
-  - 当前状态：干员按 range_tiles 内 enemy.progress 最大值选目标；敌人只打阻挡者。
+  - 当前状态：已加入阻挡者优先、taunt/aggro_seq 目标排序；敌人远程目标按 taunt/最近选择，仍缺完整特殊优先级和空中/隐匿规则。
   - 验收：
     - [ ] 阻挡者优先，其次 taunt / 仇恨 / 最后部署
     - [ ] 支持 fly/ground、blocked、lowDef、heaviest、elite 等优先级
@@ -195,10 +195,10 @@ python scripts/backlog.py render
     - [ ] 版本数据按 charId 选择 kit
 
 - [ ] **SIM-23 — 敌人远程攻击与 rangeRadius**
-  - 状态：`missing` · 优先级：`P0` · 规模：`M` · 领域：`sim`
+  - 状态：`partial` · 优先级：`P0` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-07`, `SIM-09`
   - 上游依据：SIM.md §1.2 enemy attacks；DATA.md rangeRadius/applyWay
-  - 当前状态：敌人只会攻击阻挡者；忽略 rangeRadius、applyWay、远程/近战 profile。
+  - 当前状态：敌人 rangeRadius/applyWay 已进入 SimEnemy，远程敌人会停在射程内攻击；目标选择仍是简化版。
   - 验收：
     - [ ] rangeRadius > 0 的敌人攻击范围内干员（碰撞半径）
     - [ ] MELEE 敌人仍只打阻挡者
@@ -206,10 +206,10 @@ python scripts/backlog.py render
     - [ ] 远程敌人有单元测试
 
 - [ ] **SIM-24 — 敌人攻击前摇、攻击 clip、持续施法**
-  - 状态：`missing` · 优先级：`P0` · 规模：`L` · 领域：`sim`
+  - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-23`, `SIM-01`
   - 上游依据：SIM.md §1.2 attackWindup / attackAnim / channel
-  - 当前状态：敌人攻击在冷却结束时立即结算；没有前摇、clip、挥砍中断、channel 站定。
+  - 当前状态：敌人 attackWindup 已接入，挥砍前摇可延迟命中；尚缺 attack clip 中断、channel、完整攻击帧规则。
   - 验收：
     - [ ] 按 attackAnim.hit 在攻击帧结算
     - [ ] 眩晕/冻结/睡眠/缴械/失去目标会中断未命中的挥砍

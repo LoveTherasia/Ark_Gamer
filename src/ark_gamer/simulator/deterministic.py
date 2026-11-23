@@ -16,6 +16,7 @@ most non-stat bond effects, stuns/fear, and map devices. Results expose
 
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass, field
 
@@ -95,6 +96,8 @@ class _EnemyState:
     skill_sp: list[float] = field(default_factory=list)
     skill_next: list[float] = field(default_factory=list)
     blocked_by: _OperatorState | None = None
+    pending_target: _OperatorState | None = None
+    pending_strike_at: float = 0.0
 
 
 def _damage(
@@ -118,6 +121,48 @@ def _damage(
 def _current_tile(enemy: _EnemyState):
     index = min(int(enemy.progress), len(enemy.spec.path) - 1)
     return enemy.spec.path[index]
+
+
+def _enemy_target_in_range(enemy: _EnemyState, operator: _OperatorState) -> bool:
+    if enemy.blocked_by is operator:
+        return True
+    if enemy.spec.apply_way == "MELEE" or enemy.spec.range_radius <= 0:
+        return False
+    tile = _current_tile(enemy)
+    distance = math.hypot(
+        operator.spec.position.row - tile.row,
+        operator.spec.position.col - tile.col,
+    )
+    return distance <= enemy.spec.range_radius + 0.25
+
+
+def _enemy_target(
+    enemy: _EnemyState,
+    operators: list[_OperatorState],
+) -> _OperatorState | None:
+    if enemy.blocked_by is not None and enemy.blocked_by in operators:
+        return enemy.blocked_by
+    if enemy.spec.apply_way == "MELEE" or enemy.spec.range_radius <= 0:
+        return None
+    candidates = [
+        operator
+        for operator in operators
+        if operator.hp > 0 and _enemy_target_in_range(enemy, operator)
+    ]
+    if not candidates:
+        return None
+    tile = _current_tile(enemy)
+    return max(
+        candidates,
+        key=lambda operator: (
+            operator.spec.taunt,
+            operator.spec.aggro_seq,
+            -math.hypot(
+                operator.spec.position.row - tile.row,
+                operator.spec.position.col - tile.col,
+            ),
+        ),
+    )
 
 
 def _bb_with_layers(effect: SimEffect) -> dict[str, float]:
@@ -515,7 +560,7 @@ class DeterministicBattleSimulator:
 
         def enemy_skill_attack(
             enemy: _EnemyState,
-            blocker: _OperatorState,
+            target: _OperatorState,
             time_s: float,
         ) -> bool:
             for index, _skill in enumerate(enemy.spec.skills):
@@ -556,33 +601,50 @@ class DeterministicBattleSimulator:
                 return buffed or summoned
             damage_type = skill.damage_type or enemy.spec.damage_type
             for _ in range(skill.hit_times):
-                if blocker.hp <= 0:
+                if target.hp <= 0:
                     break
                 raw = enemy.atk * skill.atk_scale + skill.damage
                 damage = _damage(
                     raw,
-                    blocker.defense,
-                    blocker.res,
+                    target.defense,
+                    target.res,
                     damage_type,
-                    blocker.spec.element_res,
+                    target.spec.element_res,
                 )
-                damage *= blocker.damage_taken_mult
-                blocker.hp -= damage
+                damage *= target.damage_taken_mult
+                target.hp -= damage
             if skill.stun > 0 and rng.random() < skill.stun_prob:
-                blocker.stun_until = max(blocker.stun_until, time_s + skill.stun)
+                target.stun_until = max(target.stun_until, time_s + skill.stun)
                 combat_events.add("status:stun")
             if skill.freeze > 0 and rng.random() < skill.stun_prob:
-                blocker.freeze_until = max(blocker.freeze_until, time_s + skill.freeze)
+                target.freeze_until = max(target.freeze_until, time_s + skill.freeze)
                 combat_events.add("status:freeze")
             if skill.sleep > 0 and rng.random() < skill.stun_prob:
-                blocker.sleep_until = max(blocker.sleep_until, time_s + skill.sleep)
+                target.sleep_until = max(target.sleep_until, time_s + skill.sleep)
                 combat_events.add("status:sleep")
             if skill.fear > 0 and rng.random() < skill.stun_prob:
-                blocker.fear_until = max(blocker.fear_until, time_s + skill.fear)
+                target.fear_until = max(target.fear_until, time_s + skill.fear)
                 combat_events.add("status:fear")
-            if blocker.hp <= 1e-9:
-                remove_operator(blocker)
+            if target.hp <= 1e-9:
+                remove_operator(target)
             return True
+
+        def strike_enemy(enemy: _EnemyState, target: _OperatorState, time_s: float) -> None:
+            if enemy_skill_attack(enemy, target, time_s):
+                return
+            damage = _damage(
+                enemy.atk,
+                target.defense,
+                target.res,
+                enemy.spec.damage_type,
+                target.spec.element_res,
+            )
+            damage *= target.damage_taken_mult
+            target.hp -= damage
+            if damage > 0:
+                gain_sp_on_damage(target)
+            if target.hp <= 1e-9:
+                remove_operator(target)
 
         time_s = 0.0
         dt = scenario.tick_s
@@ -608,7 +670,7 @@ class DeterministicBattleSimulator:
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
                     continue
-                if enemy.blocked_by is not None:
+                if enemy.blocked_by is not None or enemy.pending_target is not None:
                     continue
                 if _enemy_disabled(enemy, time_s):
                     continue
@@ -657,9 +719,11 @@ class DeterministicBattleSimulator:
                     if active and skill and skill.damage_type
                     else operator.spec.damage_type
                 )
-                selected = sorted(targets, key=lambda enemy: enemy.progress, reverse=True)[
-                    :max_targets
-                ]
+                blocked_targets = [enemy for enemy in targets if enemy.blocked_by is operator]
+                others = [enemy for enemy in targets if enemy not in blocked_targets]
+                selected = (
+                    blocked_targets + sorted(others, key=lambda enemy: enemy.progress, reverse=True)
+                )[:max_targets]
                 for target in selected:
                     for _ in range(hit_times):
                         if target not in enemies:
@@ -712,30 +776,36 @@ class DeterministicBattleSimulator:
                 operator.next_attack += max(0.05, interval)
 
             for enemy in list(enemies):
-                if enemy.blocked_by is None:
+                if enemy.spawn_at > time_s + 1e-9:
                     continue
                 if _enemy_disabled(enemy, time_s):
                     continue
-                blocker = enemy.blocked_by
+                enemy_target = enemy.pending_target
+                if enemy_target is not None:
+                    if (
+                        enemy_target not in operators
+                        or enemy_target.hp <= 0
+                        or not _enemy_target_in_range(enemy, enemy_target)
+                    ):
+                        enemy.pending_target = None
+                        continue
+                    if time_s + 1e-9 < enemy.pending_strike_at:
+                        continue
+                    strike_enemy(enemy, enemy_target, time_s)
+                    enemy.pending_target = None
+                    enemy.next_attack = time_s + enemy.interval
+                    continue
                 if time_s + 1e-9 < enemy.next_attack:
                     continue
-                if enemy_skill_attack(enemy, blocker, time_s):
-                    enemy.next_attack += enemy.interval
+                enemy_target = _enemy_target(enemy, operators)
+                if enemy_target is None:
                     continue
-                damage = _damage(
-                    enemy.atk,
-                    blocker.defense,
-                    blocker.res,
-                    enemy.spec.damage_type,
-                    blocker.spec.element_res,
-                )
-                damage *= blocker.damage_taken_mult
-                blocker.hp -= damage
-                enemy.next_attack += enemy.interval
-                if damage > 0:
-                    gain_sp_on_damage(blocker)
-                if blocker.hp <= 1e-9:
-                    remove_operator(blocker)
+                if enemy.spec.attack_windup > 0:
+                    enemy.pending_target = enemy_target
+                    enemy.pending_strike_at = time_s + enemy.spec.attack_windup
+                    continue
+                strike_enemy(enemy, enemy_target, time_s)
+                enemy.next_attack = time_s + enemy.interval
 
             for operator in list(operators):
                 if operator.hp <= 0:
@@ -748,9 +818,15 @@ class DeterministicBattleSimulator:
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
                     continue
-                if enemy.blocked_by is not None:
+                if enemy.blocked_by is not None or enemy.pending_target is not None:
                     continue
                 if _enemy_disabled(enemy, time_s):
+                    continue
+                if (
+                    enemy.spec.apply_way != "MELEE"
+                    and enemy.spec.range_radius > 0
+                    and _enemy_target(enemy, operators) is not None
+                ):
                     continue
                 enemy.progress += enemy.speed * dt
                 path_end = len(enemy.spec.path) - 1

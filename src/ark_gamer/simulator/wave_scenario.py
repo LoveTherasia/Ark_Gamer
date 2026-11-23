@@ -10,6 +10,7 @@ from ..data.stronghold_data import StrongholdData, load_stronghold_data
 from ..data.versions import resolve_mode_id
 from ..errors import DataValidationError
 from ..schemas.common import GridPosition
+from .battle_grid import BattleGrid
 from .effects import (
     bond_effect,
     enemy_skills,
@@ -21,16 +22,45 @@ from .enemy_generator import build_generated_wave, setup_match_waves
 from .scenario import SimEnemy, SimOperator, SimScenario
 
 
-def _expand_route(route: dict) -> list[GridPosition]:
+def _orthogonal_path(points: tuple[tuple[int, int], ...]) -> list[GridPosition]:
+    """Fill diagonal official steps orthogonally (SimEnemy requires 4-dir)."""
+
+    path: list[GridPosition] = []
+    for index in range(len(points) - 1):
+        row, col = points[index]
+        next_row, next_col = points[index + 1]
+        if not path:
+            path.append(GridPosition(row=row, col=col))
+        while row != next_row:
+            row += 1 if next_row > row else -1
+            path.append(GridPosition(row=row, col=col))
+        while col != next_col:
+            col += 1 if next_col > col else -1
+            path.append(GridPosition(row=row, col=col))
+    if not path and points:
+        path.append(GridPosition(row=points[0][0], col=points[0][1]))
+    return path
+
+
+def _expand_route(route: dict, grid: BattleGrid | None = None) -> list[GridPosition]:
     start = route.get("start")
     end = route.get("end")
     if not isinstance(start, list) or not isinstance(end, list):
         raise DataValidationError("wave route needs start/end")
-    points = [start, *(route.get("checkpoints") or []), end]
+    start_point = (int(start[0]), int(start[1]))
+    end_point = (int(end[0]), int(end[1]))
+    fly = str(route.get("motion") or "").upper() == "FLY"
+    if grid is not None and not route.get("checkpoints") and not fly:
+        try:
+            grid_points = grid.path_for_route(start_point, end_point, fly=False)
+            return _orthogonal_path(grid_points)
+        except DataValidationError:
+            pass
+    raw_points = [start, *(route.get("checkpoints") or []), end]
     path: list[GridPosition] = []
-    for index in range(len(points) - 1):
-        row, col = int(points[index][0]), int(points[index][1])
-        next_row, next_col = int(points[index + 1][0]), int(points[index + 1][1])
+    for index in range(len(raw_points) - 1):
+        row, col = int(raw_points[index][0]), int(raw_points[index][1])
+        next_row, next_col = int(raw_points[index + 1][0]), int(raw_points[index + 1][1])
         if not path:
             path.append(GridPosition(row=row, col=col))
         while row != next_row:
@@ -106,6 +136,8 @@ def build_wave_scenario(
     data = load_stronghold_data(data_dir)
     resolved_mode = resolve_mode_id(data.config, mode_id, version=data.version)
     generated = None
+    grid: BattleGrid | None = None
+    stage_id: str | None = None
     if match_seed is not None:
         setup = setup_match_waves(
             data,
@@ -113,6 +145,10 @@ def build_wave_scenario(
             mode_id=resolved_mode,
             solo=solo,
         )
+        stage_id = setup.stage_id
+        stage = data.stages.get(stage_id) if stage_id else None
+        if isinstance(stage, dict):
+            grid = BattleGrid.from_stage(stage)
         generated = build_generated_wave(data, setup, round_number)
         if generated.template_id:
             wave_id = generated.template_id
@@ -120,7 +156,7 @@ def build_wave_scenario(
     if not isinstance(wave, dict):
         raise DataValidationError(f"unknown wave id {wave_id}")
     routes = wave.get("routes") or []
-    paths = [_expand_route(route) for route in routes if isinstance(route, dict)]
+    paths = [_expand_route(route, grid) for route in routes if isinstance(route, dict)]
     if not any(len(path) >= 2 for path in paths):
         raise DataValidationError(f"wave {wave_id} has no usable routes")
     scale = _scale(data, resolved_mode, round_number)
@@ -173,6 +209,9 @@ def build_wave_scenario(
                 element_res=float(stats.get("elementDmgRes") or 0),
                 speed=float(stats.get("moveSpeed") or 1) * scale["speed"] * move_multiplier,
                 attack_interval=float(stats.get("bat") or 1.5),
+                attack_windup=float(((raw.get("attackAnim") or {}).get("hit")) or 0),
+                range_radius=float(stats.get("rangeRadius") or 0),
+                apply_way=str(raw.get("applyWay") or "MELEE").upper(),
                 damage_type=str(stats.get("dmgType") or "phys"),
                 flying=flying,
                 spawn_at_s=spawn_at,
@@ -198,6 +237,8 @@ def build_wave_scenario(
         )
         for chess_id, position, direction in placements
     ]
+    for index, operator in enumerate(operators):
+        operator.aggro_seq = index
     if apply_effects and apply_bonds:
         counts = Counter(
             str(bond_id)
@@ -237,7 +278,8 @@ def build_wave_scenario(
         enemies=enemies,
         notes=[
             f"wave={wave_id} mode={resolved_mode} round={round_number} "
-            f"version={data.version.version_id}{seed_note}{pick_note}",
+            f"version={data.version.version_id}{seed_note}{pick_note}"
+            + (f" stage={stage_id}" if stage_id else ""),
             (
                 "data-driven talents and default skills; active bond base tier applied"
                 if apply_effects

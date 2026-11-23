@@ -88,14 +88,14 @@ version=act3autochess@V3_1
 mode=mode_single_5
 match_seed=1
 rounds_played=14
-life_remaining=872
+life_remaining=915
 round14=act3autochess_h07_03_s
 ```
 
 真实生命 28（seed=1）：
 
 ```text
-rounds_played=8
+rounds_played=11
 life_remaining=0
 ```
 
@@ -129,8 +129,8 @@ total:      1309 键 / 5517 条
 ## 7. 测试
 
 ```text
-pytest: 106 passed
+pytest: 110 passed
 ruff check: All checks passed
-ruff format --check: 116 files already formatted
+ruff format --check: 119 files already formatted
 mypy: Success
 ```

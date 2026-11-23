@@ -109,6 +109,51 @@ def test_flying_enemy_ignores_block() -> None:
     assert result.hp_lost == 1
 
 
+def test_ranged_enemy_stops_to_attack_instead_of_walking_through() -> None:
+    scenario = SimScenario(
+        scenario_id="ranged",
+        life=5,
+        max_time_s=6,
+        operators=[_operator(atk=0, block=0)],
+        enemies=[
+            _enemy(
+                hp=1000,
+                atk=10,
+                range_radius=3,
+                apply_way="RANGED",
+                attack_interval=0.5,
+                speed=1.0,
+            )
+        ],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.hp_lost == 0
+    assert result.surviving_enemies == 1
+
+
+def test_enemy_attack_windup_delays_the_strike() -> None:
+    scenario = SimScenario(
+        scenario_id="windup",
+        life=5,
+        max_time_s=1.5,
+        operators=[_operator(hp=10, atk=0, block=0)],
+        enemies=[
+            _enemy(
+                hp=1000,
+                atk=100,
+                range_radius=3,
+                apply_way="RANGED",
+                attack_interval=10,
+                attack_windup=2.0,
+                speed=1.0,
+            )
+        ],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert not any("operator lost" in warning for warning in result.warnings)
+    assert result.surviving_enemies == 1
+
+
 def test_elemental_damage_uses_element_resistance() -> None:
     operator = _operator(atk=100, interval=100)
     operator.damage_type = "elemental"

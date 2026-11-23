@@ -65,6 +65,7 @@ match seed
 | `simulator/deterministic.py` | 帧步进引擎：基础战斗 + 静态效果 + 技能状态 |
 | `simulator/stronghold_scenario.py` | 真实 observation → 场景，并装入技能/天赋/装备/盟约/策略 |
 | `simulator/enemy_generator.py` | 官方出怪生成器：seed → setup → schedule → picks → 占位符替换 |
+| `simulator/battle_grid.py` | 地形格、可部署/可通行、官方 groundPaths、SPFA fallback |
 | `simulator/wave_scenario.py` | 真实 wave → 多路径场景；默认技能/天赋/盟约可开关；支持 match seed |
 | `simulator/evaluation.py` | 候选部署的反事实模拟与策略对比 |
 | `ark-gamer simulate` | 从真实 observation 运行 Python core |
@@ -230,9 +231,9 @@ planner_mean_leaks: 0
 离线战斗链：`scripts/simulate_full_match.py` 用真实 wave 模板和固定 8 名
 6 阶干员串行模拟。当前规程 `act3autochess@V3_1` / `mode_single_5`：
 
-- 真实生命 28（seed=1）：第 8 回合归零；
+- 真实生命 28（seed=1）：第 11 回合归零；
 - 压力生命 999（seed=1）：14/14 个 wave 全部步进完成（第 14 回合为
-  `act3autochess_h07_03_s` Boss），剩余生命 872，但后期漏怪仍很大；
+  `act3autochess_h07_03_s` Boss），剩余生命 915，但后期漏怪仍很大；
 - 说明引擎能连续步进当前版本，但固定阵容的阻挡/索敌/漏怪控制不足以完成
   合法 28 生命通关。
 
@@ -245,7 +246,7 @@ planner_mean_leaks: 0
 ## 9. 测试
 
 ```text
-106 passed
+110 passed
 ```
 
 覆盖：基本阻挡/击杀、block 容量导致漏怪、无干员全漏、确定性重复结果、路径连续性、spawn 时间、技能多目标/法术伤害/SP 充能、天赋/装备/盟约层数、装备自伤、真实 observation → 场景构建、真实数据回合倍率。
