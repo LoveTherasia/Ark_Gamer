@@ -80,21 +80,22 @@ effects=465 bosses=16 factions=93
 ## 5. 当前规程离线战斗链
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\simulate_full_match.py --life 999
+.\.venv\Scripts\python.exe scripts\simulate_full_match.py --life 999 --match-seed 1
 ```
 
 ```text
 version=act3autochess@V3_1
 mode=mode_single_5
+match_seed=1
 rounds_played=14
-life_remaining=705
-round14=act3autochess_h07_01_s
+life_remaining=872
+round14=act3autochess_h07_03_s
 ```
 
-真实生命 28：
+真实生命 28（seed=1）：
 
 ```text
-rounds_played=7
+rounds_played=8
 life_remaining=0
 ```
 
@@ -128,8 +129,8 @@ total:      1309 键 / 5517 条
 ## 7. 测试
 
 ```text
-pytest: 99 passed
+pytest: 106 passed
 ruff check: All checks passed
-ruff format --check: 113 files already formatted
+ruff format --check: 116 files already formatted
 mypy: Success
 ```

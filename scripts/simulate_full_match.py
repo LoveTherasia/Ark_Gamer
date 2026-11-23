@@ -17,6 +17,7 @@ from pathlib import Path
 from ark_gamer.data import load_stronghold_data
 from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
+from ark_gamer.simulator.enemy_generator import build_generated_wave, setup_match_waves
 from ark_gamer.simulator.wave_scenario import build_wave_scenario
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -130,6 +131,17 @@ def main() -> int:
     )
     parser.add_argument("--rounds", type=int, default=None)
     parser.add_argument("--life", type=int, default=28)
+    parser.add_argument(
+        "--match-seed",
+        type=int,
+        default=1,
+        help="Match seed for the official enemy generator (default: 1).",
+    )
+    parser.add_argument(
+        "--raw-waves",
+        action="store_true",
+        help="Use raw wave-template spawns instead of the seed generator.",
+    )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args()
 
@@ -140,16 +152,26 @@ def main() -> int:
     mode = (data.config.get("modes") or {}).get(mode_id) or {}
     rounds = mode.get("rounds") or {}
     total_rounds = args.rounds or int(mode.get("lastRound") or len(rounds) or 14)
+    solo = str(mode.get("type") or "").upper() == "SINGLE"
     simulator = DeterministicBattleSimulator()
+    setup = (
+        None
+        if args.raw_waves
+        else setup_match_waves(data, args.match_seed, mode_id=mode_id, solo=solo)
+    )
     life = args.life
     history = []
     for round_number in range(1, total_rounds + 1):
         row = rounds.get(str(round_number)) or {}
-        wave_id = str(row.get("template") or "")
-        if not wave_id:
-            boss_templates = row.get("bossTemplates") or {}
-            if isinstance(boss_templates, dict) and boss_templates:
-                wave_id = str(next(iter(boss_templates.values())))
+        if setup is not None:
+            generated = build_generated_wave(data, setup, round_number)
+            wave_id = generated.template_id or ""
+        else:
+            wave_id = str(row.get("template") or "")
+            if not wave_id:
+                boss_templates = row.get("bossTemplates") or {}
+                if isinstance(boss_templates, dict) and boss_templates:
+                    wave_id = str(next(iter(boss_templates.values())))
         wave = data.waves.get(wave_id)
         if not isinstance(wave, dict):
             history.append({"round": round_number, "wave": wave_id, "error": "missing wave"})
@@ -163,6 +185,8 @@ def main() -> int:
             round_number=round_number,
             life=max(1, life),
             apply_effects=True,
+            match_seed=None if args.raw_waves else args.match_seed,
+            solo=solo,
         )
         result = simulator.simulate_scenario(scenario, seed=1000 + round_number)
         kills = sum(event.count for event in result.kills)
@@ -187,6 +211,8 @@ def main() -> int:
     report = {
         "version": data.version.version_id,
         "mode": mode_id,
+        "match_seed": None if args.raw_waves else args.match_seed,
+        "generator": "raw-waves" if args.raw_waves else "official-random-enemy-generater",
         "rounds_requested": total_rounds,
         "rounds_played": len(history),
         "life_remaining": life,

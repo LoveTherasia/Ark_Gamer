@@ -3,6 +3,16 @@
 from __future__ import annotations
 
 from .deterministic import DeterministicBattleSimulator
+from .enemy_generator import (
+    GeneratedSpawn,
+    GeneratedWave,
+    MatchWavesSetup,
+    Rng,
+    build_generated_wave,
+    derive_seed,
+    seed_from_battle_id,
+    setup_match_waves,
+)
 from .enemy_stats import (
     compute_effective_stats,
     effective_stats_as_rows,
@@ -23,19 +33,27 @@ from .wave_scenario import build_wave_scenario
 __all__ = [
     "BattleSimulator",
     "DeterministicBattleSimulator",
+    "GeneratedSpawn",
+    "GeneratedWave",
+    "MatchWavesSetup",
     "NodeReferenceSimulator",
     "PlaceholderSimulator",
+    "Rng",
     "SimEnemy",
     "SimOperator",
     "SimScenario",
+    "build_generated_wave",
     "build_scenario_from_files",
     "build_scenario_from_observation",
     "build_wave_scenario",
     "compute_effective_stats",
+    "derive_seed",
     "effective_stats_as_rows",
     "evaluate_deployment_policy",
     "load_enemy_catalog",
     "melee_tiles_from_observation",
     "result_reward",
     "scaling_breakdown",
+    "seed_from_battle_id",
+    "setup_match_waves",
 ]

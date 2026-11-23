@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 51，partial 16，blocked 1，done 1
+- 状态：missing 44，partial 17，blocked 1，done 7
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -51,10 +51,10 @@ python scripts/backlog.py render
 ## P0（24 项）
 
 - [ ] **SIM-01 — 固定 30Hz 时间步与帧顺序**
-  - 状态：`missing` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
+  - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
   - 依赖：无
   - 上游依据：SIM.md §1、§4；server/sim/constants.js TICK
-  - 当前状态：SimScenario.tick_s 默认 0.1 秒，手写帧顺序；攻击间隔和状态持续时间没有 1/30 帧对齐。
+  - 当前状态：SimScenario.tick_s 默认已改为 1/30 秒；帧顺序、攻击间隔边界和对齐测试仍未完成。
   - 验收：
     - [ ] 默认战斗步长为 1/30 游戏秒，可配置但测试固定 30Hz
     - [ ] 攻击间隔 1.2s 得到 36 tick，1.25s 得到 38 tick，攻击不早/不晚一帧
@@ -121,7 +121,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-01`
   - 上游依据：SIM.md §4；attack.js
-  - 当前状态：_damage 只支持 phys/arts/true；elemental 没有进入伤害管线。
+  - 当前状态：已加入 elemental 伤害与 element_res；phys/arts/true/elemental 四类进入 damage_by_type，仍缺无来源/限伤/生命流失入口。
   - 验收：
     - [ ] elemental 伤害使用元素抗性而不是 DEF/RES
     - [ ] 四类伤害分别记录 damage_by_type
@@ -216,44 +216,44 @@ python scripts/backlog.py render
     - [ ] channel 期间不移动，结束/被打断后恢复路线
     - [ ] 前摇时序有测试
 
-- [ ] **GEN-01 — Match seed → 敌人生成 RNG**
-  - 状态：`missing` · 优先级：`P0` · 规模：`M` · 领域：`gen`
+- [x] **GEN-01 — Match seed → 敌人生成 RNG**
+  - 状态：`done` · 优先级：`P0` · 规模：`M` · 领域：`gen`
   - 依赖：无
   - 上游依据：Match.js；waves.js setupMatchWaves；rng.js deriveSeed/mulberry32
-  - 当前状态：离线场景直接读 waves.json；没有 match seed、deriveSeed、mulberry32 复现。
+  - 当前状态：Python 已实现 derive_seed、mulberry32 Rng、seed_from_battle_id，并有 JS 浮点/状态对拍测试。
   - 验收：
     - [ ] Python 实现 deriveSeed 与 mulberry32
     - [ ] same seed → same setup RNG 状态序列
     - [ ] 能从 battleId 前缀恢复 seed
     - [ ] seed/stream 单元测试
 
-- [ ] **GEN-02 — 关卡、特训类型、Boss 抽取**
-  - 状态：`missing` · 优先级：`P0` · 规模：`M` · 领域：`gen`
+- [x] **GEN-02 — 关卡、特训类型、Boss 抽取**
+  - 状态：`done` · 优先级：`P0` · 规模：`M` · 领域：`gen`
   - 依赖：`GEN-01`
   - 上游依据：waves.js setupMatchWaves；factions.json generation
-  - 当前状态：没有 stage 加权、类型 shuffle、Boss/隐藏 Boss 抽取。
+  - 当前状态：setup_match_waves 已实现 stage/factions/boss/hiddenBoss 加权抽取，act2/act3 与 JS 对拍一致。
   - 验收：
     - [ ] stage weight 加权
     - [ ] involveRandom 类型 shuffle 取 specialEnemyNum
     - [ ] bossWeights/hiddenBossWeights
     - [ ] 与 JS 输出对拍
 
-- [ ] **GEN-03 — 15 回合类型表与 pickRoundEntry**
-  - 状态：`missing` · 优先级：`P0` · 规模：`M` · 领域：`gen`
+- [x] **GEN-03 — 15 回合类型表与 pickRoundEntry**
+  - 状态：`done` · 优先级：`P0` · 规模：`M` · 领域：`gen`
   - 依赖：`GEN-02`
   - 上游依据：waves.js makeTypeSchedule / pickRoundEntry
-  - 当前状态：没有类型表、半场权重、inactiveEnemyKey 过滤、normal/elite 附属选择。
+  - 当前状态：make_type_schedule/pick_round_entry 已实现；act2 3×3、act3 单人 2×4、8 类型与 15 回合 picks 均与 JS 一致。
   - 验收：
     - [ ] act2 3 类 ×3 槽；act3 单人 2 类 ×4 槽
     - [ ] 每回合 type 可复现
     - [ ] mode inactiveEnemyKeys 过滤
     - [ ] 与 JS 15 回合 picks 对拍
 
-- [ ] **GEN-04 — 模板占位符替换、数量与时间窗**
-  - 状态：`missing` · 优先级：`P0` · 规模：`L` · 领域：`gen`
+- [x] **GEN-04 — 模板占位符替换、数量与时间窗**
+  - 状态：`done` · 优先级：`P0` · 规模：`L` · 领域：`gen`
   - 依赖：`GEN-03`
   - 上游依据：waves.js templateSpawns / replacedCount
-  - 当前状态：直接使用模板占位敌人；没有 movement class 过滤、countFormula、timingFormula。
+  - 当前状态：template_spawns/replaced_count 已实现；占位符替换、飞行过滤、数量/时间窗与 JS 15 回合对拍一致。
   - 验收：
     - [ ] N/E/S/NF/EF/SF 替换
     - [ ] isFly 不匹配直接跳过
@@ -304,11 +304,11 @@ python scripts/backlog.py render
     - [ ] 同 seed 重复运行一致
     - [ ] 帧数断言
 
-- [ ] **TEST-03 — 出怪生成器对拍测试**
-  - 状态：`missing` · 优先级：`P0` · 规模：`M` · 领域：`test`
+- [x] **TEST-03 — 出怪生成器对拍测试**
+  - 状态：`done` · 优先级：`P0` · 规模：`M` · 领域：`test`
   - 依赖：`GEN-04`
   - 上游依据：test/match/waves-crosscheck.test.js
-  - 当前状态：无 Python 生成器测试。
+  - 当前状态：tests/fixtures/upstream_act3_seed1.json 与 upstream_act2_seed42.json；Python 对拍全部 setup/picks/spawns。
   - 验收：
     - [ ] same seed same stage/factions/type schedule/picks
     - [ ] 占位符替换/数量/时间对拍
@@ -515,11 +515,11 @@ python scripts/backlog.py render
     - [ ] 整段 action 时间窗重排
     - [ ] 悬赏金币/归属
 
-- [ ] **GEN-06 — 规程版本生成差异（8 类型/单人 2×4/93 entries）**
-  - 状态：`missing` · 优先级：`P1` · 规模：`S` · 领域：`gen`
+- [x] **GEN-06 — 规程版本生成差异（8 类型/单人 2×4/93 entries）**
+  - 状态：`done` · 优先级：`P1` · 规模：`S` · 领域：`gen`
   - 依赖：`GEN-03`, `GEN-04`
   - 上游依据：factions.json generation act3；waves.js specialEnemyNumSingle/countSingle
-  - 当前状态：生成器尚未实现，差异未接入。
+  - 当前状态：act3 CRITIC/REBORN、specialEnemyNumSingle=2、countSingle=4 已通过 seed=1 全 15 回合对拍。
   - 验收：
     - [ ] CRITIC/REBORN 类型
     - [ ] specialEnemyNumSingle=2

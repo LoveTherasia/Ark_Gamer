@@ -33,6 +33,7 @@
 | 真实数据读取 | ✅ | 版本化读取 `act3autochess@V3_1` / `act2autochess@V2_2`；当前规程知识库 2113 实体/2580 关系 |
 | 数据核对 | 🟡 | 0.3.3 ↔ PRTS 同赛季存档；0.4.0 已接入版本化读取与更新检查，效果迁移进行中 |
 | 版本更新检查 | ✅ | `data check-update` 对比官方 `activity_table.json` 的赛季/子版本与本地记录数 |
+| 敌人出怪生成器 | ✅ | match seed → 关卡/类型/15 回合 pick → 占位符替换；act2/act3 与 JS 对拍 |
 | stronghold-mcp 接入 | 🟡 | 0.3.3 全流程（准备/作战/结算/下一回合）已验证；0.4.0 规程房间待验证 |
 | 决策层 | 🟡 | 规则候选 + 真实波次 HP/ATK；LLM/RAG 待接入 |
 | 沙盒训练闭环 | 🟡 | 真实战斗结果 + 2 回合 bandit smoke test；策略质量未评估 |
@@ -56,7 +57,7 @@
 - 历史盟约 0.3.3 数据：266 干员、249 敌人、115 装备、23 盟约、10 领袖、38 波次、361 效果；知识库 1671 实体/2223 关系。
 - 当前规程 `act3autochess@V3_1`：310 干员、343 敌人、116 装备、26 盟约、16 领袖、50 波次、465 效果；知识库导入 2113 实体/2580 关系。
 - PRTS 核对（0.3.3 同赛季）：266/266 干员、115/115 装备、40/40 策略、23/23 盟约、10/10 领袖、361/361 效果；638 条技能数值 0 差异；敌人仅 2 项 `massLevel` 待确认。详见 [`docs/verification/2026-11-22-prts-audit.md`](docs/verification/2026-11-22-prts-audit.md)。
-- 完整对局尝试：真实服务器连续 5 回合；当前规程离线链压力生命 999 下可完成 14/14 个 wave（含 Boss），真实生命 28 下第 7 回合归零。详见 [`docs/verification/2026-11-22-full-match.md`](docs/verification/2026-11-22-full-match.md)。
+- 完整对局尝试：真实服务器连续 5 回合；当前规程 seed=1 离线链压力生命 999 下可完成 14/14 个 wave（含 Boss），真实生命 28 下第 8 回合归零。详见 [`docs/verification/2026-11-22-full-match.md`](docs/verification/2026-11-22-full-match.md)。
 - 0.4.0 规程真实房间、组队、合法 28 生命通关与策略质量仍待验证。
 
 ---
@@ -262,6 +263,7 @@ Ark_Gamer/
 - [验证记录：stronghold-mcp 适配（2026-11-22）](docs/verification/2026-11-22-stronghold-adapter.md)
 - [验证记录：本地真实游戏服务器（2026-11-22）](docs/verification/2026-11-22-live-server.md)
 - [验证记录：版本化更新与更新检查（2026-11-22）](docs/verification/2026-11-22-versioning.md)
+- [验证记录：出怪生成器对拍（2026-11-23）](docs/verification/2026-11-23-enemy-generator.md)
 - [对比记录：与上游 Stronghold-Protocol 0.4.0 的机制差距（2026-11-22）](docs/verification/2026-11-22-upstream-gap.md)
 - [缺失机制 Backlog（可逐项勾选）](docs/backlog/README.md)
 - [验证记录：PRTS 多来源数据核对（2026-11-22）](docs/verification/2026-11-22-prts-audit.md)

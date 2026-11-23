@@ -97,11 +97,19 @@ class _EnemyState:
     blocked_by: _OperatorState | None = None
 
 
-def _damage(attack: float, defense: float, res: float, damage_type: str) -> float:
+def _damage(
+    attack: float,
+    defense: float,
+    res: float,
+    damage_type: str,
+    element_res: float = 0.0,
+) -> float:
     if attack <= 0:
         return 0.0
     if damage_type == "true":
         return attack
+    if damage_type == "elemental":
+        return max(attack * (1.0 - element_res / 100.0), attack * 0.05)
     if damage_type == "arts":
         return max(attack * (1.0 - res / 100.0), attack * 0.05)
     return max(attack - defense, attack * 0.05)
@@ -551,7 +559,13 @@ class DeterministicBattleSimulator:
                 if blocker.hp <= 0:
                     break
                 raw = enemy.atk * skill.atk_scale + skill.damage
-                damage = _damage(raw, blocker.defense, blocker.res, damage_type)
+                damage = _damage(
+                    raw,
+                    blocker.defense,
+                    blocker.res,
+                    damage_type,
+                    blocker.spec.element_res,
+                )
                 damage *= blocker.damage_taken_mult
                 blocker.hp -= damage
             if skill.stun > 0 and rng.random() < skill.stun_prob:
@@ -655,6 +669,7 @@ class DeterministicBattleSimulator:
                             target.defense,
                             target.res,
                             damage_type,
+                            target.spec.element_res,
                         )
                         damage *= target.damage_taken_mult
                         target.hp -= damage
@@ -712,6 +727,7 @@ class DeterministicBattleSimulator:
                     blocker.defense,
                     blocker.res,
                     enemy.spec.damage_type,
+                    blocker.spec.element_res,
                 )
                 damage *= blocker.damage_taken_mult
                 blocker.hp -= damage

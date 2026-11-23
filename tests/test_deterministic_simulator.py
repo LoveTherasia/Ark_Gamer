@@ -51,6 +51,11 @@ def _enemy(**kwargs) -> SimEnemy:
     return SimEnemy(**defaults)
 
 
+def test_default_tick_is_one_thirtieth() -> None:
+    scenario = SimScenario(scenario_id="tick", life=1)
+    assert scenario.tick_s == pytest.approx(1.0 / 30.0)
+
+
 def test_basic_block_and_kill() -> None:
     scenario = SimScenario(
         scenario_id="basic",
@@ -102,6 +107,20 @@ def test_flying_enemy_ignores_block() -> None:
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert result.leaks[0].count == 1
     assert result.hp_lost == 1
+
+
+def test_elemental_damage_uses_element_resistance() -> None:
+    operator = _operator(atk=100, interval=100)
+    operator.damage_type = "elemental"
+    scenario = SimScenario(
+        scenario_id="elemental",
+        life=5,
+        max_time_s=0.1,
+        operators=[operator],
+        enemies=[_enemy(hp=1000, element_res=50, speed=0)],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.damage_by_type["elemental"] == pytest.approx(50.0)
 
 
 def test_deterministic_repeat() -> None:

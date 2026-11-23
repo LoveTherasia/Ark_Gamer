@@ -13,6 +13,9 @@
 - 当前规程离线 14 回合链：`simulate_full_match.py --life 999` 可步进全部 14 个 wave（含 `act3autochess_h07_01_s`）。
 - 新增与上游 Stronghold-Protocol 0.4.0 的机制差距报告：战斗引擎、Match/经济、出怪种子、子职业、元素、召唤/地图装置等。
 - 新增可逐项实现的 69 项机制 backlog（JSON 源 + 生成的 Markdown 清单 + 键级/敌人技能附录 CSV）。
+- 官方出怪生成器移植：match seed → setup RNG → schedule → 15 回合 pick → 占位符替换；act2/act3 与 JS 对拍一致。
+- `simulate_full_match.py` 默认按 `--match-seed` 生成敌人组合，保留 `--raw-waves` 旧模板模式。
+- 战斗默认 tick 改为 1/30；加入 elemental 伤害与元素抗性。
 
 ### Changed
 
@@ -49,7 +52,7 @@
 - 完整对局：真实服务器连续 5 回合；离线战斗链真实生命 28 到第 9 回合，压力生命 999 可完成全部 14 个 wave（后期漏怪极大）。
 - wave5 upper 13→14 杀、split 13→14 杀、4 干员 15→16 杀；wave1 6/6 不变。
 - 30 个固定种子：baseline rule 4.0/planner 5.0，effects 均 5.0（wave1 失去区分度）。
-- 测试增至 99 项。
+- 测试增至 106 项。
 
 ### Known limitations
 

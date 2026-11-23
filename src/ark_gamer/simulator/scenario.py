@@ -116,6 +116,7 @@ class SimOperator(SchemaModel):
     atk: float = Field(ge=0)
     defense: float = Field(default=0, ge=0)
     res: float = Field(default=0, ge=0, le=100)
+    element_res: float = Field(default=0, ge=0, le=100)
     block: int = Field(default=0, ge=0)
     attack_interval: float = Field(default=1.0, gt=0)
     damage_type: str = "phys"
@@ -172,6 +173,7 @@ class SimEnemy(SchemaModel):
     atk: float = Field(default=0, ge=0)
     defense: float = Field(default=0, ge=0)
     res: float = Field(default=0, ge=0, le=100)
+    element_res: float = Field(default=0, ge=0, le=100)
     speed: float = Field(default=1.0, ge=0)
     attack_interval: float = Field(default=1.5, gt=0)
     damage_type: str = "phys"
@@ -196,7 +198,8 @@ class SimScenario(SchemaModel):
     scenario_id: str = Field(min_length=1)
     life: int = Field(default=1, ge=1)
     max_time_s: float = Field(default=60.0, gt=0)
-    tick_s: float = Field(default=0.1, gt=0)
+    # Official battle time unit: one frame = 1/30 game second.
+    tick_s: float = Field(default=1.0 / 30.0, gt=0)
     operators: list[SimOperator] = Field(default_factory=list)
     enemies: list[SimEnemy] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)

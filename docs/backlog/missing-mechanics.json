@@ -21,12 +21,12 @@
       "id": "SIM-01",
       "area": "sim",
       "title": "固定 30Hz 时间步与帧顺序",
-      "status": "missing",
+      "status": "partial",
       "priority": "P0",
       "size": "XL",
       "deps": [],
       "upstream": "SIM.md §1、§4；server/sim/constants.js TICK",
-      "current": "SimScenario.tick_s 默认 0.1 秒，手写帧顺序；攻击间隔和状态持续时间没有 1/30 帧对齐。",
+      "current": "SimScenario.tick_s 默认已改为 1/30 秒；帧顺序、攻击间隔边界和对齐测试仍未完成。",
       "acceptance": [
         "默认战斗步长为 1/30 游戏秒，可配置但测试固定 30Hz",
         "攻击间隔 1.2s 得到 36 tick，1.25s 得到 38 tick，攻击不早/不晚一帧",
@@ -180,7 +180,7 @@
         "SIM-01"
       ],
       "upstream": "SIM.md §4；attack.js",
-      "current": "_damage 只支持 phys/arts/true；elemental 没有进入伤害管线。",
+      "current": "已加入 elemental 伤害与 element_res；phys/arts/true/elemental 四类进入 damage_by_type，仍缺无来源/限伤/生命流失入口。",
       "acceptance": [
         "elemental 伤害使用元素抗性而不是 DEF/RES",
         "四类伤害分别记录 damage_by_type",
@@ -722,12 +722,12 @@
       "id": "GEN-01",
       "area": "gen",
       "title": "Match seed → 敌人生成 RNG",
-      "status": "missing",
+      "status": "done",
       "priority": "P0",
       "size": "M",
       "deps": [],
       "upstream": "Match.js；waves.js setupMatchWaves；rng.js deriveSeed/mulberry32",
-      "current": "离线场景直接读 waves.json；没有 match seed、deriveSeed、mulberry32 复现。",
+      "current": "Python 已实现 derive_seed、mulberry32 Rng、seed_from_battle_id，并有 JS 浮点/状态对拍测试。",
       "acceptance": [
         "Python 实现 deriveSeed 与 mulberry32",
         "same seed → same setup RNG 状态序列",
@@ -739,14 +739,14 @@
       "id": "GEN-02",
       "area": "gen",
       "title": "关卡、特训类型、Boss 抽取",
-      "status": "missing",
+      "status": "done",
       "priority": "P0",
       "size": "M",
       "deps": [
         "GEN-01"
       ],
       "upstream": "waves.js setupMatchWaves；factions.json generation",
-      "current": "没有 stage 加权、类型 shuffle、Boss/隐藏 Boss 抽取。",
+      "current": "setup_match_waves 已实现 stage/factions/boss/hiddenBoss 加权抽取，act2/act3 与 JS 对拍一致。",
       "acceptance": [
         "stage weight 加权",
         "involveRandom 类型 shuffle 取 specialEnemyNum",
@@ -758,14 +758,14 @@
       "id": "GEN-03",
       "area": "gen",
       "title": "15 回合类型表与 pickRoundEntry",
-      "status": "missing",
+      "status": "done",
       "priority": "P0",
       "size": "M",
       "deps": [
         "GEN-02"
       ],
       "upstream": "waves.js makeTypeSchedule / pickRoundEntry",
-      "current": "没有类型表、半场权重、inactiveEnemyKey 过滤、normal/elite 附属选择。",
+      "current": "make_type_schedule/pick_round_entry 已实现；act2 3×3、act3 单人 2×4、8 类型与 15 回合 picks 均与 JS 一致。",
       "acceptance": [
         "act2 3 类 ×3 槽；act3 单人 2 类 ×4 槽",
         "每回合 type 可复现",
@@ -777,14 +777,14 @@
       "id": "GEN-04",
       "area": "gen",
       "title": "模板占位符替换、数量与时间窗",
-      "status": "missing",
+      "status": "done",
       "priority": "P0",
       "size": "L",
       "deps": [
         "GEN-03"
       ],
       "upstream": "waves.js templateSpawns / replacedCount",
-      "current": "直接使用模板占位敌人；没有 movement class 过滤、countFormula、timingFormula。",
+      "current": "template_spawns/replaced_count 已实现；占位符替换、飞行过滤、数量/时间窗与 JS 15 回合对拍一致。",
       "acceptance": [
         "N/E/S/NF/EF/SF 替换",
         "isFly 不匹配直接跳过",
@@ -815,7 +815,7 @@
       "id": "GEN-06",
       "area": "gen",
       "title": "规程版本生成差异（8 类型/单人 2×4/93 entries）",
-      "status": "missing",
+      "status": "done",
       "priority": "P1",
       "size": "S",
       "deps": [
@@ -823,7 +823,7 @@
         "GEN-04"
       ],
       "upstream": "factions.json generation act3；waves.js specialEnemyNumSingle/countSingle",
-      "current": "生成器尚未实现，差异未接入。",
+      "current": "act3 CRITIC/REBORN、specialEnemyNumSingle=2、countSingle=4 已通过 seed=1 全 15 回合对拍。",
       "acceptance": [
         "CRITIC/REBORN 类型",
         "specialEnemyNumSingle=2",
@@ -1308,14 +1308,14 @@
       "id": "TEST-03",
       "area": "test",
       "title": "出怪生成器对拍测试",
-      "status": "missing",
+      "status": "done",
       "priority": "P0",
       "size": "M",
       "deps": [
         "GEN-04"
       ],
       "upstream": "test/match/waves-crosscheck.test.js",
-      "current": "无 Python 生成器测试。",
+      "current": "tests/fixtures/upstream_act3_seed1.json 与 upstream_act2_seed42.json；Python 对拍全部 setup/picks/spawns。",
       "acceptance": [
         "same seed same stage/factions/type schedule/picks",
         "占位符替换/数量/时间对拍",
