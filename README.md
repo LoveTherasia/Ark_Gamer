@@ -38,7 +38,7 @@
 | 决策层 | 🟡 | 规则候选 + 真实波次 HP/ATK；LLM/RAG 待接入 |
 | 沙盒训练闭环 | 🟡 | 真实战斗结果 + 2 回合 bandit smoke test；策略质量未评估 |
 | 知识库 | ✅ | SQLite 实体/关系表，版本为强制检索条件 |
-| 战斗模拟器 | 🟡 | 30Hz 帧对齐、Hook Bus、地形/路线、敌人远程/前摇、技能充能/ON_DEPLOY/runtime kind、62 个子职业特质、14 个干员 kit、慢/冷/浮空/沉默/束缚/护盾/DoT；同回合 baseline 4/5、effects 5/5，完整 kit/触发规则仍待校准 |
+| 战斗模拟器 | 🟡 | 30Hz 帧对齐、Hook Bus、地形/路线、敌人远程/前摇、技能充能/ON_DEPLOY/runtime kind、62 个子职业特质、14 个干员 kit、召唤物 Token、慢/冷/浮空/沉默/束缚/护盾/DoT；同回合 baseline 4/5、effects 5/5，完整 kit/触发规则仍待校准 |
 | PC 端视觉/行为 | 🟡 | 坐标转换、命中测试、截图接口与 mss 基础后端；Raw Input/OCR 待阶段 3 |
 | 呈现层 | ✅ | Rich 终端输出；覆盖窗口待 P2 |
 

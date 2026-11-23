@@ -25,13 +25,14 @@ from .hooks import HookBus, HookEvent
 from .kits import Kit, SkillKit, build_kit, kitted_char_ids
 from .professions import ProfessionProfile, profile_for
 from .reference import NodeReferenceSimulator
-from .scenario import SimEnemy, SimOperator, SimScenario
+from .scenario import SimEnemy, SimOperator, SimScenario, SimTokenSpawn
 from .stronghold_scenario import (
     build_scenario_from_files,
     build_scenario_from_observation,
     melee_tiles_from_observation,
 )
 from .timing import TICKS_PER_SECOND, frame_seconds, ticks_for_seconds
+from .token_spawns import build_token_spawns
 from .wave_scenario import build_wave_scenario
 
 __all__ = [
@@ -51,11 +52,13 @@ __all__ = [
     "SimEnemy",
     "SimOperator",
     "SimScenario",
+    "SimTokenSpawn",
     "SkillKit",
     "build_generated_wave",
     "build_kit",
     "build_scenario_from_files",
     "build_scenario_from_observation",
+    "build_token_spawns",
     "build_wave_scenario",
     "compute_effective_stats",
     "derive_seed",

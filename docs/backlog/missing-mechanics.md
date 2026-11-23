@@ -409,7 +409,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P1` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-13`, `SIM-21`
   - 上游依据：SIM.md §2、§7；DATA.md tokens.json；content/tokens.js
-  - 当前状态：只有敌人技能用 enemy_key 生成简单子敌人；没有干员 token。
+  - 当前状态：已支持技能生成的干员 token：真实 tokens.json 属性、攻击/阻挡/被治疗、到期移除、刷新、skill_start/skill_end/attack 触发；已接入夕 S3、风丸 S2、耀骑士 S3、迷迭香 S3、罗比菈塔 S2。仍缺战前可部署召唤物、持有上限/召回、token 独立技能与死亡联动。
   - 验收：
     - [ ] token 作为独立单位生成，拥有属性/技能/天赋
     - [ ] 支持部署限制、持有上限、召回/死亡/再部署

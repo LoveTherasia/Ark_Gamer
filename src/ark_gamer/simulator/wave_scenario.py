@@ -21,6 +21,7 @@ from .effects import (
 from .enemy_generator import build_generated_wave, setup_match_waves
 from .professions import profile_for_traits
 from .scenario import SimEnemy, SimOperator, SimScenario
+from .token_spawns import build_token_spawns
 
 
 def _orthogonal_path(points: tuple[tuple[int, int], ...]) -> list[GridPosition]:
@@ -120,6 +121,11 @@ def make_operator(
         if isinstance(point, (list, tuple)) and len(point) >= 2
     ]
     char_id = str(raw.get("charId") or "")
+    token_spawns = (
+        build_token_spawns(data.tokens, char_id, skill.skill_id)
+        if apply_effects and skill is not None
+        else []
+    )
     return SimOperator(
         operator_id=chess_id,
         char_id=char_id,
@@ -184,6 +190,7 @@ def make_operator(
         sp_recovery=float(stats.get("spRecovery") or 1),
         skills=[skill] if skill is not None else [],
         talents=talents,
+        token_spawns=token_spawns,
     )
 
 

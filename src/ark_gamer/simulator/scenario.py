@@ -139,11 +139,37 @@ class SimEnemySkill(SchemaModel):
     bb: dict[str, Any] = Field(default_factory=dict)
 
 
+class SimTokenSpawn(SchemaModel):
+    """A token/summon created by an operator skill."""
+
+    token_id: str = Field(min_length=1)
+    name: str = ""
+    trigger: str = "skill_start"
+    skill_id: str = ""
+    count: int = Field(default=1, ge=1)
+    duration: float = Field(default=0.0, ge=0)
+    spawn_mode: str = "adjacent"
+    hp: float = Field(default=1, gt=0)
+    atk: float = Field(default=0, ge=0)
+    defense: float = Field(default=0, ge=0)
+    res: float = Field(default=0, ge=0, le=100)
+    block: int = Field(default=0, ge=0)
+    attack_interval: float = Field(default=1.0, gt=0)
+    range_offsets: list[tuple[int, int]] = Field(default_factory=list)
+    can_hit_fly: bool = False
+    damage_type: str = "phys"
+
+
 class SimOperator(SchemaModel):
     uid: int | None = Field(default=None, ge=0)
     operator_id: str = Field(min_length=1)
     char_id: str = ""
     name: str = ""
+    is_token: bool = False
+    token_id: str = ""
+    owner_operator_id: str = ""
+    expire_at: float = Field(default=-1.0)
+    token_spawns: list[SimTokenSpawn] = Field(default_factory=list)
     hp: float = Field(gt=0)
     atk: float = Field(ge=0)
     defense: float = Field(default=0, ge=0)

@@ -71,6 +71,7 @@ cli ──► sandbox ──► schemas
 | `simulator/professions.py` | 子职业特质表：62 个 subProfession，含对空/地面、溅射、治疗、自愈、闪避等 | 可用（长尾 partial） |
 | `simulator/hooks.py` | 战斗 Hook Bus（优先级/取消/payload/owner） | 可用 |
 | `simulator/kits.py` | 干员 Kit 注册表（按 charId）：天赋/技能/攻击 proc | 首批 14 个 |
+| `simulator/token_spawns.py` | 技能召唤物规则：skill_start/skill_end/attack、位置与真实 token 属性 | 5 个示例 |
 | `training/bandit.py` | 动作类型奖励加权策略 | smoke test |
 | `training/trajectory.py` | 训练轨迹 JSONL | 可用 |
 | `decision/features.py` | 决策特征 | 可用 |

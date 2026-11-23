@@ -979,6 +979,13 @@ class DeterministicBattleSimulator:
         def remove_operator(operator: _OperatorState) -> None:
             if operator not in operators:
                 return
+            if operator.spec.is_token:
+                for held in list(operator.blocked):
+                    held.blocked_by = None
+                operator.blocked.clear()
+                operators.remove(operator)
+                combat_events.add(f"token:expire:{operator.spec.token_id}")
+                return
             if operator.revive_chance > 0 and not operator.revive_used:
                 operator.revive_used = True
                 if rng.random() < operator.revive_chance:
@@ -1022,6 +1029,86 @@ class DeterministicBattleSimulator:
             remove_operator(operator)
             if before and operator not in operators:
                 bus.emit("operator_down", source=source, target=operator)
+
+        token_serial = 0
+
+        def spawn_tokens(
+            owner: _OperatorState,
+            trigger: str,
+            skill_id: str,
+            time_s: float,
+            target: _EnemyState | None = None,
+        ) -> None:
+            nonlocal token_serial
+            for spawn in owner.spec.token_spawns:
+                if spawn.trigger != trigger or spawn.skill_id != skill_id:
+                    continue
+                occupied = {state.spec.position.key() for state in operators}
+                if spawn.spawn_mode == "target" and target is not None:
+                    positions = [_current_tile(target)]
+                elif spawn.spawn_mode == "owner":
+                    positions = [owner.spec.position]
+                elif spawn.spawn_mode == "range":
+                    positions = [
+                        tile for tile in owner.spec.range_tiles if tile.key() not in occupied
+                    ]
+                else:
+                    candidates = []
+                    for d_row, d_col in ((0, 1), (-1, 0), (1, 0), (0, -1)):
+                        row = owner.spec.position.row + d_row
+                        col = owner.spec.position.col + d_col
+                        if row < 0 or col < 0:
+                            continue
+                        candidates.append(GridPosition(row=row, col=col))
+                    positions = [tile for tile in candidates if tile.key() not in occupied]
+                if not positions:
+                    positions = [owner.spec.position]
+                for index in range(spawn.count):
+                    tile = positions[index % len(positions)]
+                    existing = next(
+                        (
+                            state
+                            for state in operators
+                            if state.spec.is_token
+                            and state.spec.token_id == spawn.token_id
+                            and state.spec.position.key() == tile.key()
+                        ),
+                        None,
+                    )
+                    if existing is not None:
+                        if spawn.duration > 0:
+                            existing.spec.expire_at = time_s + frame_seconds(spawn.duration)
+                        existing.hp = existing.max_hp
+                        continue
+                    token_serial += 1
+                    spec = SimOperator(
+                        operator_id=f"{spawn.token_id}@{owner.spec.operator_id}#{token_serial}",
+                        name=spawn.name,
+                        is_token=True,
+                        token_id=spawn.token_id,
+                        owner_operator_id=owner.spec.operator_id,
+                        expire_at=(
+                            time_s + frame_seconds(spawn.duration) if spawn.duration > 0 else -1.0
+                        ),
+                        hp=spawn.hp,
+                        atk=spawn.atk,
+                        defense=spawn.defense,
+                        res=spawn.res,
+                        block=spawn.block,
+                        attack_interval=spawn.attack_interval,
+                        position=tile,
+                        range_offsets=spawn.range_offsets or [(0, 0)],
+                        direction=owner.spec.direction,
+                        can_hit_fly=spawn.can_hit_fly,
+                        damage_type=spawn.damage_type,
+                        sp_recovery=0.0,
+                    )
+                    state = _make_operator_state(spec)
+                    operators.append(state)
+                    all_states.append(state)
+                    bus.emit("spawn", side="operator", unit=state)
+                    bus.emit("deploy", source=state, time=time_s)
+                    combat_events.add(f"token:spawn:{spawn.token_id}")
 
         def gain_sp_on_damage(operator: _OperatorState) -> None:
             if _skill_is_active(operator, time_s):
@@ -1397,6 +1484,12 @@ class DeterministicBattleSimulator:
             skill: SimSkill,
             skill_kit: SkillKit | None,
         ) -> None:
+            spawn_tokens(
+                source,
+                "skill_start",
+                skill.skill_id,
+                time_s_state[0],
+            )
             if skill_kit is not None and skill_kit.immediate and skill_kit.burst is not None:
                 cast_burst(source, skill, skill_kit, time_s_state[0])
 
@@ -1506,6 +1599,13 @@ class DeterministicBattleSimulator:
                     enemy.dot_damage = 0.0
                     enemy.dot_until = -1.0
                     enemy.dot_source = None
+            for token in list(operators):
+                if (
+                    token.spec.is_token
+                    and token.spec.expire_at >= 0
+                    and time_s + 1e-9 >= token.spec.expire_at
+                ):
+                    remove_operator(token)
             for operator in list(operators):
                 if operator.hp <= 0:
                     continue
@@ -1519,6 +1619,13 @@ class DeterministicBattleSimulator:
                 active_now = _skill_is_active(operator, time_s)
                 if operator.skill_was_active and not active_now:
                     bus.emit("skill_end", source=operator, skill=operator.skill, time=time_s)
+                    if operator.skill is not None:
+                        spawn_tokens(
+                            operator,
+                            "skill_end",
+                            operator.skill.skill_id,
+                            time_s,
+                        )
                     kit = operator.kit
                     if operator.skill_kit is not None and operator.skill_kit.self_stun > 0:
                         operator.stun_until = max(
@@ -2083,6 +2190,14 @@ class DeterministicBattleSimulator:
                         damage_type=damage_type,
                         time=time_s,
                     )
+                    if active and skill is not None and selected:
+                        spawn_tokens(
+                            operator,
+                            "attack",
+                            skill.skill_id,
+                            time_s,
+                            selected[0] if selected[0] in enemies else None,
+                        )
 
                 if not active and skill is not None and skill.sp_type == "INCREASE_WHEN_ATTACK":
                     _gain_sp(operator, 1.0)

@@ -1,0 +1,108 @@
+"""Token/summon spawn rules for operator skills.
+
+Only the rules that can be expressed by the current deterministic engine are
+registered here: a token is a friendly unit with HP/ATK/DEF/RES, block count,
+range, attack interval and a lifetime.  Tokens spawned at the caster, adjacent
+free tiles, the caster's range or the attacked target are supported.
+
+Placeable summon decks (夜莺's phantoms, 白铁 platforms, ...) still need a
+pre-battle placement UI and are not part of this table yet.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .scenario import SimTokenSpawn
+
+# charId -> skillId -> spawn rule (without token stats)
+TOKEN_RULES: dict[str, dict[str, dict[str, Any]]] = {
+    "char_2015_dusk": {
+        # 夕 S3: each attack summons/refreshes 小自在 at the target tile.
+        "skchr_dusk_3": {
+            "token_id": "token_10015_dusk_drgn",
+            "trigger": "attack",
+            "duration": 25.0,
+            "spawn_mode": "target",
+        }
+    },
+    "char_4016_kazema": {
+        # 风丸 S2: summon the paper substitute next to her.
+        "skchr_kazema_2": {
+            "token_id": "token_10022_kazema_shadow",
+            "trigger": "skill_start",
+            "duration": 20.0,
+            "spawn_mode": "adjacent",
+        }
+    },
+    "char_1014_nearl2": {
+        # 耀骑士临光 S3: 耀阳 in an adjacent deployable ground tile.
+        "skchr_nearl2_3": {
+            "token_id": "token_10019_nearl2_sword",
+            "trigger": "skill_start",
+            "duration": 25.0,
+            "spawn_mode": "adjacent",
+        }
+    },
+    "char_391_rosmon": {
+        # 迷迭香 S3: two tactical equipment pieces in her range.
+        "skchr_rosmon_3": {
+            "token_id": "token_10012_rosmon_shield",
+            "trigger": "skill_start",
+            "count": 2,
+            "duration": 26.0,
+            "spawn_mode": "range",
+        }
+    },
+    "char_484_robrta": {
+        # 罗比菈塔 S2: at skill end she receives a styling machine.
+        "skchr_robrta_2": {
+            "token_id": "token_10018_robrta_mach",
+            "trigger": "skill_end",
+            "duration": 999.0,
+            "spawn_mode": "adjacent",
+        }
+    },
+}
+
+
+def build_token_spawns(
+    tokens_data: dict[str, Any],
+    char_id: str,
+    skill_id: str,
+) -> list[SimTokenSpawn]:
+    """Build token spawn descriptors for the selected operator skill."""
+
+    rule = TOKEN_RULES.get(char_id, {}).get(skill_id)
+    if not rule:
+        return []
+    token_id = str(rule["token_id"])
+    raw = tokens_data.get(token_id)
+    if not isinstance(raw, dict):
+        return []
+    stats = raw.get("stats") or {}
+    range_grid = raw.get("rangeGrid") or [[0, 0]]
+    return [
+        SimTokenSpawn(
+            token_id=token_id,
+            name=str(raw.get("name") or token_id),
+            trigger=str(rule.get("trigger") or "skill_start"),
+            skill_id=skill_id,
+            count=int(rule.get("count") or 1),
+            duration=float(rule.get("duration") or 0.0),
+            spawn_mode=str(rule.get("spawn_mode") or "adjacent"),
+            hp=float(stats.get("maxHp") or 1),
+            atk=float(stats.get("atk") or 0),
+            defense=float(stats.get("def") or 0),
+            res=float(stats.get("res") or 0),
+            block=int(stats.get("blockCnt") or 0),
+            attack_interval=float(stats.get("bat") or 1.0),
+            range_offsets=[
+                (int(point[0]), int(point[1]))
+                for point in range_grid
+                if isinstance(point, (list, tuple)) and len(point) >= 2
+            ],
+            can_hit_fly=bool(raw.get("canHitFly")),
+            damage_type=str(raw.get("dmgType") or "phys"),
+        )
+    ]

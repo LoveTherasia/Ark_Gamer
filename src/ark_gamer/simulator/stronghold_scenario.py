@@ -25,6 +25,7 @@ from .effects import (
 )
 from .professions import profile_for_traits
 from .scenario import SimEnemy, SimOperator, SimScenario
+from .token_spawns import build_token_spawns
 
 
 def _read_json(path: Path) -> Any:
@@ -195,6 +196,7 @@ def build_scenario_from_observation(
     items_data = _read_json(root / "items.json") if (root / "items.json").exists() else {}
     bonds_data = _read_json(root / "bonds.json") if (root / "bonds.json").exists() else {}
     bands_data = _read_json(root / "bands.json") if (root / "bands.json").exists() else {}
+    tokens_data = _read_json(root / "tokens.json") if (root / "tokens.json").exists() else {}
     version = detect_version(root, config=config)
 
     field = raw.get("field") or {}
@@ -231,6 +233,11 @@ def build_scenario_from_observation(
             for point in (trait_raw.get("rangeGrid") or [])
             if isinstance(point, (list, tuple)) and len(point) >= 2
         ]
+        token_spawns = (
+            build_token_spawns(tokens_data, char_id, skill.skill_id)
+            if apply_effects and skill is not None
+            else []
+        )
         operators.append(
             SimOperator(
                 uid=piece.get("uid"),
@@ -303,6 +310,7 @@ def build_scenario_from_observation(
                 sp_recovery=float(stats.get("spRecovery") or 1.0),
                 skills=[skill] if skill is not None else [],
                 talents=talents,
+                token_spawns=token_spawns,
                 equipment=_piece_equipment(piece, items_data) if apply_effects else [],
                 bonds=(
                     _piece_bonds(
