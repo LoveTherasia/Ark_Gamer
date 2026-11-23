@@ -22,19 +22,21 @@ def _operator(*, interval: float = 1.2) -> SimOperator:
     )
 
 
-def _enemy() -> SimEnemy:
-    return SimEnemy(
-        enemy_id="enemy",
-        hp=100000,
-        atk=0,
-        speed=0,
-        count=1,
-        path=[
+def _enemy(**kwargs) -> SimEnemy:
+    defaults = {
+        "enemy_id": "enemy",
+        "hp": 100000,
+        "atk": 0,
+        "speed": 0,
+        "count": 1,
+        "path": [
             GridPosition(row=0, col=3),
             GridPosition(row=0, col=2),
             GridPosition(row=0, col=1),
         ],
-    )
+    }
+    defaults.update(kwargs)
+    return SimEnemy(**defaults)
 
 
 def test_frame_rounding() -> None:
@@ -61,6 +63,89 @@ def test_attack_times_are_frame_aligned() -> None:
     assert times[0] == 0.0
     assert times[1] == pytest.approx(38 / 30)
     assert times[2] == pytest.approx(76 / 30)
+
+
+def test_enemy_actions_settle_before_ally_actions_and_the_tick_hook() -> None:
+    operator = _operator(interval=10)
+    operator.atk = 10
+    enemy = _enemy(
+        hp=1000,
+        atk=10,
+        range_radius=3,
+        apply_way="RANGED",
+        attack_interval=10,
+    )
+    order: list[str] = []
+    tick_state: list[tuple[float, float]] = []
+    bus = HookBus()
+
+    def on_damaged(event) -> None:
+        source = event.get("source")
+        spec = getattr(source, "spec", None)
+        if spec is not None and hasattr(spec, "enemy_id"):
+            order.append("enemy_damage")
+
+    def on_tick(event) -> None:
+        order.append("tick")
+        if event["time"] == 0.0:
+            tick_state.append((event["operators"][0].hp, event["enemies"][0].hp))
+
+    bus.on("damaged", on_damaged)
+    bus.on("after_attack", lambda event: order.append("ally_attack"))
+    bus.on("tick", on_tick)
+    scenario = SimScenario(
+        scenario_id="frame-order",
+        life=5,
+        max_time_s=0.1,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert order[:3] == ["enemy_damage", "ally_attack", "tick"]
+    assert tick_state
+    operator_hp, enemy_hp = tick_state[0]
+    assert operator_hp < 1000
+    assert enemy_hp < 1000
+
+
+def test_enemy_windup_strike_lands_on_a_frame() -> None:
+    operator = _operator(interval=100)
+    operator.hp = 10000
+    operator.atk = 0
+    enemy = _enemy(
+        hp=1000,
+        atk=100,
+        range_radius=3,
+        apply_way="RANGED",
+        attack_interval=10,
+        attack_windup=0.2,
+    )
+    strikes: list[int] = []
+    frames: list[float] = []
+    bus = HookBus()
+
+    def on_damaged(event) -> None:
+        source = event.get("source")
+        spec = getattr(source, "spec", None)
+        if spec is not None and hasattr(spec, "enemy_id"):
+            strikes.append(len(frames))
+
+    def on_tick(event) -> None:
+        frames.append(event["time"])
+
+    bus.on("damaged", on_damaged)
+    bus.on("tick", on_tick)
+    scenario = SimScenario(
+        scenario_id="windup-frame",
+        life=5,
+        max_time_s=0.4,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert strikes
+    assert strikes[0] == 6
+    assert frames[6] == pytest.approx(0.2)
 
 
 def test_skill_duration_ends_on_a_frame() -> None:

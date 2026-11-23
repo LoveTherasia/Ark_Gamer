@@ -193,6 +193,9 @@ class _EnemyState:
     row: float = 0.0
     col: float = 0.0
     off_path: bool = False
+    repath: list[GridPosition] = field(default_factory=list)
+    repath_index: int = 0
+    repath_failed: bool = False
     unbalance_until: float = -1.0
     next_attack: float = 0.0
     damage_taken_mult: float = 1.0
@@ -263,6 +266,87 @@ def _damage(
     if damage_type == "arts":
         return max(attack * (1.0 - res / 100.0), attack * 0.05)
     return max(attack - defense, attack * 0.05)
+
+
+def find_terrain_path(
+    start_row: int,
+    start_col: int,
+    goal_row: int,
+    goal_col: int,
+    terrain: list[str],
+    flying: bool = False,
+) -> list[GridPosition]:
+    """Shortest 4-direction path over the static terrain map.
+
+    The path avoids ``#`` for ground units.  An empty terrain map or a flying
+    unit only checks the rectangle bounds.  A body standing between tiles (or
+    pushed into a wall corner) snaps to the nearest passable cell before the
+    search, so displacement can always route back to the track.  Returns an
+    empty list when no path exists.
+    """
+
+    if not terrain:
+        return [GridPosition(row=goal_row, col=goal_col)]
+    rows = len(terrain)
+    cols = max((len(row) for row in terrain), default=0)
+
+    def passable(row: int, col: int) -> bool:
+        if row < 0 or col < 0 or row >= rows or col >= cols:
+            return False
+        if col >= len(terrain[row]):
+            return False
+        return True if flying else terrain[row][col] != "#"
+
+    def nearest_passable(row: int, col: int) -> tuple[int, int] | None:
+        best: tuple[int, int, int] | None = None
+        for candidate_row in range(rows):
+            line = terrain[candidate_row]
+            for candidate_col in range(len(line)):
+                if not passable(candidate_row, candidate_col):
+                    continue
+                distance = abs(candidate_row - row) + abs(candidate_col - col)
+                key = (distance, candidate_row, candidate_col)
+                if best is None or key < best:
+                    best = key
+        return None if best is None else (best[1], best[2])
+
+    if not passable(goal_row, goal_col):
+        return []
+    if not passable(start_row, start_col):
+        nearest = nearest_passable(start_row, start_col)
+        if nearest is None:
+            return []
+        start_row, start_col = nearest
+    start = (start_row, start_col)
+    goal = (goal_row, goal_col)
+    if start == goal:
+        return [GridPosition(row=goal_row, col=goal_col)]
+    previous: dict[tuple[int, int], tuple[int, int] | None] = {start: None}
+    queue = [start]
+    head = 0
+    while head < len(queue) and goal not in previous:
+        row, col = queue[head]
+        head += 1
+        for next_row, next_col in (
+            (row + 1, col),
+            (row, col + 1),
+            (row - 1, col),
+            (row, col - 1),
+        ):
+            point = (next_row, next_col)
+            if point in previous or not passable(next_row, next_col):
+                continue
+            previous[point] = (row, col)
+            queue.append(point)
+    if goal not in previous:
+        return []
+    path: list[GridPosition] = []
+    cursor: tuple[int, int] | None = goal
+    while cursor is not None:
+        path.append(GridPosition(row=cursor[0], col=cursor[1]))
+        cursor = previous[cursor]
+    path.reverse()
+    return path
 
 
 def _current_tile(enemy: _EnemyState):
@@ -638,6 +722,16 @@ def _operator_disabled(state: _OperatorState, time_s: float) -> bool:
     )
 
 
+def _operator_can_block(state: _OperatorState, time_s: float) -> bool:
+    """Stun and freeze do not free the enemies an operator holds."""
+
+    return not (
+        time_s + 1e-9 < state.sleep_until
+        or time_s + 1e-9 < state.fear_until
+        or time_s + 1e-9 < state.levitate_until
+    )
+
+
 def _enemy_disabled(state: _EnemyState, time_s: float) -> bool:
     return (
         time_s + 1e-9 < state.stun_until
@@ -646,6 +740,23 @@ def _enemy_disabled(state: _EnemyState, time_s: float) -> bool:
         or time_s + 1e-9 < state.fear_until
         or time_s + 1e-9 < state.levitate_until
         or time_s + 1e-9 < state.unbalance_until
+    )
+
+
+def _enemy_keeps_block(state: _EnemyState, time_s: float) -> bool:
+    """Whether the enemy can still be blocked while its action is disabled.
+
+    Stun, freeze and unbalance stop movement and attacks but do not free the
+    enemy from blocking (SIM.md §1.2; ai.js ``updateEnemy``).  Sleep, fear,
+    levitate and ``unblockable`` do.
+    """
+
+    if state.spec.unblockable:
+        return False
+    return not (
+        time_s + 1e-9 < state.sleep_until
+        or time_s + 1e-9 < state.fear_until
+        or time_s + 1e-9 < state.levitate_until
     )
 
 
@@ -1324,8 +1435,26 @@ class DeterministicBattleSimulator:
             if moved > 1e-9:
                 enemy.off_path = True
                 enemy.progress = float(nearest_path_index(enemy))
+                target_index = min(
+                    int(enemy.progress) + 1,
+                    len(enemy.spec.path) - 1,
+                )
+                goal = enemy.spec.path[target_index]
+                route = find_terrain_path(
+                    round(enemy.row),
+                    round(enemy.col),
+                    goal.row,
+                    goal.col,
+                    scenario.terrain,
+                    enemy.spec.flying,
+                )
+                enemy.repath = route
+                enemy.repath_index = 1 if len(route) > 1 else 0
+                enemy.repath_failed = False
                 combat_events.add(f"displace:{reason}")
                 combat_events.add("displace:repath")
+                if route:
+                    combat_events.add(f"displace:repath-path:{len(route)}")
             if blocked is not None:
                 enemy.stun_until = max(
                     enemy.stun_until,
@@ -2536,29 +2665,12 @@ class DeterministicBattleSimulator:
         dt = scenario.tick_s
         while time_s <= scenario.max_time_s + 1e-9:
             time_s_state[0] = time_s
-            bus.emit("tick", time=time_s, operators=operators, enemies=enemies)
-            for enemy in list(enemies):
-                _expire_enemy_buff(enemy, time_s)
-                _expire_enemy_debuffs(enemy, time_s)
-                if (
-                    enemy.dot_damage > 0
-                    and enemy.dot_source is not None
-                    and time_s + 1e-6 >= enemy.dot_next
-                    and time_s <= enemy.dot_until + 1e-9
-                ):
-                    damage_enemy(
-                        enemy.dot_source,
-                        enemy,
-                        enemy.dot_damage,
-                        enemy.dot_damage_type,
-                        time_s,
-                    )
-                    enemy.dot_next = round(enemy.dot_next + enemy.dot_interval, 10)
-                    combat_events.add("dot:tick")
-                if enemy.dot_until >= 0 and time_s > enemy.dot_until + 1e-9:
-                    enemy.dot_damage = 0.0
-                    enemy.dot_until = -1.0
-                    enemy.dot_source = None
+            # Tick order (SIM.md §1), limited to phases this simulator models:
+            # timers/spawns -> buffs -> enemies (attack, move, block)
+            # -> allies (skill tick, attack) -> tick hook -> end checks.
+            # DP, projectile flight and auto-redeploy remain separate backlog items.
+            #
+            # Scheduled timers, token expiry and spawns.
             for token in list(operators):
                 if (
                     token.spec.is_token
@@ -2708,6 +2820,29 @@ class DeterministicBattleSimulator:
                         combat_events.add("status:stun")
                 combat_events.add(f"token:trap:{token.spec.token_id}")
                 remove_operator(token)
+            # Buffs: enemy status expiry, DoT, friendly auras, HP regen and fixed zones.
+            for enemy in list(enemies):
+                _expire_enemy_buff(enemy, time_s)
+                _expire_enemy_debuffs(enemy, time_s)
+                if (
+                    enemy.dot_damage > 0
+                    and enemy.dot_source is not None
+                    and time_s + 1e-6 >= enemy.dot_next
+                    and time_s <= enemy.dot_until + 1e-9
+                ):
+                    damage_enemy(
+                        enemy.dot_source,
+                        enemy,
+                        enemy.dot_damage,
+                        enemy.dot_damage_type,
+                        time_s,
+                    )
+                    enemy.dot_next = round(enemy.dot_next + enemy.dot_interval, 10)
+                    combat_events.add("dot:tick")
+                if enemy.dot_until >= 0 and time_s > enemy.dot_until + 1e-9:
+                    enemy.dot_damage = 0.0
+                    enemy.dot_until = -1.0
+                    enemy.dot_source = None
             for ally in operators:
                 ally.aura_atk_pct = 0.0
                 ally.aura_def_pct = 0.0
@@ -2777,6 +2912,40 @@ class DeterministicBattleSimulator:
                     ally.aura_regen_ratio += aura.aura_regen_ratio
                     if aura.aura_sp_recovery > 0:
                         _gain_sp(ally, aura.aura_sp_recovery * dt)
+
+            # HP regeneration belongs to the buff phase and settles before enemies act.
+            for operator in list(operators):
+                if operator.hp <= 0:
+                    continue
+                regen = (
+                    operator.hp_regen
+                    + operator.hp_regen_ratio * operator.max_hp
+                    + operator.aura_regen_ratio * operator.max_hp
+                )
+                active_regen = _skill_is_active(operator, time_s)
+                if active_regen and operator.skill is not None:
+                    regen += operator.skill.hp_regen
+                    regen += operator.skill.hp_regen_ratio * operator.max_hp
+                    if operator.skill_kit is not None:
+                        regen += operator.skill_kit.hp_regen
+                        regen += operator.skill_kit.hp_regen_ratio * operator.max_hp
+                if regen > 0:
+                    operator.hp = min(operator.max_hp, operator.hp + regen * dt)
+
+            # Range-based healing auras are part of the same buff phase.
+            for operator in list(operators):
+                if operator.hp <= 0 or operator.spec.aura_regen_ratio <= 0:
+                    continue
+                amount = operator.atk * operator.spec.aura_regen_ratio * dt
+                if amount <= 0:
+                    continue
+                keys = {tile.key() for tile in _operator_range(operator, time_s)}
+                for ally in operators:
+                    if ally.hp > 0 and ally.spec.position.key() in keys and ally.hp < ally.max_hp:
+                        ally.hp = min(ally.max_hp, ally.hp + amount)
+                        record_token_healing(ally, amount)
+                        combat_events.add("trait:aura-regen")
+
             for operator in operators:
                 if operator.hp <= 0 or operator.spec.is_token:
                     continue
@@ -2875,6 +3044,155 @@ class DeterministicBattleSimulator:
                                 )
                                 combat_events.add("kit:zone-heal")
                     combat_events.add("kit:zone-pulse")
+            # Enemies: attack, then move along the route, then acquire blocks.
+            for enemy in list(enemies):
+                if enemy.spawn_at > time_s + 1e-9:
+                    continue
+                if _enemy_disabled(enemy, time_s):
+                    continue
+                if time_s + 1e-9 < enemy.disarm_until:
+                    enemy.next_attack = time_s
+                    continue
+                enemy_target = enemy.pending_target
+                if enemy_target is not None:
+                    if (
+                        enemy_target not in operators
+                        or enemy_target.hp <= 0
+                        or not _enemy_target_in_range(enemy, enemy_target)
+                    ):
+                        enemy.pending_target = None
+                        continue
+                    if time_s + 1e-6 < enemy.pending_strike_at:
+                        continue
+                    strike_enemy(enemy, enemy_target, time_s)
+                    enemy.pending_target = None
+                    enemy.next_attack = time_s + frame_seconds(enemy.interval)
+                    continue
+                if time_s + 1e-6 < enemy.next_attack:
+                    continue
+                enemy_target = _enemy_target(enemy, operators)
+                if enemy_target is None:
+                    continue
+                if enemy.spec.attack_windup > 0:
+                    enemy.pending_target = enemy_target
+                    enemy.pending_strike_at = time_s + enemy.spec.attack_windup
+                    continue
+                strike_enemy(enemy, enemy_target, time_s)
+                enemy.next_attack = time_s + frame_seconds(enemy.interval)
+
+            for enemy in list(enemies):
+                if enemy.spawn_at > time_s + 1e-9:
+                    continue
+                if enemy.blocked_by is not None or enemy.pending_target is not None:
+                    continue
+                if _enemy_disabled(enemy, time_s):
+                    continue
+                if time_s + 1e-9 < enemy.bind_until:
+                    continue
+                if (
+                    enemy.spec.apply_way != "MELEE"
+                    and enemy.spec.range_radius > 0
+                    and _enemy_target(enemy, operators) is not None
+                ):
+                    continue
+                path_end = len(enemy.spec.path) - 1
+                step = enemy.speed * _enemy_move_multiplier(enemy, time_s) * dt
+                if enemy.off_path:
+                    target_index = min(int(enemy.progress) + 1, path_end)
+                    path_target = enemy.spec.path[target_index]
+                    if not enemy.repath and not enemy.repath_failed:
+                        enemy.repath = find_terrain_path(
+                            round(enemy.row),
+                            round(enemy.col),
+                            path_target.row,
+                            path_target.col,
+                            scenario.terrain,
+                            enemy.spec.flying,
+                        )
+                        enemy.repath_index = 1 if len(enemy.repath) > 1 else 0
+                        if not enemy.repath and scenario.terrain:
+                            enemy.repath_failed = True
+                            combat_events.add("displace:repath-blocked")
+                    if enemy.repath and enemy.repath_index < len(enemy.repath):
+                        waypoint = enemy.repath[enemy.repath_index]
+                        delta_row = waypoint.row - enemy.row
+                        delta_col = waypoint.col - enemy.col
+                        distance = math.hypot(delta_row, delta_col)
+                        if distance <= max(step, 1e-6):
+                            enemy.row = float(waypoint.row)
+                            enemy.col = float(waypoint.col)
+                            enemy.repath_index += 1
+                        else:
+                            enemy.row += delta_row / distance * step
+                            enemy.col += delta_col / distance * step
+                    if (
+                        enemy.repath
+                        and enemy.repath_index >= len(enemy.repath)
+                        and math.hypot(
+                            enemy.row - path_target.row,
+                            enemy.col - path_target.col,
+                        )
+                        <= 1e-6
+                    ):
+                        enemy.row = float(path_target.row)
+                        enemy.col = float(path_target.col)
+                        enemy.progress = float(target_index)
+                        enemy.off_path = False
+                        enemy.repath.clear()
+                        enemy.repath_index = 0
+                        enemy.repath_failed = False
+                        combat_events.add("displace:repath-complete")
+                else:
+                    enemy.progress += step
+                    sync_body_from_progress(enemy)
+                if not enemy.off_path and enemy.progress >= path_end - 1e-9:
+                    enemies.remove(enemy)
+                    count, damage_sum = leaks.get(enemy.spec.enemy_id, (0, 0))
+                    leaks[enemy.spec.enemy_id] = (
+                        count + 1,
+                        damage_sum + enemy.spec.leak_damage,
+                    )
+                    life = max(0, life - enemy.spec.leak_damage)
+                    bus.emit("leak", enemy=enemy, life_lost=enemy.spec.leak_damage)
+
+            for enemy in list(enemies):
+                if enemy.spawn_at > time_s + 1e-9:
+                    continue
+                if enemy.blocked_by is not None or enemy.pending_target is not None:
+                    continue
+                if not _enemy_keeps_block(enemy, time_s):
+                    continue
+                for operator in operators:
+                    if operator.hp <= 0 or operator.block <= 0:
+                        continue
+                    if enemy.spec.flying and not operator.spec.block_fly:
+                        continue
+                    tile = _current_tile(enemy)
+                    radius = 0.8944 if enemy.spec.flying else 0.7071
+                    if (
+                        math.hypot(
+                            tile.row - operator.spec.position.row,
+                            tile.col - operator.spec.position.col,
+                        )
+                        > radius
+                    ):
+                        continue
+                    used = sum(max(1, held.spec.block_weight) for held in operator.blocked)
+                    if used + max(1, enemy.spec.block_weight) > operator.block:
+                        continue
+                    enemy.blocked_by = operator
+                    operator.blocked.append(enemy)
+                    break
+
+            for operator in operators:
+                for held in list(operator.blocked):
+                    if not _enemy_keeps_block(held, time_s):
+                        release(held)
+                if not _operator_can_block(operator, time_s):
+                    for held in list(operator.blocked):
+                        release(held)
+
+            # Allies: skill tick (activation, expiry, drain) then attacks.
             for operator in list(operators):
                 if operator.hp <= 0:
                     continue
@@ -2928,19 +3246,6 @@ class DeterministicBattleSimulator:
                     and not _skill_is_active(operator, time_s)
                 ):
                     _gain_sp(operator, operator.sp_recovery * dt)
-                regen = (
-                    operator.hp_regen
-                    + operator.hp_regen_ratio * operator.max_hp
-                    + operator.aura_regen_ratio * operator.max_hp
-                )
-                if active_now and operator.skill is not None:
-                    regen += operator.skill.hp_regen
-                    regen += operator.skill.hp_regen_ratio * operator.max_hp
-                    if operator.skill_kit is not None:
-                        regen += operator.skill_kit.hp_regen
-                        regen += operator.skill_kit.hp_regen_ratio * operator.max_hp
-                if regen > 0 and operator.hp > 0:
-                    operator.hp = min(operator.max_hp, operator.hp + regen * dt)
                 if (
                     active_now
                     and operator.hp > 0
@@ -2978,19 +3283,6 @@ class DeterministicBattleSimulator:
                             operator.shield,
                             operator.shield_initial * remaining,
                         )
-                if operator.spec.aura_regen_ratio > 0:
-                    amount = operator.atk * operator.spec.aura_regen_ratio * dt
-                    if amount > 0:
-                        keys = {tile.key() for tile in _operator_range(operator, time_s)}
-                        for ally in operators:
-                            if (
-                                ally.hp > 0
-                                and ally.spec.position.key() in keys
-                                and ally.hp < ally.max_hp
-                            ):
-                                ally.hp = min(ally.max_hp, ally.hp + amount)
-                                record_token_healing(ally, amount)
-                                combat_events.add("trait:aura-regen")
                 if operator.spec.ramp_max > 0 and operator.spec.ramp_time > 0 and not active_now:
                     operator.ramp_accum += dt
                     if operator.ramp_accum >= 1.0:
@@ -3018,45 +3310,7 @@ class DeterministicBattleSimulator:
                     operator.block = max(0, operator.spec.block)
                     combat_events.add("trait:doll-return")
 
-            for enemy in list(enemies):
-                if enemy.spawn_at > time_s + 1e-9:
-                    continue
-                if enemy.blocked_by is not None or enemy.pending_target is not None:
-                    continue
-                if _enemy_disabled(enemy, time_s):
-                    continue
-                if enemy.spec.unblockable:
-                    continue
-                for operator in operators:
-                    if operator.hp <= 0 or operator.block <= 0:
-                        continue
-                    if enemy.spec.flying and not operator.spec.block_fly:
-                        continue
-                    tile = _current_tile(enemy)
-                    radius = 0.8944 if enemy.spec.flying else 0.7071
-                    if (
-                        math.hypot(
-                            tile.row - operator.spec.position.row,
-                            tile.col - operator.spec.position.col,
-                        )
-                        > radius
-                    ):
-                        continue
-                    used = sum(max(1, held.spec.block_weight) for held in operator.blocked)
-                    if used + max(1, enemy.spec.block_weight) > operator.block:
-                        continue
-                    enemy.blocked_by = operator
-                    operator.blocked.append(enemy)
-                    break
-
-            for operator in operators:
-                for held in list(operator.blocked):
-                    if _enemy_disabled(held, time_s) or held.spec.unblockable:
-                        release(held)
-                if _operator_disabled(operator, time_s):
-                    for held in list(operator.blocked):
-                        release(held)
-
+            # Ally attacks are settled after enemy actions in the same frame.
             for operator in list(operators):
                 if operator.hp <= 0:
                     continue
@@ -3679,41 +3933,6 @@ class DeterministicBattleSimulator:
                     operator.burst_pending = False
                 operator.next_attack += frame_seconds(_current_interval(operator, time_s))
 
-            for enemy in list(enemies):
-                if enemy.spawn_at > time_s + 1e-9:
-                    continue
-                if _enemy_disabled(enemy, time_s):
-                    continue
-                if time_s + 1e-9 < enemy.disarm_until:
-                    enemy.next_attack = time_s
-                    continue
-                enemy_target = enemy.pending_target
-                if enemy_target is not None:
-                    if (
-                        enemy_target not in operators
-                        or enemy_target.hp <= 0
-                        or not _enemy_target_in_range(enemy, enemy_target)
-                    ):
-                        enemy.pending_target = None
-                        continue
-                    if time_s + 1e-6 < enemy.pending_strike_at:
-                        continue
-                    strike_enemy(enemy, enemy_target, time_s)
-                    enemy.pending_target = None
-                    enemy.next_attack = time_s + frame_seconds(enemy.interval)
-                    continue
-                if time_s + 1e-6 < enemy.next_attack:
-                    continue
-                enemy_target = _enemy_target(enemy, operators)
-                if enemy_target is None:
-                    continue
-                if enemy.spec.attack_windup > 0:
-                    enemy.pending_target = enemy_target
-                    enemy.pending_strike_at = time_s + enemy.spec.attack_windup
-                    continue
-                strike_enemy(enemy, enemy_target, time_s)
-                enemy.next_attack = time_s + frame_seconds(enemy.interval)
-
             for operator in list(operators):
                 if operator.hp <= 0:
                     continue
@@ -3723,52 +3942,9 @@ class DeterministicBattleSimulator:
                         handle_lethal(operator, operator, time_s)
 
             for enemy in list(enemies):
-                if enemy.spawn_at > time_s + 1e-9:
-                    continue
-                if enemy.blocked_by is not None or enemy.pending_target is not None:
-                    continue
-                if _enemy_disabled(enemy, time_s):
-                    continue
-                if time_s + 1e-9 < enemy.bind_until:
-                    continue
-                if (
-                    enemy.spec.apply_way != "MELEE"
-                    and enemy.spec.range_radius > 0
-                    and _enemy_target(enemy, operators) is not None
-                ):
-                    continue
-                path_end = len(enemy.spec.path) - 1
-                if enemy.off_path:
-                    target_index = min(int(enemy.progress) + 1, path_end)
-                    path_target = enemy.spec.path[target_index]
-                    delta_row = path_target.row - enemy.row
-                    delta_col = path_target.col - enemy.col
-                    distance = math.hypot(delta_row, delta_col)
-                    step = enemy.speed * _enemy_move_multiplier(enemy, time_s) * dt
-                    if distance <= max(step, 1e-6):
-                        enemy.row = float(path_target.row)
-                        enemy.col = float(path_target.col)
-                        enemy.progress = float(target_index)
-                        enemy.off_path = False
-                        combat_events.add("displace:repath-complete")
-                    else:
-                        enemy.row += delta_row / distance * step
-                        enemy.col += delta_col / distance * step
-                else:
-                    enemy.progress += enemy.speed * _enemy_move_multiplier(enemy, time_s) * dt
-                    sync_body_from_progress(enemy)
-                if not enemy.off_path and enemy.progress >= path_end - 1e-9:
-                    enemies.remove(enemy)
-                    count, damage_sum = leaks.get(enemy.spec.enemy_id, (0, 0))
-                    leaks[enemy.spec.enemy_id] = (
-                        count + 1,
-                        damage_sum + enemy.spec.leak_damage,
-                    )
-                    life = max(0, life - enemy.spec.leak_damage)
-                    bus.emit("leak", enemy=enemy, life_lost=enemy.spec.leak_damage)
-
-            for enemy in list(enemies):
                 tick_rupture(enemy, time_s)
+            # The tick hook observes the fully settled frame, then end checks run.
+            bus.emit("tick", time=time_s, operators=operators, enemies=enemies)
 
             pending = any(enemy.spawn_at > time_s + 1e-9 for enemy in enemies)
             if not enemies and not pending:

@@ -53,8 +53,7 @@ target_priority = "heaviest"
 
 ### 阻挡
 
-仍使用 `block` 数量阻挡，没有 blockWeight 扣减；
-`staticBody` 只影响位移。
+阻挡使用真实 `blockCnt` 作为 `blockWeight` 累加，`staticBody` 只影响位移。
 
 ## 3. 推/拉公式
 
@@ -106,8 +105,11 @@ unbalance_until
 
 - `row/col` 是真实身体位置；
 - 攻击、阻挡、范围判断使用身体所在格；
-- 移动阶段会重新计算最近路径点并走回路径；
-- 回到路径后记录 `displace:repath-complete`。
+- 移动阶段会从当前位置在静态地形上 BFS 出一条回到路径的 4 方向路线；
+- 路线终点是最近路径点的下一个路径点；
+- 如果四舍五入后的起点落在墙内，会自动吸附到最近可通行格；
+- 回到路径后写回 `progress` 并记录 `displace:repath-complete`；
+- 无可行路线时记录 `displace:repath-blocked`，不穿墙。
 
 ### 地形
 
@@ -120,6 +122,9 @@ unbalance_until
 
 `build_wave_scenario` 在拿到真实 stage 时从 `BattleGrid.groundPassable`
 生成。没有 terrain 的场景按“边界内均可通行”处理。
+
+当前只处理静态地形；障碍变化不在本轮范围内。重寻路不会穿过 `#`，
+且不考虑箱子被破坏后的路线变化。
 
 位移逐 0.1 格推进：
 
@@ -150,7 +155,8 @@ unbalance_until
 - 不移动；
 - 不开始普通攻击；
 - 已预定的攻击前摇取消；
-- 记录 `status:unbalance`。
+- 记录 `status:unbalance`；
+- 仍可被阻挡；位移落点在下一个阻挡阶段即可被附近的干员接住。
 
 ### 位移伤害
 
@@ -230,7 +236,9 @@ displace:pull
 displace:force:<level>
 displace:static
 displace:repath
+displace:repath-path:<n>
 displace:repath-complete
+displace:repath-blocked
 displace:blocked:wall
 displace:blocked:body
 displace:slide
@@ -244,10 +252,10 @@ status:unbalance
 ## 6. 测试
 
 ```text
-pytest: 213 passed
+pytest: 220 passed
 ruff check: All checks passed
-ruff format --check: 134 files already formatted
-mypy: Success
+ruff format --check: 137 files already formatted
+mypy deterministic.py/battle_grid.py: Success
 ```
 
 覆盖：
@@ -257,7 +265,9 @@ mypy: Success
 - 歌蕾蒂娅拉拽；
 - 攻城手优先攻击最重敌人；
 - 推入墙、撞人停止并眩晕；
-- 位移后路径重算并回到路径；
+- 位移后按静态地形重寻路并回到路径；
+- 位移后的下一帧在真实身体位置被阻挡；
+- 起点在墙内时吸附最近可通行格，目标被墙隔断时返回空路线；
 - 失衡与攻击打断；
 - 位移伤害；
 - 温蒂 S3 移动创伤持续伤害；
@@ -267,5 +277,7 @@ mypy: Success
 ## 7. 仍缺
 
 - 撞墙/撞人的数据驱动眩晕时长与撞人连锁；
-- 位移途中的动态障碍；
+- 障碍变化（箱子破坏、装置出现）后的重寻路，本轮明确不处理；
+- 恐惧/诱导产生的位移与回路径（SIM-29）；
+- 官方路线平滑（Bresenham）与多地图 golden test（SIM-03）；
 - 传送、路径改写（明确不实现）。

@@ -26,7 +26,7 @@
       "size": "XL",
       "deps": [],
       "upstream": "SIM.md §1、§4；server/sim/constants.js TICK",
-      "current": "SimScenario.tick_s 默认已改为 1/30 秒；帧顺序、攻击间隔边界和对齐测试仍未完成。",
+      "current": "SimScenario.tick_s 默认 1/30 秒；主循环已按 SIM.md 的 tick 顺序排列模型内阶段（定时器/生成 → buff/回复 → 敌人攻击/移动/阻挡 → 干员技能/攻击 → tick hook → 结束判定），并有敌人先于干员、tick 最后、前摇对齐与重复运行测试；弹道飞行、DP、自动再部署仍未接入，因此保持 partial。",
       "acceptance": [
         "默认战斗步长为 1/30 游戏秒，可配置但测试固定 30Hz",
         "攻击间隔 1.2s 得到 36 tick，1.25s 得到 38 tick，攻击不早/不晚一帧",
@@ -64,7 +64,7 @@
         "SIM-04"
       ],
       "upstream": "SIM.md §1.2；research 08 §3.4；server/sim/grid.js",
-      "current": "BattleGrid 已读取官方 groundPaths/groundPathsWithDevices，并提供 4 方向 SPFA fallback；尚未做障碍变化重寻路和完全平滑对拍。",
+      "current": "BattleGrid 已读取官方 groundPaths/groundPathsWithDevices，并提供 4 方向寻路 fallback；位移后按当前位置在静态 terrain 上 BFS 回路径（起点贴墙会吸附到最近可通行格），回到路径记录 displace:repath-complete。障碍变化、恐惧/诱导位移后的回路径仍由 SIM-05/SIM-29 覆盖，官方路线平滑与 3 图 golden test 未完成。",
       "acceptance": [
         "4 方向 SPFA 从终点生成 flow field，箱子代价 1000",
         "Bresenham 视线平滑与官方路线 fixture 对齐",
@@ -121,12 +121,12 @@
         "SIM-03"
       ],
       "upstream": "SIM.md §1.2；PRTS 阻挡半径/阻挡机制",
-      "current": "已实现地面 0.7071 / 空中 0.8944 碰撞半径、真实 blockWeight（敌人 blockCnt）按重量扣减、空中阻挡、unblockable/眩晕/睡眠/恐惧/浮空释放，以及阻挡者死亡/眩晕释放；已解析 massLevel/staticBody，并用于攻城手索敌、推拉位移和 noDisplace/浮空位移免疫。仍缺 blockRadiusScale 倍率、碰撞边界贴合和部分特殊不可阻挡数据。",
+      "current": "已实现地面 0.7071 / 空中 0.8944 碰撞半径、真实 blockWeight（敌人 blockCnt）按重量扣减、空中阻挡、unblockable/睡眠/恐惧/浮空释放；眩晕/冻结/失衡不再释放阻挡，阻挡者睡眠/恐惧/浮空才放行，阻挡者死亡时释放。已解析 massLevel/staticBody，并用于攻城手索敌、推拉位移和 noDisplace/浮空位移免疫。仍缺 blockRadiusScale 倍率、碰撞边界贴合和部分特殊不可阻挡数据。",
       "acceptance": [
         "地面阻挡半径 0.7071，空中 0.8944 × 倍率",
         "blockWeight 与 blockCnt 正确扣减",
-        "unblockable / sleep / fear / levitate 会释放阻挡",
-        "阻挡者死亡/撤退/眩晕时能接管或放行",
+        "unblockable / sleep / fear / levitate 会释放阻挡，stun / freeze 不释放",
+        "阻挡者死亡/撤退/睡眠时能接管或放行",
         "存在阻挡边界和释放测试"
       ]
     },

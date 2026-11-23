@@ -886,6 +886,89 @@ def test_push_body_collision_stuns() -> None:
     assert "status:unbalance" in result.applied_effects
 
 
+def test_displacement_next_frame_blocks_from_new_body_position(monkeypatch) -> None:
+    custom = Kit(
+        char_id="char_test_push",
+        name="push-test",
+        skills={
+            "push": SkillKit(
+                duration=10,
+                push_force=0,
+                push_mode="directional",
+            )
+        },
+    )
+    monkeypatch.setattr(
+        "ark_gamer.simulator.deterministic.build_kit",
+        lambda operator: custom,
+    )
+    pusher = _operator(
+        "char_test_push",
+        atk=0,
+        interval=1000,
+        col=1,
+        direction="RIGHT",
+        skills=[
+            SimSkill(
+                skill_id="push",
+                name="push",
+                duration=10,
+                sp_cost=0,
+                init_sp=0,
+                sp_type="INCREASE_WITH_TIME",
+                runtime_kind="duration",
+                active=True,
+            )
+        ],
+    )
+    blocker = _operator("char_blocker", atk=0, interval=1000, col=4, direction="RIGHT")
+    enemy = _enemy(
+        hp=10000,
+        enemy_id="displaced-block",
+        weight=0,
+        speed=1.0,
+        path=[
+            GridPosition(row=0, col=2),
+            GridPosition(row=0, col=3),
+            GridPosition(row=0, col=4),
+            GridPosition(row=0, col=5),
+        ],
+    )
+    frames: dict[float, tuple[bool, str | None, bool, float, float]] = {}
+    bus = HookBus()
+
+    def on_tick(event) -> None:
+        if event["time"] <= 1.0 / 30.0 + 1e-9 and event["enemies"]:
+            enemy_state = event["enemies"][0]
+            frames[round(event["time"], 6)] = (
+                enemy_state.off_path,
+                None if enemy_state.blocked_by is None else enemy_state.blocked_by.spec.operator_id,
+                bool(enemy_state.repath),
+                enemy_state.row,
+                enemy_state.col,
+            )
+
+    bus.on("tick", on_tick)
+    scenario = SimScenario(
+        scenario_id="displaced-block",
+        life=10,
+        max_time_s=0.1,
+        operators=[pusher, blocker],
+        enemies=[enemy],
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, seed=1, hooks=bus)
+    assert 0.0 in frames
+    assert round(1.0 / 30.0, 6) in frames
+    pushed_off_path, pushed_blocker, pushed_has_repath, _, pushed_col = frames[0.0]
+    assert pushed_off_path
+    assert pushed_blocker is None
+    assert pushed_has_repath
+    assert pushed_col > 3.5
+    next_off_path, next_blocker, _, _, _ = frames[round(1.0 / 30.0, 6)]
+    assert next_off_path
+    assert next_blocker == "char_blocker"
+
+
 def test_push_repath_completes() -> None:
     operator = _operator(
         "char_400_weedy",

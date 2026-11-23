@@ -51,6 +51,55 @@ def _enemy(**kwargs) -> SimEnemy:
     return SimEnemy(**defaults)
 
 
+def test_terrain_path_replans_around_static_wall() -> None:
+    from ark_gamer.simulator.deterministic import find_terrain_path
+
+    path = find_terrain_path(0, 0, 0, 3, ["..#.", "...."])
+    assert path
+    assert path[0].key() == "0,0"
+    assert path[-1].key() == "0,3"
+    assert all(item.key() != "0,2" for item in path)
+    assert len(path) > 4
+
+
+def test_terrain_path_snaps_an_off_grid_body_to_a_passable_cell() -> None:
+    from ark_gamer.simulator.deterministic import find_terrain_path
+
+    path = find_terrain_path(0, 2, 0, 4, ["..#...", "......"])
+    assert path
+    assert path[-1].key() == "0,4"
+    assert all(item.key() != "0,2" for item in path)
+
+
+def test_terrain_path_returns_empty_when_goal_is_walled_off() -> None:
+    from ark_gamer.simulator.deterministic import find_terrain_path
+
+    assert find_terrain_path(0, 0, 0, 4, ["..#..", "..#..", "..#.."]) == []
+
+
+def test_block_kept_through_stun_freeze_and_unbalance_only() -> None:
+    from ark_gamer.simulator.deterministic import _enemy_keeps_block, _make_enemy_state
+
+    enemy = _make_enemy_state(_enemy(), 0.0)
+    enemy.stun_until = 1.0
+    assert _enemy_keeps_block(enemy, 0.0)
+    enemy.freeze_until = 1.0
+    assert _enemy_keeps_block(enemy, 0.0)
+    enemy.unbalance_until = 1.0
+    assert _enemy_keeps_block(enemy, 0.0)
+    enemy.sleep_until = 1.0
+    assert not _enemy_keeps_block(enemy, 0.0)
+    enemy.sleep_until = -1.0
+    enemy.fear_until = 1.0
+    assert not _enemy_keeps_block(enemy, 0.0)
+    enemy.fear_until = -1.0
+    enemy.levitate_until = 1.0
+    assert not _enemy_keeps_block(enemy, 0.0)
+    enemy.levitate_until = -1.0
+    enemy.spec.unblockable = True
+    assert not _enemy_keeps_block(enemy, 0.0)
+
+
 def test_default_tick_is_one_thirtieth() -> None:
     scenario = SimScenario(scenario_id="tick", life=1)
     assert scenario.tick_s == pytest.approx(1.0 / 30.0)

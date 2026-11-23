@@ -22,8 +22,8 @@
 版本：act3autochess@V3_1
 Kit 注册：141 / 143
 排除：酒神 char_1042_phatm2、可露希尔 char_4228_closur
-pytest：213 passed
-全流程：14 回合，life_remaining=919
+pytest：220 passed
+全流程：14 回合，life_remaining=922
 ```
 
 “已注册”不等于“所有专属钩子已实现”。下面按机制分组记录。
