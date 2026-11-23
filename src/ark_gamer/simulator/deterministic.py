@@ -97,6 +97,9 @@ class _OperatorState:
     funnel_target_key: int | None = None
     funnel_scale: float = 1.0
     stored_energy: int = 0
+    ammo: int = 0
+    reload_accum: float = 0.0
+    last_attack_at: float = -1.0
     counter_ready_at: float = 0.0
     stun_until: float = -1.0
     freeze_until: float = -1.0
@@ -406,6 +409,7 @@ def _make_operator_state(spec: SimOperator) -> _OperatorState:
     )
     if spec.ramp_max > 0:
         state.block = 0
+    state.ammo = spec.ammo_max
     _apply_static_effects(
         state,
         [
@@ -1560,6 +1564,16 @@ class DeterministicBattleSimulator:
                             + operator.spec.ramp_max / operator.spec.ramp_time * steps,
                         )
                         combat_events.add("trait:librator-ramp")
+                if (
+                    operator.spec.ammo_max > 0
+                    and operator.ammo < operator.spec.ammo_max
+                    and time_s - operator.last_attack_at >= 1.0
+                ):
+                    operator.reload_accum += dt
+                    if operator.reload_accum >= 1.0:
+                        operator.reload_accum -= 1.0
+                        operator.ammo += 1
+                        combat_events.add("trait:ammo-reload")
 
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
@@ -1568,11 +1582,11 @@ class DeterministicBattleSimulator:
                     continue
                 if _enemy_disabled(enemy, time_s):
                     continue
-                if enemy.spec.flying:
-                    continue
                 tile = _current_tile(enemy)
                 for operator in operators:
                     if operator.hp <= 0 or operator.block <= 0:
+                        continue
+                    if enemy.spec.flying and not operator.spec.block_fly:
                         continue
                     if operator.spec.position.key() != tile.key():
                         continue
@@ -1599,6 +1613,9 @@ class DeterministicBattleSimulator:
                     operator.next_attack = time_s
                     continue
                 if skill_kit is not None and skill_kit.no_attack:
+                    operator.next_attack = time_s
+                    continue
+                if operator.spec.ammo_max > 0 and operator.ammo <= 0:
                     operator.next_attack = time_s
                     continue
                 attack_range = _operator_range(operator, time_s)
@@ -1668,6 +1685,8 @@ class DeterministicBattleSimulator:
                 )
                 atk_flat = skill.atk_flat if active and skill else 0.0
                 attack = operator.atk * (1.0 + atk_pct) + atk_flat
+                if operator.spec.ammo_max > 0:
+                    attack *= operator.spec.ammo_scale
                 atk_scale = skill.atk_scale if active and skill else 1.0
                 if skill_kit is not None and skill_kit.atk_scale is not None:
                     atk_scale = skill_kit.atk_scale
@@ -1743,6 +1762,10 @@ class DeterministicBattleSimulator:
                     atk_scale = float(attack_event.get("atk_scale", atk_scale))
                     hit_times = max(1, int(attack_event.get("hit_times", hit_times)))
                     damage_type = str(attack_event.get("damage_type", damage_type))
+                    if operator.spec.ammo_max > 0:
+                        operator.ammo = max(0, operator.ammo - 1)
+                        operator.last_attack_at = time_s
+                        combat_events.add("trait:ammo")
                     for target in selected:
                         for _ in range(hit_times):
                             if target not in enemies:

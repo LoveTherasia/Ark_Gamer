@@ -64,6 +64,9 @@ class ProfessionProfile:
     chain_falloff: float = 0.0
     chain_slow: float = 0.0
     store_max: int = 0
+    ammo_max: int = 0
+    ammo_scale: float = 1.0
+    block_fly: bool = False
 
 
 PROFILES: dict[str, ProfessionProfile] = {
@@ -307,4 +310,14 @@ def profile_for_traits(
     elif sub_profession == "mystic":
         store = _trait_number(trait_bb, "times")
         profile = replace(profile, store_max=int(store or 3))
+    elif sub_profession == "hunter":
+        maximum = _trait_number(trait_bb, "value")
+        scale = _trait_number(trait_bb, "atk_scale")
+        profile = replace(
+            profile,
+            ammo_max=int(maximum or 8),
+            ammo_scale=scale if scale is not None else 1.2,
+        )
+    elif sub_profession == "skywalker":
+        profile = replace(profile, block_fly=True)
     return profile

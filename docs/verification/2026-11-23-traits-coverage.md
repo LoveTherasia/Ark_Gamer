@@ -37,6 +37,8 @@ class / subProfession 默认行为（server/sim/professions.js）
 | 驭械术师浮游单元 ramp | funnel | `funnel_init`、`funnel_delta`、`funnel_max` |
 | 链术师弹射 | chain | `chain_count`、`chain_radius`、`chain_falloff`、`chain_slow` |
 | 秘术师无目标储能 | mystic | `store_max` |
+| 猎手弹药与装填 | hunter | `ammo_max`、`ammo_scale` |
+| 飞行器阻挡飞行敌人 | skywalker | `block_fly` |
 | 咒愈师伤害转治疗 | incantationmedic | `heal_on_damage_ratio` |
 | 治疗攻击 | physician、ringhealer、chainhealer、healer、wandermedic | `heal_mode`、`heal_count`、`heal_falloff` |
 | 吟游者范围回复 | bard | `aura_regen_ratio` |
@@ -56,7 +58,7 @@ class / subProfession 默认行为（server/sim/professions.js）
 ## 3. 验证
 
 ```text
-pytest: 168 passed
+pytest: 170 passed
 ruff check: All checks passed
 ruff format --check: 131 files already formatted
 mypy: Success
@@ -80,6 +82,7 @@ tests/test_professions.py
 - 阵法术师未攻击时防御/法抗、解放者攻击力 ramp/阻挡 0；
 - 散射手前方 150%、驭械术师浮游单元 ramp；
 - 链术师弹射衰减、秘术师无目标储能；
+- 猎手弹药消耗/装填、飞行器阻挡飞行敌人；
 - 咒愈师伤害转治疗；
 - 吟游者不攻击 + 范围回复；
 - 行医/链愈师/群愈师治疗模式；

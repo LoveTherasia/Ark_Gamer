@@ -130,6 +130,15 @@ def test_act3_profiles_cover_class_traits() -> None:
             "sub_profession": "mystic",
             "store_max": 3,
         },
+        "chess_char_2_05_a": {  # 雪猎, 猎手
+            "sub_profession": "hunter",
+            "ammo_max": 6,
+            "ammo_scale": 1.2,
+        },
+        "chess_char_2_11_a": {  # 云迹, 飞行器
+            "sub_profession": "skywalker",
+            "block_fly": True,
+        },
         "chess_char_5_26_a": {  # 阿米娅, 咒愈师
             "sub_profession": "incantationmedic",
             "heal_on_damage_ratio": 0.5,
@@ -610,3 +619,45 @@ def test_mystic_stores_energy_without_targets() -> None:
     assert "trait:mystic-release" in result.applied_effects
     # 1 normal hit + 3 stored energies
     assert result.damage_by_type["phys"] == pytest.approx(400.0)
+
+
+def test_hunter_consumes_and_reloads_ammo() -> None:
+    operator = _simple_operator(
+        atk=100,
+        interval=0.5,
+        ammo_max=2,
+        ammo_scale=1.2,
+    )
+    scenario = SimScenario(
+        scenario_id="hunter",
+        operators=[operator],
+        enemies=[_simple_enemy(hp=10000)],
+        max_time_s=2.6,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "trait:ammo" in result.applied_effects
+    assert "trait:ammo-reload" in result.applied_effects
+    # two shots, then one reloaded shot
+    assert result.damage_by_type["phys"] == pytest.approx(360.0)
+
+
+def test_skywalker_blocks_flying_enemy() -> None:
+    operator = _simple_operator(block=2, block_fly=True)
+    enemy = SimEnemy(
+        enemy_id="flyer",
+        hp=1000,
+        atk=0,
+        speed=1,
+        count=1,
+        flying=True,
+        path=[GridPosition(row=0, col=1), GridPosition(row=0, col=2)],
+    )
+    scenario = SimScenario(
+        scenario_id="skywalker",
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=1.0,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.leaks == []
+    assert result.surviving_enemies == 1
