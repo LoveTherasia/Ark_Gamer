@@ -14,6 +14,7 @@ from ark_gamer.simulator.scenario import (
     SimOperator,
     SimScenario,
     SimSkill,
+    SimTokenPlacement,
     SimTokenSpawn,
 )
 from ark_gamer.simulator.token_spawns import build_start_tokens, build_token_spawns
@@ -168,6 +169,7 @@ def test_token_on_deploy_effect() -> None:
     )
     scenario = SimScenario(
         scenario_id="token-deploy-effect",
+        auto_deploy_summons=True,
         operators=[operator],
         enemies=[
             SimEnemy(
@@ -224,6 +226,7 @@ def test_token_expires_after_duration() -> None:
     )
     scenario = SimScenario(
         scenario_id="token-expire",
+        auto_deploy_summons=True,
         operators=[operator],
         enemies=[
             SimEnemy(
@@ -239,6 +242,64 @@ def test_token_expires_after_duration() -> None:
     )
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert "token:expire:token_test" in result.applied_effects
+
+
+def test_summon_ready_area_waits_for_player_placement() -> None:
+    operator = SimOperator(
+        operator_id="owner",
+        name="owner",
+        hp=1000,
+        atk=0,
+        block=0,
+        attack_interval=100,
+        position=GridPosition(row=0, col=1),
+        start_tokens=[
+            SimTokenSpawn(
+                token_id="token_ready",
+                name="ready",
+                trigger="battle_start",
+                spawn_mode="adjacent",
+                hp=100,
+                atk=0,
+                block=0,
+                attack_interval=1,
+            )
+        ],
+    )
+    enemy = SimEnemy(
+        enemy_id="enemy",
+        hp=10000,
+        atk=0,
+        speed=0,
+        count=1,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+    )
+    scenario = SimScenario(
+        scenario_id="summon-ready",
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=0.1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "summon:ready:token_ready" in result.applied_effects
+    assert "token:spawn:token_ready" not in result.applied_effects
+
+    scenario = SimScenario(
+        scenario_id="summon-placed",
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=0.1,
+        summon_placements=[
+            SimTokenPlacement(
+                owner_operator_id="owner",
+                token_id="token_ready",
+                position=GridPosition(row=0, col=2),
+            )
+        ],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "summon:deploy:token_ready" in result.applied_effects
+    assert "token:spawn:token_ready" in result.applied_effects
 
 
 @pytest.mark.skipif(not _has_data(), reason="Stronghold 0.4.0 data is not installed")
@@ -293,6 +354,7 @@ def test_token_dodge_and_shield_passives() -> None:
     )
     scenario = SimScenario(
         scenario_id="token-dodge",
+        auto_deploy_summons=True,
         operators=[operator],
         enemies=[enemy],
         max_time_s=0.1,
@@ -306,6 +368,7 @@ def test_token_dodge_and_shield_passives() -> None:
     )
     scenario = SimScenario(
         scenario_id="token-shield",
+        auto_deploy_summons=True,
         operators=[shielded],
         enemies=[
             SimEnemy(
@@ -348,6 +411,7 @@ def test_token_hp_drain_removes_token() -> None:
     )
     scenario = SimScenario(
         scenario_id="token-drain",
+        auto_deploy_summons=True,
         operators=[operator],
         enemies=[
             SimEnemy(
@@ -392,6 +456,7 @@ def test_token_redeploys_after_respawn_time() -> None:
     )
     scenario = SimScenario(
         scenario_id="token-respawn",
+        auto_deploy_summons=True,
         operators=[operator],
         enemies=[
             SimEnemy(
@@ -521,6 +586,7 @@ def test_start_tokens_respect_deploy_limit_and_owner_death() -> None:
     )
     scenario = SimScenario(
         scenario_id="start-tokens",
+        auto_deploy_summons=True,
         operators=[operator],
         enemies=[enemy],
         max_time_s=0.1,

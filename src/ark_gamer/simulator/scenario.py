@@ -179,6 +179,15 @@ class SimTokenSpawn(SchemaModel):
     auto_respawn: bool = False
 
 
+class SimTokenPlacement(SchemaModel):
+    """A player deployment of one prepared operator summon."""
+
+    owner_operator_id: str = Field(min_length=1)
+    token_id: str = Field(min_length=1)
+    position: GridPosition
+    at_s: float = Field(default=0.0, ge=0)
+
+
 class SimOperator(SchemaModel):
     uid: int | None = Field(default=None, ge=0)
     operator_id: str = Field(min_length=1)
@@ -345,6 +354,8 @@ class SimScenario(SchemaModel):
     tick_s: float = Field(default=1.0 / 30.0, gt=0)
     operators: list[SimOperator] = Field(default_factory=list)
     enemies: list[SimEnemy] = Field(default_factory=list)
+    summon_placements: list[SimTokenPlacement] = Field(default_factory=list)
+    auto_deploy_summons: bool = False
     notes: list[str] = Field(default_factory=list)
     auto_cast_skills: bool = True
 

@@ -59,7 +59,7 @@ class / subProfession 默认行为（server/sim/professions.js）
 ## 3. 验证
 
 ```text
-pytest: 183 passed
+pytest: 184 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy: Success
@@ -97,14 +97,14 @@ version=act3autochess@V3_1
 mode=mode_single_5
 match_seed=1
 rounds_played=14
-life_remaining=930
+life_remaining=926
 round14=act3autochess_h07_03_s
 ```
 
 真实生命 28：
 
 ```text
-rounds_played=13
+rounds_played=12
 life_remaining=0
 ```
 

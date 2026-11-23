@@ -104,6 +104,7 @@ class _OperatorState:
     doll_active: bool = False
     doll_until: float = -1.0
     doll_used: bool = False
+    summon_ready_done: bool = False
     start_tokens_spawned: bool = False
     counter_ready_at: float = 0.0
     stun_until: float = -1.0
@@ -961,6 +962,8 @@ class DeterministicBattleSimulator:
         combat_events: set[str] = set()
         life = scenario.life
         token_respawns: list[tuple[float, str, SimTokenSpawn]] = []
+        summon_ready: list[tuple[str, SimTokenSpawn]] = []
+        summon_placements_applied: set[int] = set()
         warnings = [
             "phase-1 core: numeric talents/equipment/bonds, selected skill, generic "
             "enemy skills and stun/freeze/sleep/fear are modeled; summons, elements, "
@@ -1061,13 +1064,16 @@ class DeterministicBattleSimulator:
             time_s: float,
             target: _EnemyState | None = None,
             spawns: list[SimTokenSpawn] | None = None,
+            position_override: GridPosition | None = None,
         ) -> None:
             nonlocal token_serial
             for spawn in spawns if spawns is not None else owner.spec.token_spawns:
-                if spawn.trigger != trigger or spawn.skill_id != skill_id:
+                if spawns is None and (spawn.trigger != trigger or spawn.skill_id != skill_id):
                     continue
                 occupied = {state.spec.position.key() for state in operators}
-                if spawn.spawn_mode == "target" and target is not None:
+                if position_override is not None:
+                    positions = [position_override]
+                elif spawn.spawn_mode == "target" and target is not None:
                     positions = [_current_tile(target)]
                 elif spawn.spawn_mode == "owner":
                     positions = [owner.spec.position]
@@ -1701,17 +1707,67 @@ class DeterministicBattleSimulator:
                 ):
                     remove_operator(token)
             for operator in list(operators):
-                if operator.spec.is_token or operator.start_tokens_spawned:
+                if operator.spec.is_token or operator.summon_ready_done:
                     continue
-                operator.start_tokens_spawned = True
-                if operator.spec.start_tokens:
-                    spawn_tokens(
-                        operator,
-                        "battle_start",
-                        "",
-                        time_s,
-                        spawns=operator.spec.start_tokens,
+                operator.summon_ready_done = True
+                for spawn in operator.spec.start_tokens:
+                    summon_ready.append((operator.spec.operator_id, spawn))
+                    combat_events.add(f"summon:ready:{spawn.token_id}")
+            for index, placement in enumerate(scenario.summon_placements):
+                if index in summon_placements_applied or time_s + 1e-9 < placement.at_s:
+                    continue
+                owner = next(
+                    (
+                        state
+                        for state in operators
+                        if not state.spec.is_token
+                        and state.spec.operator_id == placement.owner_operator_id
+                    ),
+                    None,
+                )
+                if owner is None:
+                    continue
+                match = next(
+                    (
+                        spawn
+                        for owner_id, spawn in summon_ready
+                        if owner_id == placement.owner_operator_id
+                        and spawn.token_id == placement.token_id
+                    ),
+                    None,
+                )
+                if match is None:
+                    continue
+                spawn_tokens(
+                    owner,
+                    "placement",
+                    "",
+                    time_s,
+                    spawns=[match],
+                    position_override=placement.position,
+                )
+                summon_ready.remove((placement.owner_operator_id, match))
+                summon_placements_applied.add(index)
+                combat_events.add(f"summon:deploy:{placement.token_id}")
+            if scenario.auto_deploy_summons:
+                for owner_id, spawn in list(summon_ready):
+                    owner = next(
+                        (
+                            state
+                            for state in operators
+                            if not state.spec.is_token and state.spec.operator_id == owner_id
+                        ),
+                        None,
                     )
+                    if owner is not None:
+                        spawn_tokens(
+                            owner,
+                            "auto",
+                            "",
+                            time_s,
+                            spawns=[spawn],
+                        )
+                    summon_ready.remove((owner_id, spawn))
             for respawn_at, owner_id, spawn in list(token_respawns):
                 if time_s + 1e-9 < respawn_at:
                     continue
