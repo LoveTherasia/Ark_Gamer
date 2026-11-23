@@ -126,14 +126,21 @@ SIM-21 要求复刻上游 270 个干员的专属 kit。本轮把 act3 v3_1 的
 - 铃兰：全体辅助技力回复光环。
 - 浊心斯卡蒂：友方攻击力光环。
 - 锏：10% 暴击 ×1.65。
-- 史尔特尔、耀骑士临光、夕、迷迭香、白铁、机械师等 token
-  或复杂技能均注册；token 数据驱动的部分继续执行。
+- 史尔特尔：22 法抗穿透、余烬免死一次、S3 生命流失按 60 秒线性
+  从 0 提升到 20%/秒。
+- 耀骑士临光：S3 对自身阻挡目标转为真实伤害。
+- 夕：击杀永久攻击力层数（0.02/层，最多 18 层）。
+- 斥罪：部署护盾 55% 最大生命，护盾存在时受击反射 53% 攻击力法术伤害。
+- 水月：每次命中额外造成 50% 攻击力法术伤害。
+- 史尔特尔/临光等复杂技能仍保留 notes。
+- 迷迭香、白铁、机械师等 token 或复杂技能均注册；token 数据驱动的
+  部分继续执行。
 - 未注册：酒神、可露希尔。
 
 ## 5. 测试
 
 ```text
-pytest: 208 passed
+pytest: 212 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy: Success
@@ -156,7 +163,7 @@ version=act3autochess@V3_1
 mode=mode_single_5
 match_seed=1
 rounds_played=14
-life_remaining=921
+life_remaining=919
 round14=act3autochess_h07_03_s
 ```
 

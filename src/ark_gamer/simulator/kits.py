@@ -136,6 +136,11 @@ class SkillKit:
     rupture_per_tile: float = 0.0
     rupture_interval: float = 2.0 / 30.0
     rupture_damage_type: str = "true"
+    hp_drain_ratio: float = 0.0
+    hp_drain_ramp_time: float = 0.0
+    res_ignore_flat: float = 0.0
+    def_ignore_flat: float = 0.0
+    true_damage_vs_blocked: bool = False
 
 
 @dataclass(frozen=True)
@@ -198,6 +203,24 @@ class Talent:
     # Healing attacks: shield granted to the healed ally as a share of ATK.
     heal_shield_ratio: float = 0.0
     heal_shield_duration: float = 0.0
+    # Deploy / skill-start effects.
+    on_deploy_shield_ratio: float = 0.0
+    on_deploy_shield_duration: float = 0.0
+    on_skill_start_heal_ratio: float = 0.0
+    # Persistent kill stacks.
+    on_kill_atk_pct: float = 0.0
+    on_kill_atk_max: int = 0
+    # One-shot survival (Surtr ember).
+    undying_once: bool = False
+    # Continuous HP loss while a skill runs.
+    hp_drain_ratio_while_skill: float = 0.0
+    # Damage-side modifiers.
+    atk_scale_vs_blocked: float = 1.0
+    extra_arts_on_hit_scale: float = 0.0
+    damage_reflect_scale: float = 0.0
+    damage_reflect_type: str = "arts"
+    damage_reflect_requires_shield: bool = False
+    res_ignore_flat: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -1567,9 +1590,15 @@ def _tier4_ghost2(operator: SimOperator) -> Kit:
 
 
 def _tier4_mizuki(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
     return _notes_kit(
         operator,
-        notes=("the lowest-HP extra arts hit, bind/stun riders and self HP loss are not modeled",),
+        talent=Talent(
+            extra_arts_on_hit_scale=_number(talent.get("attack@mizuki_t_1.atk_scale")),
+        ),
+        notes=(
+            "the lowest-HP target selection, bind/stun riders and self HP loss are not modeled",
+        ),
     )
 
 
@@ -1612,9 +1641,16 @@ def _tier4_ironmn(operator: SimOperator) -> Kit:
 
 
 def _tier4_judge(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
     return _notes_kit(
         operator,
-        notes=("barrier accounting, 蓄力 SP and reflect damage are not modeled",),
+        talent=Talent(
+            on_deploy_shield_ratio=_number(talent.get("born_hp_ratio")),
+            damage_reflect_scale=_number(talent.get("atk_scale")),
+            damage_reflect_type="arts",
+            damage_reflect_requires_shield=True,
+        ),
+        notes=("barrier kill-growth, barrier cap and 蓄力 SP are not modeled",),
     )
 
 
@@ -2061,8 +2097,12 @@ def _tier6_clemnt(operator: SimOperator) -> Kit:
 
 
 def _tier6_nearl2(operator: SimOperator) -> Kit:
+    skills: dict[str, SkillKit] = {}
+    if _skill(operator, "skchr_nearl2_3") is not None:
+        skills["skchr_nearl2_3"] = SkillKit(true_damage_vs_blocked=True)
     return _notes_kit(
         operator,
+        skills=skills,
         notes=("on-deploy true damage, hit shields and the S3 weapon token are not modeled",),
     )
 
@@ -2110,9 +2150,23 @@ def _tier6_cetsyr(operator: SimOperator) -> Kit:
 
 
 def _tier6_surtr(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=("RES ignore, the ember revive and the S3 HP-drain ramp are not modeled",),
+    talent = _talent_bb(operator)
+    s3 = _skill(operator, "skchr_surtr_3")
+    skills: dict[str, SkillKit] = {}
+    if s3 is not None:
+        skills["skchr_surtr_3"] = SkillKit(
+            hp_drain_ratio=_number(s3.bb.get("hp_ratio"), 0.2),
+            hp_drain_ramp_time=_number(s3.bb.get("duration"), 60.0),
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            res_ignore_flat=_number(talent.get("magic_resist_penetrate_fixed")),
+            undying_once=True,
+        ),
+        skills=skills,
+        notes=("the S2 single-target critical and ember retreat cycle are not modeled",),
     )
 
 
@@ -2143,11 +2197,14 @@ def _tier6_oxi(operator: SimOperator) -> Kit:
 
 
 def _tier6_dusk(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
     return _notes_kit(
         operator,
-        notes=(
-            "kill stacks and token move/refresh are not modeled; the dragon token is data-driven",
+        talent=Talent(
+            on_kill_atk_pct=_number(talent.get("atk")),
+            on_kill_atk_max=int(_number(talent.get("max_stack_cnt"))),
         ),
+        notes=("token move/refresh is not modeled; the dragon token is data-driven",),
     )
 
 

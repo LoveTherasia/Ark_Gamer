@@ -53,7 +53,8 @@
 - 温蒂 S3 移动创伤：按真实 `value × dist × 移动格数` 每 0.066 秒结算真实伤害，结束补最后一次；接入 `rupture:applied` / `rupture:tick`。
 - 位移免疫：`no_displace` / `noDisplace`、浮空、`staticBody`、`unbalance_immune`；免位移记录 `displace:immune`，静态刚体只获得 0.1 秒失衡下限。
 - 阻挡体系：使用真实 `blockCnt` 作为敌人 `block_weight`，按重量扣减干员阻挡容量；地面碰撞半径 0.7071、空中 0.8944；`unblockable`、眩晕/睡眠/恐惧/浮空会释放阻挡；阻挡者死亡/眩晕时释放。
-- 状态目录补充：`OnHitStatus` 现在可施加 freeze/sleep/fear/disarm；disarm 阻止敌人普通攻击，睡眠/恐惧/浮空/眩晕会释放阻挡。传送与路径改写明确不实现。
+- 状态目录补充：`OnHitStatus` 现在可施加 freeze/sleep/fear/disarm；disarm 阻止敌人普通攻击，睡眠/恐惧/浮空/眩晕会释放阻挡。
+- SIM-21 专属行为扩展：史尔特尔法抗穿透/余烬免死/S3 生命流失 ramp；耀骑士 S3 对阻挡目标真实伤害；夕击杀攻击层数；斥罪部署护盾与护盾反射；水月命中额外法术伤害。传送与路径改写明确不实现。
 
 ### Changed
 

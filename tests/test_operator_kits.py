@@ -1061,6 +1061,94 @@ def test_displacement_damage_scales_with_tiles_moved(monkeypatch) -> None:
     assert result.damage_by_type["arts"] == pytest.approx(85.0)
 
 
+def test_surtr_undying_survives_lethal_hit() -> None:
+    operator = _operator(
+        "char_350_surtr",
+        hp=10,
+        atk=0,
+        interval=1000,
+        block=1,
+    )
+    enemy = _enemy(
+        hp=10000,
+        atk=1000,
+        speed=0,
+        path=[GridPosition(row=0, col=1), GridPosition(row=0, col=2)],
+    )
+    result, _ = _run(operator, enemy, seconds=0.1)
+    assert "talent:undying" in result.applied_effects
+
+
+def test_penance_deploy_shield_and_reflect() -> None:
+    operator = _operator(
+        "char_4065_judge",
+        hp=1000,
+        atk=100,
+        interval=1000,
+        block=1,
+        talents=[
+            SimEffect(
+                name="律法卫士",
+                kind="talent",
+                bb={"born_hp_ratio": 0.55, "atk_scale": 0.53},
+            )
+        ],
+    )
+    enemy = _enemy(
+        hp=10000,
+        atk=1000,
+        speed=0,
+        path=[GridPosition(row=0, col=1), GridPosition(row=0, col=2)],
+    )
+    result, _ = _run(operator, enemy, seconds=0.1)
+    assert "talent:deploy-shield" in result.applied_effects
+    assert "shield:absorb" in result.applied_effects
+    assert "talent:damage-reflect" in result.applied_effects
+    assert result.damage_by_type["arts"] == pytest.approx(53.0)
+
+
+def test_dusk_gains_attack_stack_on_kill() -> None:
+    operator = _operator(
+        "char_2015_dusk",
+        atk=1000,
+        interval=0.1,
+        block=1,
+        talents=[
+            SimEffect(
+                name="化境",
+                kind="talent",
+                bb={"atk": 0.02, "max_stack_cnt": 18},
+            )
+        ],
+    )
+    enemy = _enemy(
+        hp=10,
+        atk=0,
+        speed=0,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    result, _ = _run(operator, enemy, seconds=0.1)
+    assert "talent:kill-atk" in result.applied_effects
+
+
+def test_mizuki_extra_arts_hit() -> None:
+    operator = _operator(
+        "char_437_mizuki",
+        atk=100,
+        interval=0.1,
+        talents=[
+            SimEffect(
+                name="创伤性癔症",
+                kind="talent",
+                bb={"attack@mizuki_t_1.atk_scale": 0.5},
+            )
+        ],
+    )
+    result, _ = _run(operator, _enemy(hp=10000), seconds=0.05)
+    assert "talent:extra-arts-hit" in result.applied_effects
+    assert result.damage_by_type["arts"] == pytest.approx(50.0)
+
+
 def test_status_catalog_applies_freeze_sleep_fear_disarm(monkeypatch) -> None:
     custom = Kit(
         char_id="char_test_status",
