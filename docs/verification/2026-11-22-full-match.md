@@ -111,7 +111,7 @@ version=act3autochess@V3_1
 mode=mode_single_5
 match_seed=1
 rounds_played=14
-life_remaining=915
+life_remaining=905
 round14=act3autochess_h07_03_s
 ```
 
@@ -121,8 +121,8 @@ round14=act3autochess_h07_03_s
 运行结果：
 
 ```text
-data/processed/sim_eval/full-match-act3-seed1-final.json
-data/processed/sim_eval/full-match-act3-seed1-28-final.json
+data/processed/sim_eval/full-match-act3-seed1-skill.json
+data/processed/sim_eval/full-match-act3-seed1-28-skill.json
 ```
 
 ## 4. 当前结论
