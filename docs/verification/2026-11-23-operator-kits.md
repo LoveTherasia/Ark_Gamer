@@ -2,8 +2,8 @@
 
 ## 1. 目标与边界
 
-SIM-21 要求复刻上游 270 个干员的专属 kit。本轮先建立可扩展的注册表与
-第一批真实行为，其余干员继续走 generic，不宣称完整复刻。
+SIM-21 要求复刻上游 270 个干员的专属 kit。本轮建立可扩展的注册表并完成
+两批共 14 个真实行为，其余干员继续走 generic，不宣称完整复刻。
 
 - 注册键：`charId`，不是 `chessId`。
 - 原因：官方版本会复用 `chess_char_*`。act3 v3_1 的
@@ -22,7 +22,7 @@ tests/test_operator_kits.py
 
 ```text
 Kit / Talent / SkillKit
-OnHitStatus / OnHitDebuff / Burst
+OnHitStatus / OnHitDebuff / Dot / Burst
 build_kit(operator) / kit_for(operator) / kitted_char_ids()
 ```
 
@@ -31,12 +31,15 @@ build_kit(operator) / kit_for(operator) / kitted_char_ids()
 - `runtime_kind`：duration / ammo / instant / passive / toggle；
 - 技能属性修正：atk / hp / def / res / aspd / bat / hpRegen / taunt / block；
 - 攻击修正：atkScale / hits / maxTargets / splashRadius / hitAllBlocked；
-- 行为：noAttack / dodgePhys / counter / on-hit status / enemy debuff / burst。
+- 行为：noAttack / dodgePhys / counter / on-hit status / enemy debuff / burst；
+- 护盾：shieldRatio / shieldDuration；
+- 特殊：duration 覆盖、selfStun、minHp、suppressStun、受击反击。
 
 `Talent` 支持：
 
-- 双击、暴击、物理闪避、闪避后攻速；
-- 命中状态（沉默/束缚/减速等）；
+- 双击/多段攻击、暴击、物理闪避、闪避后攻速；
+- 命中状态（沉默/束缚/减速等）与中毒 DoT；
+- 受击时给攻击者 debuff；
 - 击杀治疗、技能结束治疗。
 
 ## 3. 首批干员
@@ -52,6 +55,11 @@ build_kit(operator) / kit_for(operator) / kitted_char_ids()
 | `char_140_whitew` | 拉普兰德 | 命中沉默 2s；S1 无限持续 +25% 物理闪避；S2 攻击力 +75% |
 | `char_469_indigo` | 深靛 | 14% 命中束缚 4s |
 | `char_193_frostl` | 霜叶 | S1/S2 命中减速；S2 20% 束缚 |
+| `char_237_gravel` | 砾 | 普攻两段、每段 50%；部署护盾/防御窗口 |
+| `char_129_bluep` | 蓝毒 | 命中中毒 40 点/秒（3.1s，法术）；S1 2 目标、S2 3 目标 |
+| `char_150_snakek` | 蛇屠箱 | S2 停止攻击，保留阻挡/防御/回复 |
+| `char_381_bubble` | 泡泡 | 受击降低攻击者 ATK；S2 按防御力 40% 反击 |
+| `char_143_ghost` | 幽灵鲨 | S2 生命不低于 1；结束后自身晕眩 10s |
 
 数据依据：
 
@@ -75,7 +83,11 @@ data/versions/act3autochess-v3_1/chess.json
 - 技能 activation 时应用、结束时恢复；
 - 敌方临时 debuff：`atk_debuff_mult` / `def_debuff_flat`；
 - 敌方 `silence_until`：沉默期间不释放敌人技能；
-- 物理闪避、反击、即时 AoE、击杀/技能结束治疗。
+- 物理闪避、反击、即时 AoE、击杀/技能结束治疗；
+- 护盾吸收：`shield` / `shield_until`，按剩余时间比例衰减；
+- 敌方 DoT：`dot_damage` / `dot_until` / `dot_next`；
+- 受击反击、minHp、技能结束自身晕眩；
+- 多段攻击共享 50% 伤害倍率。
 
 同时修复了通用天赋解析：
 
@@ -96,12 +108,17 @@ data/versions/act3autochess-v3_1/chess.json
 - 拜松 S2 姿态；
 - 陨星暴击、即时 AoE、减防；
 - 拉普兰德沉默阻止敌人技能；
-- 深靛束缚、霜叶减速。
+- 深靛束缚、霜叶减速；
+- 砾两段伤害与护盾吸收；
+- 蓝毒中毒 DoT；
+- 蛇屠箱 S2 停止攻击；
+- 泡泡受击 debuff 与防御反击；
+- 幽灵鲨 1 HP 锁定与结束晕眩。
 
 结果：
 
 ```text
-pytest: 146 passed
+pytest: 152 passed
 ruff check: All checks passed
 ruff format --check: 130 files already formatted
 mypy: Success
@@ -130,7 +147,7 @@ life_remaining=0
 ## 7. 仍缺
 
 - 召唤物、token、部署/回收；
-- 治疗、元素损伤回复、护盾；
+- 治疗、元素损伤回复、护盾衰减/叠加细节；
 - 位移/击退/拖拽；
 - 完整模块与技能触发规则；
-- 剩余干员 kit（当前 9 个，约 270 个）。
+- 剩余干员 kit（当前 14 个，约 270 个）。

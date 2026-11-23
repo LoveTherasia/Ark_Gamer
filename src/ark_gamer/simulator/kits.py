@@ -45,6 +45,16 @@ class OnHitDebuff:
 
 
 @dataclass(frozen=True)
+class Dot:
+    """A damage-over-time applied to a hit enemy."""
+
+    damage: float
+    duration: float
+    interval: float = 1.0
+    damage_type: str = "arts"
+
+
+@dataclass(frozen=True)
 class Burst:
     """An immediate area attack (陨星 S2)."""
 
@@ -65,6 +75,7 @@ class SkillKit:
     """
 
     runtime_kind: str | None = None
+    duration: float | None = None
     ammo: int = 0
     atk_pct: float = 0.0
     hp_pct: float = 0.0
@@ -79,6 +90,11 @@ class SkillKit:
     hp_regen_ratio: float = 0.0
     taunt: int = 0
     block_set: int | None = None
+    shield_ratio: float = 0.0
+    shield_duration: float = 0.0
+    self_stun: float = 0.0
+    min_hp: float = 0.0
+    suppress_stun: bool = False
     atk_scale: float | None = None
     hits: int = 0
     max_targets: int = 0
@@ -88,6 +104,7 @@ class SkillKit:
     dodge_phys: float = 0.0
     counter_scale: float = 0.0
     counter_interval_ratio: float = 0.0
+    counter_on_damaged_scale: float = 0.0
     on_hit: tuple[OnHitStatus, ...] = ()
     debuff: OnHitDebuff | None = None
     burst: Burst | None = None
@@ -105,6 +122,10 @@ class Talent:
     dodge_aspd: float = 0.0
     dodge_aspd_duration: float = 5.0
     on_hit: tuple[OnHitStatus, ...] = ()
+    on_hit_dot: Dot | None = None
+    on_damaged_debuff: OnHitDebuff | None = None
+    hits: int = 1
+    hit_damage_mult: float = 1.0
     on_kill_heal_ratio: float = 0.0
     on_kill_heal_radius: float = 1.0
     on_skill_end_heal_ratio: float = 0.0
@@ -330,6 +351,111 @@ def _frostl(operator: SimOperator) -> Kit:
     )
 
 
+def _gravel(operator: SimOperator) -> Kit:
+    """砾 (char_237_gravel): two 50% hits; deployment shield/DEF windows."""
+
+    s1 = _skill(operator, "skchr_gravel_1")
+    s2 = _skill(operator, "skchr_gravel_2")
+    skills: dict[str, SkillKit] = {}
+    if s1 is not None:
+        skills["skchr_gravel_1"] = SkillKit(
+            runtime_kind="duration",
+            duration=float(s1.bb.get("duration") or 7.0),
+        )
+    if s2 is not None:
+        duration = float(s2.bb.get("duration") or 10.0)
+        skills["skchr_gravel_2"] = SkillKit(
+            runtime_kind="duration",
+            duration=duration,
+            shield_ratio=float(s2.bb.get("hp_ratio") or 1.4),
+            shield_duration=duration,
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(hits=2, hit_damage_mult=0.5),
+        skills=skills,
+        notes=("barrier/DEF decay is simplified to a proportional shield decay",),
+    )
+
+
+def _bluep(operator: SimOperator) -> Kit:
+    """蓝毒 (char_129_bluep): poison DoT and extra targets."""
+
+    talent = _talent_bb(operator, "神经毒素")
+    dot = None
+    if talent.get("duration", 0.0) > 0 and talent.get("poison_damage", 0.0) > 0:
+        dot = Dot(
+            damage=talent["poison_damage"],
+            duration=talent["duration"],
+            interval=1.0,
+            damage_type="arts",
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(on_hit_dot=dot),
+        skills={
+            "skchr_bluep_1": SkillKit(max_targets=2),
+            "skchr_bluep_2": SkillKit(max_targets=3),
+        },
+        notes=("the module's ground-enemy ASPD aura is not modeled yet",),
+    )
+
+
+def _snakek(operator: SimOperator) -> Kit:
+    """蛇屠箱 (char_150_snakek): S2 keeps blocking but stops attacking."""
+
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        skills={"skchr_snakek_2": SkillKit(no_attack=True)},
+        notes=("the module's DEF while blocking is not modeled yet",),
+    )
+
+
+def _bubble(operator: SimOperator) -> Kit:
+    """泡泡 (char_381_bubble): attacker ATK debuff and DEF-based counter."""
+
+    talent = _talent_bb(operator, "尖刺盾")
+    s2 = _skill(operator, "skchr_bubble_2")
+    debuff = None
+    if talent.get("atk", 0.0) < 0 and talent.get("duration", 0.0) > 0:
+        debuff = OnHitDebuff(
+            atk_pct=talent["atk"],
+            duration=talent["duration"],
+        )
+    counter_scale = float(s2.bb.get("atk_scale") or 0.4) if s2 is not None else 0.4
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(on_damaged_debuff=debuff),
+        skills={
+            "skchr_bubble_2": SkillKit(
+                no_attack=True,
+                counter_on_damaged_scale=counter_scale,
+            )
+        },
+        notes=("the module's DEF while blocking is not modeled yet",),
+    )
+
+
+def _ghost(operator: SimOperator) -> Kit:
+    """幽灵鲨 (char_143_ghost): S2 keeps her at 1 HP, then self-stuns."""
+
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        skills={
+            "skchr_ghost_2": SkillKit(
+                self_stun=10.0,
+                min_hp=1.0,
+                suppress_stun=True,
+            )
+        },
+    )
+
+
 _BUILDERS = {
     "char_4207_branch": _branch,
     "char_127_estell": _estell,
@@ -340,6 +466,11 @@ _BUILDERS = {
     "char_140_whitew": _whitew,
     "char_469_indigo": _indigo,
     "char_193_frostl": _frostl,
+    "char_237_gravel": _gravel,
+    "char_129_bluep": _bluep,
+    "char_150_snakek": _snakek,
+    "char_381_bubble": _bubble,
+    "char_143_ghost": _ghost,
 }
 
 

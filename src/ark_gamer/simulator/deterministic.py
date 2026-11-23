@@ -30,7 +30,7 @@ from ..schemas.simulation import (
     SimulationResult,
 )
 from .hooks import HookBus
-from .kits import Kit, OnHitDebuff, OnHitStatus, SkillKit, build_kit
+from .kits import Dot, Kit, OnHitDebuff, OnHitStatus, SkillKit, build_kit
 from .scenario import (
     SimEffect,
     SimEnemy,
@@ -86,6 +86,10 @@ class _OperatorState:
     damage_taken_mult: float = 1.0
     hp_regen: float = 0.0
     hp_regen_ratio: float = 0.0
+    shield: float = 0.0
+    shield_initial: float = 0.0
+    shield_until: float = -1.0
+    shield_duration: float = 0.0
     aspd_bonus: float = 0.0
     aspd_bonus_until: float = -1.0
     counter_ready_at: float = 0.0
@@ -134,6 +138,12 @@ class _EnemyState:
     atk_debuff_until: float = -1.0
     def_debuff_flat: float = 0.0
     def_debuff_until: float = -1.0
+    dot_damage: float = 0.0
+    dot_damage_type: str = "arts"
+    dot_until: float = -1.0
+    dot_next: float = 0.0
+    dot_interval: float = 1.0
+    dot_source: _OperatorState | None = None
     base_atk: float = 0.0
     base_defense: float = 0.0
     base_res: float = 0.0
@@ -542,6 +552,37 @@ def _apply_slow(
     state.slow_until = max(state.slow_until, time_s + duration)
 
 
+def _active_kit(state: _OperatorState, time_s: float) -> SkillKit | None:
+    if state.skill_kit is not None and _skill_is_active(state, time_s):
+        return state.skill_kit
+    return None
+
+
+def _absorb_shield(state: _OperatorState, damage: float) -> tuple[float, float]:
+    if state.shield <= 1e-9 or damage <= 0:
+        return damage, 0.0
+    absorbed = min(state.shield, damage)
+    state.shield -= absorbed
+    return damage - absorbed, absorbed
+
+
+def _apply_dot(
+    target: _EnemyState,
+    dot: Dot,
+    source: _OperatorState,
+    time_s: float,
+) -> None:
+    if dot.damage <= 0 or dot.duration <= 0:
+        return
+    target.dot_damage = max(target.dot_damage, dot.damage)
+    target.dot_damage_type = dot.damage_type
+    target.dot_until = max(target.dot_until, time_s + frame_seconds(dot.duration))
+    target.dot_interval = max(0.05, dot.interval)
+    if target.dot_next <= 1e-9 or time_s + 1e-9 >= target.dot_next:
+        target.dot_next = time_s + target.dot_interval
+    target.dot_source = source
+
+
 def _skill_is_active(state: _OperatorState, time_s: float) -> bool:
     if state.skill is None:
         return False
@@ -776,6 +817,7 @@ def _try_activate_skill(
     state.skill_kit = state.kit.skills.get(skill.skill_id) if state.kit else None
     kit = state.skill_kit
     kind = (kit.runtime_kind if kit and kit.runtime_kind else skill.runtime_kind) or "duration"
+    duration = kit.duration if kit is not None and kit.duration is not None else skill.duration
     state.applied.append(f"skill:{skill.name or skill.skill_id}")
     if kind == "ammo":
         state.ammo_remaining = max(
@@ -792,13 +834,20 @@ def _try_activate_skill(
     elif kind == "instant":
         state.burst_pending = True
         state.skill_until = -1.0
-    elif skill.duration > 0:
-        state.skill_until = time_s + frame_seconds(skill.duration)
+    elif duration > 0:
+        state.skill_until = time_s + frame_seconds(duration)
         state.burst_pending = False
     else:
         state.burst_pending = True
         state.skill_until = -1.0
     _apply_skill_stats(state, time_s)
+    if kit is not None and kit.shield_ratio > 0 and duration > 0:
+        amount = state.max_hp * kit.shield_ratio
+        state.shield = max(state.shield, amount)
+        state.shield_initial = max(state.shield_initial, state.shield)
+        state.shield_duration = kit.shield_duration or duration
+        state.shield_until = time_s + frame_seconds(state.shield_duration)
+        state.applied.append("kit:shield")
     if bus is not None:
         bus.emit("skill_start", source=state, skill=skill, kit=kit, time=time_s)
     if on_start is not None:
@@ -968,6 +1017,7 @@ class DeterministicBattleSimulator:
             if not attack_capable:
                 return buffed or summoned
             damage_type = skill.damage_type or enemy.spec.damage_type
+            took_damage = False
             for _ in range(skill.hit_times):
                 if target.hp <= 0:
                     break
@@ -980,7 +1030,42 @@ class DeterministicBattleSimulator:
                     target.spec.element_res,
                 )
                 damage *= target.damage_taken_mult
-                target.hp -= damage
+                hp_damage, absorbed = _absorb_shield(target, damage)
+                if absorbed > 0:
+                    combat_events.add("shield:absorb")
+                target.hp -= hp_damage
+                took_damage = took_damage or hp_damage > 0 or absorbed > 0
+                active_kit = _active_kit(target, time_s)
+                if (
+                    active_kit is not None
+                    and active_kit.min_hp > 0
+                    and target.hp < active_kit.min_hp
+                ):
+                    target.hp = active_kit.min_hp
+                    combat_events.add("skill:min-hp")
+            kit = target.kit
+            talent = kit.talent if kit else None
+            if took_damage and talent is not None and talent.on_damaged_debuff is not None:
+                _apply_enemy_debuff(
+                    enemy,
+                    talent.on_damaged_debuff,
+                    time_s,
+                    rng,
+                    combat_events,
+                )
+            active_kit = _active_kit(target, time_s)
+            if took_damage and active_kit is not None and active_kit.counter_on_damaged_scale > 0:
+                counter = target.defense * active_kit.counter_on_damaged_scale
+                counter = _damage(
+                    counter,
+                    _enemy_defense(enemy, time_s),
+                    enemy.res,
+                    "phys",
+                    enemy.spec.element_res,
+                )
+                counter *= enemy.damage_taken_mult
+                damage_enemy(target, enemy, counter, "phys", time_s)
+                combat_events.add("kit:counter")
             if skill.stun > 0 and rng.random() < skill.stun_prob:
                 target.stun_until = max(target.stun_until, time_s + skill.stun)
                 combat_events.add("status:stun")
@@ -1011,6 +1096,8 @@ class DeterministicBattleSimulator:
             return True
 
         def after_kill(source: _OperatorState, target: _EnemyState, time_s: float) -> None:
+            if source.hp <= 0:
+                return
             kit = source.kit
             if kit is None or kit.talent.on_kill_heal_ratio <= 0:
                 return
@@ -1225,16 +1312,43 @@ class DeterministicBattleSimulator:
                 damage_type=enemy.spec.damage_type,
             )
             damage = 0.0 if damage_event.cancelled else float(damage_event.get("amount", damage))
-            target.hp -= damage
+            if talent is not None and talent.on_damaged_debuff is not None:
+                _apply_enemy_debuff(
+                    enemy,
+                    talent.on_damaged_debuff,
+                    time_s,
+                    rng,
+                    combat_events,
+                )
+            hp_damage, absorbed = _absorb_shield(target, damage)
+            if absorbed > 0:
+                combat_events.add("shield:absorb")
+            target.hp -= hp_damage
             bus.emit(
                 "damaged",
                 source=enemy,
                 target=target,
-                amount=damage,
+                amount=hp_damage,
                 damage_type=enemy.spec.damage_type,
             )
-            if damage > 0:
+            if hp_damage > 0:
                 gain_sp_on_damage(target)
+            active_kit = _active_kit(target, time_s)
+            if active_kit is not None and active_kit.counter_on_damaged_scale > 0:
+                counter = target.defense * active_kit.counter_on_damaged_scale
+                counter = _damage(
+                    counter,
+                    _enemy_defense(enemy, time_s),
+                    enemy.res,
+                    "phys",
+                    enemy.spec.element_res,
+                )
+                counter *= enemy.damage_taken_mult
+                damage_enemy(target, enemy, counter, "phys", time_s)
+                combat_events.add("kit:counter")
+            if active_kit is not None and active_kit.min_hp > 0 and target.hp < active_kit.min_hp:
+                target.hp = active_kit.min_hp
+                combat_events.add("skill:min-hp")
             if target.hp <= 1e-9:
                 remove_operator(target)
                 bus.emit("operator_down", source=enemy, target=target)
@@ -1247,6 +1361,25 @@ class DeterministicBattleSimulator:
             for enemy in list(enemies):
                 _expire_enemy_buff(enemy, time_s)
                 _expire_enemy_debuffs(enemy, time_s)
+                if (
+                    enemy.dot_damage > 0
+                    and enemy.dot_source is not None
+                    and time_s + 1e-6 >= enemy.dot_next
+                    and time_s <= enemy.dot_until + 1e-9
+                ):
+                    damage_enemy(
+                        enemy.dot_source,
+                        enemy,
+                        enemy.dot_damage,
+                        enemy.dot_damage_type,
+                        time_s,
+                    )
+                    enemy.dot_next = round(enemy.dot_next + enemy.dot_interval, 10)
+                    combat_events.add("dot:tick")
+                if enemy.dot_until >= 0 and time_s > enemy.dot_until + 1e-9:
+                    enemy.dot_damage = 0.0
+                    enemy.dot_until = -1.0
+                    enemy.dot_source = None
             for operator in list(operators):
                 if operator.hp <= 0:
                     continue
@@ -1261,6 +1394,12 @@ class DeterministicBattleSimulator:
                 if operator.skill_was_active and not active_now:
                     bus.emit("skill_end", source=operator, skill=operator.skill, time=time_s)
                     kit = operator.kit
+                    if operator.skill_kit is not None and operator.skill_kit.self_stun > 0:
+                        operator.stun_until = max(
+                            operator.stun_until,
+                            time_s + frame_seconds(operator.skill_kit.self_stun),
+                        )
+                        combat_events.add("status:self-stun")
                     if (
                         kit is not None
                         and kit.talent.on_skill_end_heal_ratio > 0
@@ -1291,6 +1430,18 @@ class DeterministicBattleSimulator:
                         regen += operator.skill_kit.hp_regen_ratio * operator.max_hp
                 if regen > 0 and operator.hp > 0:
                     operator.hp = min(operator.max_hp, operator.hp + regen * dt)
+                if operator.shield > 0:
+                    if time_s + 1e-9 >= operator.shield_until:
+                        operator.shield = 0.0
+                    elif operator.shield_duration > 0:
+                        remaining = max(
+                            0.0,
+                            (operator.shield_until - time_s) / operator.shield_duration,
+                        )
+                        operator.shield = min(
+                            operator.shield,
+                            operator.shield_initial * remaining,
+                        )
 
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
@@ -1358,6 +1509,9 @@ class DeterministicBattleSimulator:
                 hit_times = skill.hit_times if active and skill else max(1, operator.spec.hit_times)
                 if skill_kit is not None and skill_kit.hits > 0:
                     hit_times = skill_kit.hits
+                hit_damage_mult = talent.hit_damage_mult if talent is not None else 1.0
+                if talent is not None and talent.hits > 1:
+                    hit_times = max(hit_times, talent.hits)
                 if (
                     talent is not None
                     and talent.double_attack_prob > 0
@@ -1413,7 +1567,7 @@ class DeterministicBattleSimulator:
                             if target not in enemies:
                                 break
                             damage = _damage(
-                                attack * atk_scale * operator.damage_mult,
+                                attack * atk_scale * hit_damage_mult * operator.damage_mult,
                                 _enemy_defense(target, time_s),
                                 target.res,
                                 damage_type,
@@ -1448,7 +1602,11 @@ class DeterministicBattleSimulator:
                                 bus.emit("kill", source=operator, target=target)
                                 after_kill(operator, target, time_s)
                             elif active and skill is not None:
-                                if skill.stun_duration > 0 and rng.random() < skill.stun_prob:
+                                if (
+                                    skill.stun_duration > 0
+                                    and not (skill_kit is not None and skill_kit.suppress_stun)
+                                    and rng.random() < skill.stun_prob
+                                ):
                                     target.stun_until = max(
                                         target.stun_until,
                                         time_s + skill.stun_duration,
@@ -1516,6 +1674,9 @@ class DeterministicBattleSimulator:
                         if talent is not None:
                             for status in talent.on_hit:
                                 _apply_status(target, status, time_s, rng, combat_events)
+                            if talent.on_hit_dot is not None:
+                                _apply_dot(target, talent.on_hit_dot, operator, time_s)
+                                combat_events.add("dot:applied")
                         if operator.spec.slow_duration > 0:
                             _apply_slow(
                                 target,
@@ -1542,6 +1703,7 @@ class DeterministicBattleSimulator:
                             splash = _damage(
                                 attack
                                 * atk_scale
+                                * hit_damage_mult
                                 * operator.damage_mult
                                 * operator.spec.splash_ratio,
                                 _enemy_defense(other, time_s),

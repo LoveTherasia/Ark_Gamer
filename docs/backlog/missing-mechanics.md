@@ -187,7 +187,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
   - 依赖：`SIM-20`, `SIM-02`
   - 上游依据：content/kits/README.md；270 个 kit 文件
-  - 当前状态：新增 kits.py 注册表，按 charId 查找（避免版本复用 chess id）：折桠/艾丝黛尔/慕斯/杰克/拜松/陨星/拉普兰德/深靛/霜叶 9 个 kit；支持技能结束治疗、击杀治疗、双击、物理闪避与反击、守护姿态、暴击、即时 AoE+减防、沉默、束缚、减速。其余干员仍走 generic。
+  - 当前状态：新增 kits.py 注册表，按 charId 查找（避免版本复用 chess id）：折桠/艾丝黛尔/慕斯/杰克/拜松/陨星/拉普兰德/深靛/霜叶/砾/蓝毒/蛇屠箱/泡泡/幽灵鲨 14 个 kit；支持技能结束治疗、击杀治疗、双击/多段伤害、物理闪避与反击、守护姿态、暴击、即时 AoE+减防、沉默、束缚、减速、护盾、中毒 DoT、受击反击与自身晕眩。其余干员仍走 generic。
   - 验收：
     - [ ] 支持 baseId / 精确 chessId / charId 查找和 generic fallback
     - [ ] 先迁移当前卡池的 6 星/精锐 kit
