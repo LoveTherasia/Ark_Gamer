@@ -22,6 +22,7 @@ from .enemy_stats import (
 from .engine import BattleSimulator, PlaceholderSimulator
 from .evaluation import evaluate_deployment_policy, result_reward
 from .hooks import HookBus, HookEvent
+from .kits import Kit, SkillKit, build_kit, kitted_char_ids
 from .professions import ProfessionProfile, profile_for
 from .reference import NodeReferenceSimulator
 from .scenario import SimEnemy, SimOperator, SimScenario
@@ -41,6 +42,7 @@ __all__ = [
     "GeneratedWave",
     "HookBus",
     "HookEvent",
+    "Kit",
     "MatchWavesSetup",
     "NodeReferenceSimulator",
     "PlaceholderSimulator",
@@ -49,7 +51,9 @@ __all__ = [
     "SimEnemy",
     "SimOperator",
     "SimScenario",
+    "SkillKit",
     "build_generated_wave",
+    "build_kit",
     "build_scenario_from_files",
     "build_scenario_from_observation",
     "build_wave_scenario",
@@ -58,6 +62,7 @@ __all__ = [
     "effective_stats_as_rows",
     "evaluate_deployment_policy",
     "frame_seconds",
+    "kitted_char_ids",
     "load_enemy_catalog",
     "melee_tiles_from_observation",
     "profile_for",

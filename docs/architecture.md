@@ -69,6 +69,7 @@ cli ──► sandbox ──► schemas
 | `simulator/enemy_generator.py` | match seed → setup/schedule/picks → 占位符替换 | 可用（act2/act3 对拍） |
 | `simulator/battle_grid.py` | stages.json 地形、可部署/可通行、官方 groundPaths + SPFA fallback | 可用（基础） |
 | `simulator/hooks.py` | 战斗 Hook Bus（优先级/取消/payload/owner） | 可用 |
+| `simulator/kits.py` | 干员 Kit 注册表（按 charId）：天赋/技能/攻击 proc | 首批 9 个 |
 | `training/bandit.py` | 动作类型奖励加权策略 | smoke test |
 | `training/trajectory.py` | 训练轨迹 JSONL | 可用 |
 | `decision/features.py` | 决策特征 | 可用 |

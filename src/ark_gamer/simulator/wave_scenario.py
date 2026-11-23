@@ -110,6 +110,7 @@ def make_operator(
     )
     return SimOperator(
         operator_id=chess_id,
+        char_id=str(raw.get("charId") or ""),
         name=str(raw.get("name") or chess_id),
         hp=float(stats.get("maxHp") or 1),
         atk=float(stats.get("atk") or 0),

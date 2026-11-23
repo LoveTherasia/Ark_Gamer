@@ -223,6 +223,7 @@ def build_scenario_from_observation(
             SimOperator(
                 uid=piece.get("uid"),
                 operator_id=chess_id,
+                char_id=str(chess_record.get("charId") or ""),
                 name=str(piece.get("name") or chess_id),
                 hp=float(piece.get("hp") or stats.get("maxHp") or 1),
                 atk=float(piece.get("atk") or stats.get("atk") or 0),

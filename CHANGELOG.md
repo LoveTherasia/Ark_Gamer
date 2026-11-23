@@ -24,6 +24,10 @@
 - 30Hz 帧对齐：`timing.py` + 攻击/技能持续时间按帧取整，测试覆盖 1.2s=36 tick、1.25s=38 tick。
 - 子职业第一版：fastshot/longrange/溅射/range-AOE/二连击/法术/阻挡群攻/对空/减速。
 - 新增 5 个上游 JS `makeBattle(content:'none')` golden 场景，Python/JS 的 killed/leaked/damage 对拍通过。
+- 干员 Kit 注册表 `simulator/kits.py`：按 `charId` 查找，规避不同版本复用 `chess_char_*` id；首批 9 个 kit（折桠/艾丝黛尔/慕斯/杰克/拜松/陨星/拉普兰德/深靛/霜叶）。
+- Kit 行为：技能结束治疗、击杀治疗、双击、物理闪避与反击、守护姿态、暴击、即时 AoE + 减防、沉默、束缚、减速。
+- 技能运行时扩展：`runtime_kind` 区分 duration/ammo/instant/passive/toggle；技能 `hp/def/res/aspd/bat/hpRegen/taunt/block` 修正按 activation/end 应用与恢复。
+- 天赋数值解析区分百分比与固定值（`abs(value) > 5` 为 flat），并支持每秒/最大生命比例回复；避免把陨星暴击天赋的 `atk: 0.6` 当成常驻攻击力。
 
 ### Changed
 
@@ -60,7 +64,7 @@
 - 完整对局：真实服务器连续 5 回合；离线战斗链真实生命 28 到第 9 回合，压力生命 999 可完成全部 14 个 wave（后期漏怪极大）。
 - wave5 upper 13→14 杀、split 13→14 杀、4 干员 15→16 杀；wave1 6/6 不变。
 - 30 个固定种子：baseline rule 4.0/planner 5.0，effects 均 5.0（wave1 失去区分度）。
-- 测试增至 131 项。
+- 测试增至 146 项。
 
 ### Known limitations
 

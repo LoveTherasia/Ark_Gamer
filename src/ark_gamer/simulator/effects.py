@@ -43,6 +43,45 @@ def _first_number(bb: dict[str, float], *keys: str) -> float | None:
     return None
 
 
+def _pct_or_flat(value: float | None, *, threshold: float = 5.0) -> tuple[float, float]:
+    """Split one blackboard number into (percent, flat).
+
+    The generic upstream rule treats ``atk`` / ``def`` / ``max_hp`` values
+    larger than 5 as flat additions (拜松's ``def: 45``) and smaller values as
+    percentages (``0.45`` = +45%).
+    """
+
+    if value is None or value == 0:
+        return 0.0, 0.0
+    if abs(value) > threshold:
+        return 0.0, value
+    return value, 0.0
+
+
+def _runtime_kind(
+    *,
+    skill_type: str,
+    duration_type: str,
+    duration: float,
+    max_charges: int,
+    description: str,
+    bb: dict[str, float],
+) -> str:
+    if duration_type == "AMMO":
+        return "ammo"
+    if _first_number(bb, "attack@trigger_time", "trigger_time", "ammo") is not None:
+        return "ammo"
+    if duration > 0:
+        return "duration"
+    if duration < 0:
+        if "持续时间无限" in description or "无限持续" in description:
+            return "toggle"
+        return "instant"
+    if skill_type == "PASSIVE":
+        return "passive"
+    return "instant"
+
+
 def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     """Convert one ``chess.skills[]`` record into a ``SimSkill``."""
 
@@ -50,8 +89,15 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     desc = str(raw.get("desc") or "")
     trigger = raw.get("trigger") or {}
     sp_type = str(raw.get("spType") or "INCREASE_WITH_TIME")
+    skill_type = str(raw.get("skillType") or "MANUAL")
+    duration_type = str(raw.get("durationType") or "NONE")
+    raw_duration = float(raw.get("duration") or 0)
+    max_charges = max(1, int(raw.get("maxChargeTime") or 1))
     max_targets = _first_number(bb, "attack@max_target", "max_target", "max_targets")
     interval_pct = _first_number(bb, "base_attack_time")
+    atk_pct, atk_flat = _pct_or_flat(_first_number(bb, "atk"))
+    hp_pct, hp_flat = _pct_or_flat(_first_number(bb, "max_hp"))
+    def_pct, def_flat = _pct_or_flat(_first_number(bb, "def"))
     atk_scale = _first_number(bb, "attack@atk_scale", "atk_scale")
     hit_times = _first_number(bb, "attack@times", "times")
     stun = _first_number(bb, "attack@stun", "stun")
@@ -62,6 +108,18 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     cold = _first_number(bb, "attack@cold", "cold")
     levitate = _first_number(bb, "attack@levitate", "levitate")
     stun_prob = _first_number(bb, "attack@buff_prob", "attack@prob", "prob")
+    ammo = _first_number(bb, "attack@trigger_time", "trigger_time", "ammo")
+    magic_res = _first_number(bb, "magic_resistance")
+    res_mul = 1.0
+    res_flat = 0.0
+    if magic_res:
+        if abs(magic_res) < 1:
+            res_mul = max(0.0, 1.0 + magic_res)
+        else:
+            res_flat = magic_res
+    block_value = _first_number(bb, "block_cnt", "block")
+    block_set = 0 if block_value == 0 else None
+    block_delta = int(block_value) if block_value not in (None, 0) else 0
     range_grid_raw = raw.get("rangeGrid")
     range_grid = None
     if isinstance(range_grid_raw, list):
@@ -74,13 +132,22 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         skill_id=str(raw.get("skillId") or "skill"),
         name=str(raw.get("name") or ""),
         level=max(1, int(raw.get("level") or 1)),
-        skill_type=str(raw.get("skillType") or "MANUAL"),
-        duration=max(0.0, float(raw.get("duration") or 0)),
+        skill_type=skill_type,
+        runtime_kind=_runtime_kind(
+            skill_type=skill_type,
+            duration_type=duration_type,
+            duration=raw_duration,
+            max_charges=max_charges,
+            description=desc,
+            bb=bb,
+        ),
+        duration=max(0.0, raw_duration),
         sp_cost=max(0.0, float(raw.get("spCost") or 0)),
         init_sp=max(0.0, float(raw.get("initSp") or 0)),
-        max_charges=max(1, int(raw.get("maxChargeTime") or 1)),
+        max_charges=max_charges,
         increment=max(0.01, float(raw.get("increment") or 1.0)),
-        duration_type=str(raw.get("durationType") or "NONE"),
+        duration_type=duration_type,
+        ammo=max(0, int(ammo or 0)),
         prefab_id=str(raw.get("prefabId") or ""),
         description=desc,
         range_grid=range_grid,
@@ -89,7 +156,31 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         bb=bb,
         damage_type=_damage_type(desc=desc),
         max_targets=max(1, int(max_targets or 1)),
-        atk_pct=float(_first_number(bb, "atk") or 0),
+        atk_pct=atk_pct,
+        atk_flat=atk_flat,
+        hp_pct=hp_pct,
+        hp_flat=hp_flat,
+        def_pct=def_pct,
+        def_flat=def_flat,
+        res_mul=res_mul,
+        res_flat=res_flat,
+        attack_speed=float(_first_number(bb, "attack_speed") or 0),
+        bat_pct=float(interval_pct or 0),
+        hp_regen=max(
+            0.0,
+            float(_first_number(bb, "hp_recovery_per_sec") or 0),
+        ),
+        hp_regen_ratio=max(
+            0.0,
+            float(_first_number(bb, "hp_recovery_per_sec_by_max_hp_ratio") or 0),
+        ),
+        taunt=int(_first_number(bb, "taunt_level") or 0),
+        block_set=block_set,
+        block_delta=block_delta,
+        damage_resistance=min(
+            1.0,
+            max(0.0, float(_first_number(bb, "damage_resistance") or 0)),
+        ),
         attack_interval_mult=max(0.05, 1.0 + float(interval_pct or 0)),
         atk_scale=max(0.0, float(atk_scale or 1)),
         hit_times=max(1, int(hit_times or 1)),

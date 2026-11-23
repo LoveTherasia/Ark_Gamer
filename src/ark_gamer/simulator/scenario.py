@@ -55,12 +55,14 @@ class SimSkill(SchemaModel):
     name: str = ""
     level: int = Field(default=1, ge=1)
     skill_type: str = "MANUAL"
+    runtime_kind: str = "duration"
     duration: float = Field(default=0.0, ge=0)
     sp_cost: float = Field(default=0.0, ge=0)
     init_sp: float = Field(default=0.0, ge=0)
     max_charges: int = Field(default=1, ge=1)
     increment: float = Field(default=1.0, gt=0)
     duration_type: str = "NONE"
+    ammo: int = Field(default=0, ge=0)
     prefab_id: str = ""
     description: str = ""
     range_grid: list[tuple[int, int]] | None = None
@@ -70,6 +72,21 @@ class SimSkill(SchemaModel):
     damage_type: str | None = None
     max_targets: int = Field(default=1, ge=1)
     atk_pct: float = 0.0
+    atk_flat: float = 0.0
+    hp_pct: float = 0.0
+    hp_flat: float = 0.0
+    def_pct: float = 0.0
+    def_flat: float = 0.0
+    res_mul: float = Field(default=1.0, ge=0)
+    res_flat: float = 0.0
+    attack_speed: float = 0.0
+    bat_pct: float = 0.0
+    hp_regen: float = Field(default=0.0, ge=0)
+    hp_regen_ratio: float = Field(default=0.0, ge=0)
+    taunt: int = 0
+    block_set: int | None = Field(default=None, ge=0)
+    block_delta: int = 0
+    damage_resistance: float = Field(default=0.0, ge=0, le=1)
     attack_interval_mult: float = Field(default=1.0, gt=0)
     atk_scale: float = Field(default=1.0, ge=0)
     hit_times: int = Field(default=1, ge=1)
@@ -125,6 +142,7 @@ class SimEnemySkill(SchemaModel):
 class SimOperator(SchemaModel):
     uid: int | None = Field(default=None, ge=0)
     operator_id: str = Field(min_length=1)
+    char_id: str = ""
     name: str = ""
     hp: float = Field(gt=0)
     atk: float = Field(ge=0)

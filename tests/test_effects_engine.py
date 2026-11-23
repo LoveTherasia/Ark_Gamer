@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
+from ark_gamer.simulator.effects import skill_from_record
+from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.scenario import (
     SimEffect,
     SimEnemy,
@@ -270,3 +272,113 @@ def test_equipment_self_damage_can_defeat_operator() -> None:
     )
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert any("operator lost" in warning for warning in result.warnings)
+
+
+def test_skill_record_splits_percent_and_flat_stats() -> None:
+    skill = skill_from_record(
+        {
+            "skillId": "mixed",
+            "duration": 10,
+            "bb": {
+                "atk": 1.0,
+                "max_hp": 0.3,
+                "def": 0.1,
+                "magic_resistance": 0.6,
+                "attack_speed": 20,
+                "base_attack_time": -0.8,
+                "hp_recovery_per_sec": 25,
+                "taunt_level": 1,
+            },
+        }
+    )
+    assert skill.atk_pct == 1.0
+    assert skill.atk_flat == 0.0
+    assert skill.hp_pct == 0.3
+    assert skill.def_pct == 0.1
+    assert skill.res_mul == 1.6
+    assert skill.attack_speed == 20
+    assert skill.bat_pct == -0.8
+    assert skill.hp_regen == 25
+    assert skill.taunt == 1
+
+    flat = skill_from_record(
+        {
+            "skillId": "flat",
+            "duration": 10,
+            "bb": {
+                "def": 45,
+                "max_hp": 5000,
+            },
+        }
+    )
+    assert flat.def_flat == 45
+    assert flat.def_pct == 0.0
+    assert flat.hp_flat == 5000
+    assert flat.hp_pct == 0.0
+
+
+def test_skill_record_runtime_kinds() -> None:
+    ammo = skill_from_record(
+        {
+            "skillId": "ammo",
+            "skillType": "AUTO",
+            "durationType": "AMMO",
+            "duration": 0,
+            "bb": {"attack@trigger_time": 4},
+        }
+    )
+    assert ammo.runtime_kind == "ammo"
+    assert ammo.ammo == 4
+
+    toggle = skill_from_record(
+        {
+            "skillId": "toggle",
+            "duration": -1,
+            "desc": "攻击力+43%，持续时间无限",
+        }
+    )
+    assert toggle.runtime_kind == "toggle"
+
+    instant = skill_from_record(
+        {
+            "skillId": "instant",
+            "duration": -1,
+            "desc": "下次攻击造成攻击力120%的物理伤害",
+        }
+    )
+    assert instant.runtime_kind == "instant"
+
+
+def test_static_talent_flat_def_is_not_a_multiplier() -> None:
+    talent = SimEffect(name="交叉掩护", kind="talent", bb={"def": 45})
+    operator = _operator(hp=20000, talents=[talent])
+    operator.defense = 100
+    operator.block = 1
+    enemy = _enemy(hp=10000)
+    enemy.atk = 10000
+    enemy.speed = 1
+    enemy.path = [
+        GridPosition(row=0, col=2),
+        GridPosition(row=0, col=1),
+        GridPosition(row=0, col=0),
+    ]
+    taken: list[float] = []
+    bus = HookBus()
+
+    def _capture(event) -> None:
+        target = event.get("target")
+        if getattr(getattr(target, "spec", None), "operator_id", None) == "op":
+            taken.append(float(event["amount"]))
+
+    bus.on("damaged", _capture)
+    scenario = SimScenario(
+        scenario_id="flat-def",
+        life=5,
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=2.5,
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert taken
+    # 10000 - (100 base + 45 flat); the old bug used 100 * (1 + 45)
+    assert taken[0] == 9855

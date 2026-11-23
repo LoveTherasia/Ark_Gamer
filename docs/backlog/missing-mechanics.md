@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 36，partial 22，blocked 1，done 10
+- 状态：missing 35，partial 23，blocked 1，done 10
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -154,7 +154,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-16`
   - 上游依据：SIM.md §7.1
-  - 当前状态：duration/instant 已支持，新增 maxChargeTime 充能与 ON_DEPLOY；ammo/passive/toggle 仍未实现。
+  - 当前状态：duration/ammo/instant/passive/toggle 已按 runtime_kind 执行；maxChargeTime 充能沿用 instant，ammo 耗尽结束技能；charges 的充能次数边界与弹药回复仍缺。
   - 验收：
     - [ ] 六种技能种类均可创建和结束
     - [ ] ammo 消耗/补充、passive 常驻、toggle 开关
@@ -184,10 +184,10 @@ python scripts/backlog.py render
     - [ ] 分支行为不依赖硬编码干员 id
 
 - [ ] **SIM-21 — 干员 Kit 注册与 270 个专属行为**
-  - 状态：`missing` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
+  - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
   - 依赖：`SIM-20`, `SIM-02`
   - 上游依据：content/kits/README.md；270 个 kit 文件
-  - 当前状态：没有 kit 注册表；只有 select_skill + 通用数值效果。
+  - 当前状态：新增 kits.py 注册表，按 charId 查找（避免版本复用 chess id）：折桠/艾丝黛尔/慕斯/杰克/拜松/陨星/拉普兰德/深靛/霜叶 9 个 kit；支持技能结束治疗、击杀治疗、双击、物理闪避与反击、守护姿态、暴击、即时 AoE+减防、沉默、束缚、减速。其余干员仍走 generic。
   - 验收：
     - [ ] 支持 baseId / 精确 chessId / charId 查找和 generic fallback
     - [ ] 先迁移当前卡池的 6 星/精锐 kit
