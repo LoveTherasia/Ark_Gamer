@@ -17,20 +17,6 @@ from .scenario import SimTokenSpawn
 
 # charId -> skillId -> spawn rule (without token stats)
 TOKEN_RULES: dict[str, dict[str, dict[str, Any]]] = {
-    "char_113_cqbw": {
-        # W S2: plant a mine in range; it explodes when an enemy approaches.
-        "skchr_cqbw_2": {
-            "token_id": "token_10008_cqbw_box",
-            "trigger": "skill_start",
-            "duration": 120.0,
-            "spawn_mode": "range",
-            "no_attack": True,
-            "trap_radius": 0.7,
-            "trap_explode_radius": 1.5,
-            "trap_damage_scale": 2.2,
-            "trap_stun": 1.6,
-        }
-    },
     "char_4046_ebnhlz": {
         # 黑键 S2: one shadow per stored energy +1, detonating near enemies.
         "skchr_ebnhlz_2": {
@@ -98,6 +84,23 @@ TOKEN_RULES: dict[str, dict[str, dict[str, Any]]] = {
             "spawn_mode": "adjacent",
         }
     },
+}
+
+
+# Tokens that the mode exposes in the operator ready area even though
+# tokens.json marks them non-placeable.  W's 惊吓盒子 is the same
+# deploy-from-ready-area summon as Weedy's water cannon in this mode.
+READY_TOKEN_OVERRIDES: dict[str, dict[str, dict[str, Any]]] = {
+    "char_113_cqbw": {
+        "token_10008_cqbw_box": {
+            "duration": 120.0,
+            "no_attack": True,
+            "trap_radius": 0.7,
+            "trap_explode_radius": 1.5,
+            "trap_damage_scale": 2.2,
+            "trap_stun": 1.6,
+        }
+    }
 }
 
 
@@ -254,11 +257,14 @@ def build_start_tokens(
     """
 
     result: list[SimTokenSpawn] = []
+    char_id = str(chess_record.get("charId") or "")
+    overrides = READY_TOKEN_OVERRIDES.get(char_id, {})
     for token_id in chess_record.get("tokens") or []:
         if not isinstance(token_id, str):
             continue
         raw = tokens_data.get(token_id)
-        if not isinstance(raw, dict) or not raw.get("placeable"):
+        override = overrides.get(token_id) or {}
+        if not isinstance(raw, dict) or (not raw.get("placeable") and not override):
             continue
         stats = raw.get("stats") or {}
         range_grid = raw.get("rangeGrid") or [[0, 0]]
@@ -273,7 +279,7 @@ def build_start_tokens(
                 trigger="battle_start",
                 skill_id="",
                 count=count_value,
-                duration=float(talent_fields.get("duration") or 0.0),
+                duration=float(override.get("duration") or talent_fields.get("duration") or 0.0),
                 spawn_mode="range" if raw.get("ownerRange") else "adjacent",
                 hp=float(stats.get("maxHp") or 1),
                 atk=float(stats.get("atk") or 0),
@@ -302,6 +308,11 @@ def build_start_tokens(
                 shield_duration=float(talent_fields.get("duration") or 0.0),
                 respawn_time=float(stats.get("respawnTime") or 0.0),
                 auto_respawn=True,
+                no_attack=bool(override.get("no_attack")),
+                trap_radius=float(override.get("trap_radius") or 0.0),
+                trap_explode_radius=float(override.get("trap_explode_radius") or 0.0),
+                trap_damage_scale=float(override.get("trap_damage_scale") or 0.0),
+                trap_stun=float(override.get("trap_stun") or 0.0),
                 aura_atk_pct=float(talent_fields.get("aura_atk_pct") or 0.0),
                 aura_def_pct=float(talent_fields.get("aura_def_pct") or 0.0),
                 aura_damage_reduction=float(talent_fields.get("aura_damage_reduction") or 0.0),

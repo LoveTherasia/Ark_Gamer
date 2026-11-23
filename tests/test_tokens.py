@@ -483,7 +483,6 @@ def test_act3_token_spawn_rules() -> None:
         ("char_1014_nearl2", "skchr_nearl2_3", "token_10019_nearl2_sword", "skill_start"),
         ("char_391_rosmon", "skchr_rosmon_3", "token_10012_rosmon_shield", "skill_start"),
         ("char_484_robrta", "skchr_robrta_2", "token_10018_robrta_mach", "skill_end"),
-        ("char_113_cqbw", "skchr_cqbw_2", "token_10008_cqbw_box", "skill_start"),
         ("char_4046_ebnhlz", "skchr_ebnhlz_2", "token_10024_ebnhlz_rcube", "skill_start"),
     ]
     for char_id, skill_id, token_id, trigger in cases:
@@ -492,9 +491,6 @@ def test_act3_token_spawn_rules() -> None:
         assert spawns[0].token_id == token_id
         assert spawns[0].trigger == trigger
         assert spawns[0].hp > 0
-    mine = build_token_spawns(data.tokens, "char_113_cqbw", "skchr_cqbw_2")[0]
-    assert mine.no_attack
-    assert mine.trap_damage_scale == pytest.approx(2.2)
     shadow = build_token_spawns(data.tokens, "char_4046_ebnhlz", "skchr_ebnhlz_2")[0]
     assert shadow.count_from_energy
     assert shadow.trap_damage_scale == pytest.approx(1.7)
@@ -727,12 +723,22 @@ def test_act3_predeployed_placeable_tokens() -> None:
         "chess_char_4_14_a": "token_10032_jesca2_jckshd",
         "chess_char_3_19_a": "token_10018_robrta_mach",
         "chess_char_6_15_a": "token_10069_mcnist_mcgraf",
+        "chess_char_4_17_a": "token_10008_cqbw_box",
+        "chess_char_4_05_a": "token_10009_weedy_cannon",
     }
     for chess_id, token_id in cases.items():
         spawns = build_start_tokens(data.tokens, data.chess[chess_id])
         assert any(spawn.token_id == token_id for spawn in spawns), chess_id
         assert all(spawn.trigger == "battle_start" for spawn in spawns)
         assert all(spawn.placeable for spawn in spawns)
+
+    w_box = next(
+        spawn
+        for spawn in build_start_tokens(data.tokens, data.chess["chess_char_4_17_a"])
+        if spawn.token_id == "token_10008_cqbw_box"
+    )
+    assert w_box.no_attack
+    assert w_box.trap_damage_scale == pytest.approx(2.2)
 
 
 def test_start_tokens_respect_deploy_limit_and_owner_death() -> None:
