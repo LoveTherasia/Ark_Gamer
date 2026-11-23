@@ -92,6 +92,9 @@ class _OperatorState:
     shield_initial: float = 0.0
     shield_until: float = -1.0
     shield_duration: float = 0.0
+    aura_atk_pct: float = 0.0
+    aura_def_pct: float = 0.0
+    aura_dr: float = 0.0
     aspd_bonus: float = 0.0
     aspd_bonus_until: float = -1.0
     ramp_atk_pct: float = 0.0
@@ -807,7 +810,7 @@ def _operator_defense(state: _OperatorState, time_s: float) -> float:
     guard = 0.0
     if state.spec.guard_def_pct > 0 and not _skill_is_active(state, time_s):
         guard = state.spec.guard_def_pct
-    return state.defense * (1.0 + guard)
+    return state.defense * (1.0 + guard + state.aura_def_pct)
 
 
 def _operator_res(state: _OperatorState, time_s: float) -> float:
@@ -1128,7 +1131,11 @@ class DeterministicBattleSimulator:
                     and state.spec.token_id == spawn.token_id
                     and state.spec.owner_operator_id == owner.spec.operator_id
                 )
-                for index in range(spawn.count):
+                spawn_count = spawn.count
+                if spawn.count_from_energy:
+                    spawn_count = max(1, spawn.count + owner.stored_energy)
+                    owner.stored_energy = 0
+                for index in range(spawn_count):
                     tile = positions[index % len(positions)]
                     existing = next(
                         (
@@ -1176,6 +1183,17 @@ class DeterministicBattleSimulator:
                         respawn_time=spawn.respawn_time,
                         auto_respawn=spawn.auto_respawn,
                         token_spawn=spawn,
+                        no_attack=spawn.no_attack,
+                        trap_radius=spawn.trap_radius,
+                        trap_explode_radius=spawn.trap_explode_radius,
+                        trap_damage_scale=spawn.trap_damage_scale,
+                        trap_stun=spawn.trap_stun,
+                        aura_atk_pct=spawn.aura_atk_pct,
+                        aura_def_pct=spawn.aura_def_pct,
+                        aura_damage_reduction=spawn.aura_damage_reduction,
+                        aura_sp_recovery=spawn.aura_sp_recovery,
+                        aura_radius=spawn.aura_radius,
+                        ally_shield_ratio=spawn.ally_shield_ratio,
                         token_skill_atk_scale=spawn.skill_atk_scale,
                         token_skill_stun=spawn.skill_stun,
                         token_skill_max_targets=spawn.skill_max_targets,
@@ -1200,6 +1218,20 @@ class DeterministicBattleSimulator:
                             if spawn.shield_duration > 0
                             else -1.0
                         )
+                    if spawn.ally_shield_ratio > 0:
+                        shield_amount = owner.max_hp * spawn.ally_shield_ratio
+                        for ally in operators:
+                            if ally is state:
+                                continue
+                            distance = math.hypot(
+                                ally.spec.position.row - tile.row,
+                                ally.spec.position.col - tile.col,
+                            )
+                            if distance <= spawn.aura_radius + 1e-9:
+                                ally.shield = max(ally.shield, shield_amount)
+                                ally.shield_initial = max(ally.shield_initial, shield_amount)
+                                ally.shield_until = -1.0
+                                ally.shield_duration = 0.0
                     bus.emit("spawn", side="operator", unit=state)
                     bus.emit("deploy", source=state, time=time_s)
                     combat_events.add(f"token:spawn:{spawn.token_id}")
@@ -1342,7 +1374,7 @@ class DeterministicBattleSimulator:
                     damage_type,
                     target.spec.element_res,
                 )
-                damage *= target.damage_taken_mult
+                damage *= target.damage_taken_mult * max(0.0, 1.0 - target.aura_dr)
                 hp_damage, absorbed = _absorb_shield(target, damage)
                 if absorbed > 0:
                     combat_events.add("shield:absorb")
@@ -1658,7 +1690,7 @@ class DeterministicBattleSimulator:
                 enemy.spec.damage_type,
                 target.spec.element_res,
             )
-            damage *= target.damage_taken_mult
+            damage *= target.damage_taken_mult * max(0.0, 1.0 - target.aura_dr)
             damage_event = bus.emit(
                 "before_damage",
                 source=enemy,
@@ -1823,6 +1855,87 @@ class DeterministicBattleSimulator:
                         time_s,
                         spawns=[spawn],
                     )
+            for token in list(operators):
+                if not token.spec.is_token or token.spec.trap_radius <= 0:
+                    continue
+                tile = token.spec.position
+                triggered = any(
+                    enemy.spawn_at <= time_s + 1e-9
+                    and math.hypot(
+                        _current_tile(enemy).row - tile.row,
+                        _current_tile(enemy).col - tile.col,
+                    )
+                    <= token.spec.trap_radius + 1e-9
+                    for enemy in enemies
+                )
+                if not triggered:
+                    continue
+                owner = next(
+                    (
+                        state
+                        for state in operators
+                        if not state.spec.is_token
+                        and state.spec.operator_id == token.spec.owner_operator_id
+                    ),
+                    None,
+                )
+                base_atk = owner.atk if owner is not None else token.atk
+                victims = [
+                    enemy
+                    for enemy in enemies
+                    if enemy.spawn_at <= time_s + 1e-9
+                    and math.hypot(
+                        _current_tile(enemy).row - tile.row,
+                        _current_tile(enemy).col - tile.col,
+                    )
+                    <= token.spec.trap_explode_radius + 1e-9
+                ]
+                for enemy in victims:
+                    amount = base_atk * token.spec.trap_damage_scale
+                    amount = _damage(
+                        amount,
+                        _enemy_defense(enemy, time_s),
+                        enemy.res,
+                        token.spec.damage_type,
+                        enemy.spec.element_res,
+                    )
+                    amount *= enemy.damage_taken_mult
+                    damage_enemy(
+                        token,
+                        enemy,
+                        amount,
+                        token.spec.damage_type,
+                        time_s,
+                    )
+                    if enemy in enemies and token.spec.trap_stun > 0:
+                        enemy.stun_until = max(
+                            enemy.stun_until,
+                            time_s + token.spec.trap_stun,
+                        )
+                        combat_events.add("status:stun")
+                combat_events.add(f"token:trap:{token.spec.token_id}")
+                remove_operator(token)
+            for ally in operators:
+                ally.aura_atk_pct = 0.0
+                ally.aura_def_pct = 0.0
+                ally.aura_dr = 0.0
+            for token in operators:
+                if not token.spec.is_token:
+                    continue
+                for ally in operators:
+                    if ally is token:
+                        continue
+                    distance = math.hypot(
+                        ally.spec.position.row - token.spec.position.row,
+                        ally.spec.position.col - token.spec.position.col,
+                    )
+                    if distance > token.spec.aura_radius + 1e-9:
+                        continue
+                    ally.aura_atk_pct += token.spec.aura_atk_pct
+                    ally.aura_def_pct += token.spec.aura_def_pct
+                    ally.aura_dr = max(ally.aura_dr, token.spec.aura_damage_reduction)
+                    if token.spec.aura_sp_recovery > 0:
+                        _gain_sp(ally, token.spec.aura_sp_recovery * dt)
             for operator in list(operators):
                 if operator.hp <= 0:
                     continue
@@ -2055,6 +2168,7 @@ class DeterministicBattleSimulator:
                     (skill.atk_pct if active and skill else 0.0)
                     + (skill_kit.atk_pct if skill_kit else 0.0)
                     + operator.ramp_atk_pct
+                    + operator.aura_atk_pct
                 )
                 atk_flat = skill.atk_flat if active and skill else 0.0
                 attack = operator.atk * (1.0 + atk_pct) + atk_flat

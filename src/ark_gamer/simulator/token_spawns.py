@@ -17,6 +17,34 @@ from .scenario import SimTokenSpawn
 
 # charId -> skillId -> spawn rule (without token stats)
 TOKEN_RULES: dict[str, dict[str, dict[str, Any]]] = {
+    "char_113_cqbw": {
+        # W S2: plant a mine in range; it explodes when an enemy approaches.
+        "skchr_cqbw_2": {
+            "token_id": "token_10008_cqbw_box",
+            "trigger": "skill_start",
+            "duration": 120.0,
+            "spawn_mode": "range",
+            "no_attack": True,
+            "trap_radius": 0.7,
+            "trap_explode_radius": 1.5,
+            "trap_damage_scale": 2.2,
+            "trap_stun": 1.6,
+        }
+    },
+    "char_4046_ebnhlz": {
+        # 黑键 S2: one shadow per stored energy +1, detonating near enemies.
+        "skchr_ebnhlz_2": {
+            "token_id": "token_10024_ebnhlz_rcube",
+            "trigger": "skill_start",
+            "duration": 30.0,
+            "spawn_mode": "range",
+            "count_from_energy": True,
+            "no_attack": True,
+            "trap_radius": 0.7,
+            "trap_explode_radius": 1.5,
+            "trap_damage_scale": 1.7,
+        }
+    },
     "char_2015_dusk": {
         # 夕 S3: each attack summons/refreshes 小自在 at the target tile.
         "skchr_dusk_3": {
@@ -121,6 +149,22 @@ def _token_talent_fields(raw: dict[str, Any]) -> dict[str, float]:
             duration = bb.get("skill@duration") or bb.get("duration")
             if isinstance(duration, (int, float)) and duration > 0:
                 result["duration"] = max(result.get("duration", 0.0), float(duration))
+            if "友方" in desc or "单位" in desc:
+                atk = bb.get("atk")
+                if isinstance(atk, (int, float)) and "攻击力" in desc:
+                    result["aura_atk_pct"] = float(atk)
+                defense = bb.get("def")
+                if isinstance(defense, (int, float)) and "防御力" in desc:
+                    result["aura_def_pct"] = float(defense)
+                shield = bb.get("max_shield_ratio")
+                if isinstance(shield, (int, float)) and "屏障" in desc:
+                    result["ally_shield_ratio"] = float(shield)
+                dr = bb.get("damage_resistance_base") or bb.get("damage_resistance")
+                if isinstance(dr, (int, float)) and ("庇护" in desc or "减少" in desc):
+                    result["aura_damage_reduction"] = float(dr)
+                interval = bb.get("default.interval") or bb.get("s2.interval") or bb.get("interval")
+                if isinstance(interval, (int, float)) and interval > 0 and "技力" in desc:
+                    result["aura_sp_recovery"] = 1.0 / float(interval)
     return result
 
 
@@ -183,6 +227,17 @@ def build_token_spawns(
             shield_duration=float(talent_fields.get("duration") or 0.0),
             respawn_time=float((raw.get("stats") or {}).get("respawnTime") or 0.0),
             auto_respawn=False,
+            no_attack=bool(rule.get("no_attack")),
+            trap_radius=float(rule.get("trap_radius") or 0.0),
+            trap_explode_radius=float(rule.get("trap_explode_radius") or 0.0),
+            trap_damage_scale=float(rule.get("trap_damage_scale") or 0.0),
+            trap_stun=float(rule.get("trap_stun") or 0.0),
+            count_from_energy=bool(rule.get("count_from_energy")),
+            aura_atk_pct=float(talent_fields.get("aura_atk_pct") or 0.0),
+            aura_def_pct=float(talent_fields.get("aura_def_pct") or 0.0),
+            aura_damage_reduction=float(talent_fields.get("aura_damage_reduction") or 0.0),
+            aura_sp_recovery=float(talent_fields.get("aura_sp_recovery") or 0.0),
+            ally_shield_ratio=float(talent_fields.get("ally_shield_ratio") or 0.0),
         )
     ]
 
@@ -247,6 +302,11 @@ def build_start_tokens(
                 shield_duration=float(talent_fields.get("duration") or 0.0),
                 respawn_time=float(stats.get("respawnTime") or 0.0),
                 auto_respawn=True,
+                aura_atk_pct=float(talent_fields.get("aura_atk_pct") or 0.0),
+                aura_def_pct=float(talent_fields.get("aura_def_pct") or 0.0),
+                aura_damage_reduction=float(talent_fields.get("aura_damage_reduction") or 0.0),
+                aura_sp_recovery=float(talent_fields.get("aura_sp_recovery") or 0.0),
+                ally_shield_ratio=float(talent_fields.get("ally_shield_ratio") or 0.0),
             )
         )
     return result

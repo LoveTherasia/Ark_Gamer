@@ -177,6 +177,18 @@ class SimTokenSpawn(SchemaModel):
     shield_duration: float = Field(default=0.0, ge=0)
     respawn_time: float = Field(default=0.0, ge=0)
     auto_respawn: bool = False
+    no_attack: bool = False
+    trap_radius: float = Field(default=0.0, ge=0)
+    trap_explode_radius: float = Field(default=0.0, ge=0)
+    trap_damage_scale: float = Field(default=0.0, ge=0)
+    trap_stun: float = Field(default=0.0, ge=0)
+    count_from_energy: bool = False
+    aura_atk_pct: float = 0.0
+    aura_def_pct: float = 0.0
+    aura_damage_reduction: float = Field(default=0.0, ge=0, le=1)
+    aura_sp_recovery: float = Field(default=0.0, ge=0)
+    aura_radius: float = Field(default=1.5, ge=0)
+    ally_shield_ratio: float = Field(default=0.0, ge=0)
 
 
 class SimTokenPlacement(SchemaModel):
@@ -209,6 +221,16 @@ class SimOperator(SchemaModel):
     respawn_time: float = Field(default=0.0, ge=0)
     auto_respawn: bool = False
     token_spawn: SimTokenSpawn | None = None
+    trap_radius: float = Field(default=0.0, ge=0)
+    trap_explode_radius: float = Field(default=0.0, ge=0)
+    trap_damage_scale: float = Field(default=0.0, ge=0)
+    trap_stun: float = Field(default=0.0, ge=0)
+    aura_atk_pct: float = 0.0
+    aura_def_pct: float = 0.0
+    aura_damage_reduction: float = Field(default=0.0, ge=0, le=1)
+    aura_sp_recovery: float = Field(default=0.0, ge=0)
+    aura_radius: float = Field(default=1.5, ge=0)
+    ally_shield_ratio: float = Field(default=0.0, ge=0)
     expire_at: float = Field(default=-1.0)
     token_spawns: list[SimTokenSpawn] = Field(default_factory=list)
     start_tokens: list[SimTokenSpawn] = Field(default_factory=list)

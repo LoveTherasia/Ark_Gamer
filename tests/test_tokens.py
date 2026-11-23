@@ -189,6 +189,121 @@ def test_token_on_deploy_effect() -> None:
     assert "status:stun" in result.applied_effects
 
 
+def test_trap_token_explodes_on_enemy_proximity() -> None:
+    operator = SimOperator(
+        operator_id="w",
+        name="w",
+        hp=1000,
+        atk=100,
+        block=0,
+        attack_interval=100,
+        position=GridPosition(row=0, col=1),
+        range_offsets=[(0, 0)],
+        skills=[
+            SimSkill(
+                skill_id="mine",
+                name="mine",
+                duration=120,
+                sp_cost=0,
+                init_sp=1,
+                sp_type="INCREASE_WITH_TIME",
+            )
+        ],
+        token_spawns=[
+            SimTokenSpawn(
+                token_id="token_mine",
+                name="mine",
+                trigger="skill_start",
+                skill_id="mine",
+                duration=120,
+                spawn_mode="adjacent",
+                hp=100,
+                atk=0,
+                block=0,
+                attack_interval=10,
+                no_attack=True,
+                trap_radius=0.7,
+                trap_explode_radius=1.5,
+                trap_damage_scale=2.2,
+                trap_stun=1.6,
+            )
+        ],
+    )
+    scenario = SimScenario(
+        scenario_id="trap",
+        operators=[operator],
+        enemies=[
+            SimEnemy(
+                enemy_id="enemy",
+                hp=10000,
+                atk=0,
+                speed=0,
+                count=1,
+                path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+            )
+        ],
+        max_time_s=0.1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "token:trap:token_mine" in result.applied_effects
+    assert result.damage_by_type["phys"] == pytest.approx(220.0)
+    assert "status:stun" in result.applied_effects
+
+
+def test_token_aura_buffs_ally_attack() -> None:
+    operator = SimOperator(
+        operator_id="ally",
+        name="ally",
+        hp=1000,
+        atk=100,
+        block=0,
+        attack_interval=0.5,
+        position=GridPosition(row=0, col=1),
+        range_offsets=[(0, 1)],
+    )
+    aura = SimOperator(
+        operator_id="aura",
+        name="aura",
+        hp=1000,
+        atk=0,
+        block=0,
+        attack_interval=100,
+        position=GridPosition(row=0, col=0),
+        start_tokens=[
+            SimTokenSpawn(
+                token_id="token_aura",
+                name="aura",
+                trigger="battle_start",
+                spawn_mode="adjacent",
+                hp=100,
+                atk=0,
+                block=0,
+                attack_interval=10,
+                aura_atk_pct=0.2,
+                aura_radius=3.0,
+            )
+        ],
+    )
+    scenario = SimScenario(
+        scenario_id="aura",
+        auto_deploy_summons=True,
+        operators=[operator, aura],
+        enemies=[
+            SimEnemy(
+                enemy_id="enemy",
+                hp=10000,
+                atk=0,
+                speed=0,
+                count=1,
+                path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+            )
+        ],
+        max_time_s=0.1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.damage_by_type["phys"] == pytest.approx(120.0)
+
+
 def test_token_stats_count_damage_and_kills() -> None:
     operator = SimOperator(
         operator_id="summoner",
@@ -368,6 +483,8 @@ def test_act3_token_spawn_rules() -> None:
         ("char_1014_nearl2", "skchr_nearl2_3", "token_10019_nearl2_sword", "skill_start"),
         ("char_391_rosmon", "skchr_rosmon_3", "token_10012_rosmon_shield", "skill_start"),
         ("char_484_robrta", "skchr_robrta_2", "token_10018_robrta_mach", "skill_end"),
+        ("char_113_cqbw", "skchr_cqbw_2", "token_10008_cqbw_box", "skill_start"),
+        ("char_4046_ebnhlz", "skchr_ebnhlz_2", "token_10024_ebnhlz_rcube", "skill_start"),
     ]
     for char_id, skill_id, token_id, trigger in cases:
         spawns = build_token_spawns(data.tokens, char_id, skill_id)
@@ -375,6 +492,12 @@ def test_act3_token_spawn_rules() -> None:
         assert spawns[0].token_id == token_id
         assert spawns[0].trigger == trigger
         assert spawns[0].hp > 0
+    mine = build_token_spawns(data.tokens, "char_113_cqbw", "skchr_cqbw_2")[0]
+    assert mine.no_attack
+    assert mine.trap_damage_scale == pytest.approx(2.2)
+    shadow = build_token_spawns(data.tokens, "char_4046_ebnhlz", "skchr_ebnhlz_2")[0]
+    assert shadow.count_from_energy
+    assert shadow.trap_damage_scale == pytest.approx(1.7)
 
 
 def test_token_dodge_and_shield_passives() -> None:
@@ -586,6 +709,10 @@ def test_act3_token_passives() -> None:
     assert structure.duration == pytest.approx(30.0)
     assert structure.respawn_time == pytest.approx(40.0)
     assert structure.auto_respawn
+
+    platforms = build_start_tokens(data.tokens, data.chess["chess_char_4_15_a"])
+    support = next(spawn for spawn in platforms if spawn.token_id == "token_10027_ironmn_pile1")
+    assert support.aura_atk_pct == pytest.approx(0.12)
 
 
 @pytest.mark.skipif(not _has_data(), reason="Stronghold 0.4.0 data is not installed")

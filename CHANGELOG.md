@@ -41,6 +41,8 @@
 - 干员死亡保留 `operator lost` warning，但仅作诊断，不进入 `result_reward`/训练信号；不实现整备区部署 UI，`summon_placements` 表示玩家选择。
 - 召唤物再部署：placeable token 读取 `respawnTime`，死亡/到期后在主人周围自动刷新；技能临时 token 默认不刷新；整备区未部署的 token 不进入战斗。
 - Token 独立统计：`SimulationResult.token_stats` 记录每个 token 的部署数、击杀、伤害与治疗。
+- 复杂召唤：W S2 地雷（敌人接近爆炸 220% + 眩晕）、黑键 S2 残影（按储存能量生成，170% 爆炸）。
+- Token 光环：白铁平台攻击力/技力/物理减伤、罗比菈塔防御、凯瑟琳护盾、夜灯庇护。
 - `canHitFly` 优先读取真实记录，修复轰击术师/阵法术师等“远程站位但不能对空”的干员。
 
 ### Changed
@@ -78,7 +80,7 @@
 - 完整对局：真实服务器连续 5 回合；离线战斗链真实生命 28 到第 9 回合，压力生命 999 可完成全部 14 个 wave（后期漏怪极大）。
 - wave5 upper 13→14 杀、split 13→14 杀、4 干员 15→16 杀；wave1 6/6 不变。
 - 30 个固定种子：baseline rule 4.0/planner 5.0，effects 均 5.0（wave1 失去区分度）。
-- 测试增至 185 项。
+- 测试增至 187 项。
 
 ### Known limitations
 

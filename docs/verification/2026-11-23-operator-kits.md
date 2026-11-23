@@ -118,7 +118,7 @@ data/versions/act3autochess-v3_1/chess.json
 结果：
 
 ```text
-pytest: 185 passed
+pytest: 187 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy: Success
