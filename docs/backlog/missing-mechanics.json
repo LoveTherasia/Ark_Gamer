@@ -434,7 +434,7 @@
         "SIM-21"
       ],
       "upstream": "SIM.md §2、§7；DATA.md tokens.json；content/tokens.js",
-      "current": "已支持技能生成与战前自动落位的干员 token：真实 tokens.json 属性、攻击/阻挡/被治疗、到期移除、刷新、deploy_limit 上限、主人死亡联动移除；触发 skill_start/skill_end/attack/battle_start。技能示例：夕 S3、风丸 S2、耀骑士 S3、迷迭香 S3、罗比菈塔 S2；战前示例：夜莺/白铁/浊心斯卡蒂/伺夜/缪尔赛思/涤火杰西卡/机械师。仍缺摆放 UI、召回/再部署时间、token 独立技能与天赋。",
+      "current": "已支持技能生成与战前自动落位的干员 token：真实 tokens.json 属性、攻击/阻挡/被治疗、到期移除、刷新、deploy_limit 上限、主人死亡联动移除；触发 skill_start/skill_end/attack/battle_start。token 自身 atk_scale/stun/max_target 已执行；耀阳落地真实伤害+眩晕、迷迭香战术装备落地震眩与减防。技能示例：夕 S3、风丸 S2、耀骑士 S3、迷迭香 S3、罗比菈塔 S2；战前示例：夜莺/白铁/浊心斯卡蒂/伺夜/缪尔赛思/涤火杰西卡/机械师。酒神/可露希尔等非当前卫戍协议重点干员暂不接入。仍缺摆放 UI、召回/再部署时间、token 独立天赋。",
       "acceptance": [
         "token 作为独立单位生成，拥有属性/技能/天赋",
         "支持部署限制、持有上限、召回/死亡/再部署",

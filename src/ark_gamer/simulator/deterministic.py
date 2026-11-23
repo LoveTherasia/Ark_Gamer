@@ -1122,6 +1122,14 @@ class DeterministicBattleSimulator:
                         can_hit_fly=spawn.can_hit_fly,
                         damage_type=spawn.damage_type,
                         sp_recovery=0.0,
+                        token_skill_atk_scale=spawn.skill_atk_scale,
+                        token_skill_stun=spawn.skill_stun,
+                        token_skill_max_targets=spawn.skill_max_targets,
+                        token_on_deploy_damage=spawn.on_deploy_damage,
+                        token_on_deploy_stun=spawn.on_deploy_stun,
+                        token_on_deploy_radius=spawn.on_deploy_radius,
+                        token_def_debuff_flat=spawn.def_debuff_flat,
+                        token_def_debuff_duration=spawn.def_debuff_duration,
                     )
                     state = _make_operator_state(spec)
                     operators.append(state)
@@ -1129,6 +1137,41 @@ class DeterministicBattleSimulator:
                     bus.emit("spawn", side="operator", unit=state)
                     bus.emit("deploy", source=state, time=time_s)
                     combat_events.add(f"token:spawn:{spawn.token_id}")
+                    if spawn.on_deploy_radius > 0:
+                        victims = [
+                            enemy
+                            for enemy in enemies
+                            if enemy.spawn_at <= time_s + 1e-9
+                            and math.hypot(
+                                _current_tile(enemy).row - tile.row,
+                                _current_tile(enemy).col - tile.col,
+                            )
+                            <= spawn.on_deploy_radius + 1e-9
+                        ]
+                        for enemy in victims:
+                            if spawn.on_deploy_damage > 0:
+                                amount = owner.atk * spawn.on_deploy_damage
+                                amount = _damage(
+                                    amount,
+                                    _enemy_defense(enemy, time_s),
+                                    enemy.res,
+                                    spawn.damage_type,
+                                    enemy.spec.element_res,
+                                )
+                                damage_enemy(
+                                    owner,
+                                    enemy,
+                                    amount,
+                                    spawn.damage_type,
+                                    time_s,
+                                )
+                            if spawn.on_deploy_stun > 0 and enemy in enemies:
+                                enemy.stun_until = max(
+                                    enemy.stun_until,
+                                    time_s + spawn.on_deploy_stun,
+                                )
+                                combat_events.add("status:stun")
+                        combat_events.add("token:deploy-effect")
                     existing_count += 1
 
         def gain_sp_on_damage(operator: _OperatorState) -> None:
@@ -1858,6 +1901,8 @@ class DeterministicBattleSimulator:
                 max_targets = skill.max_targets if active and skill else 1
                 if skill_kit is not None and skill_kit.max_targets > 0:
                     max_targets = skill_kit.max_targets
+                if operator.spec.is_token:
+                    max_targets = max(max_targets, operator.spec.token_skill_max_targets)
                 atk_pct = (
                     (skill.atk_pct if active and skill else 0.0)
                     + (skill_kit.atk_pct if skill_kit else 0.0)
@@ -1870,6 +1915,8 @@ class DeterministicBattleSimulator:
                 atk_scale = skill.atk_scale if active and skill else 1.0
                 if skill_kit is not None and skill_kit.atk_scale is not None:
                     atk_scale = skill_kit.atk_scale
+                if operator.spec.is_token:
+                    atk_scale *= operator.spec.token_skill_atk_scale
                 hit_times = skill.hit_times if active and skill else max(1, operator.spec.hit_times)
                 if skill_kit is not None and skill_kit.hits > 0:
                     hit_times = skill_kit.hits
@@ -2050,6 +2097,24 @@ class DeterministicBattleSimulator:
                     for target in selected:
                         if target not in enemies:
                             continue
+                        if operator.spec.is_token:
+                            if operator.spec.token_skill_stun > 0:
+                                target.stun_until = max(
+                                    target.stun_until,
+                                    time_s + operator.spec.token_skill_stun,
+                                )
+                                combat_events.add("status:stun")
+                            if operator.spec.token_def_debuff_flat < 0:
+                                _apply_enemy_debuff(
+                                    target,
+                                    OnHitDebuff(
+                                        def_flat=operator.spec.token_def_debuff_flat,
+                                        duration=operator.spec.token_def_debuff_duration,
+                                    ),
+                                    time_s,
+                                    rng,
+                                    combat_events,
+                                )
                         if skill_kit is not None:
                             for status in skill_kit.on_hit:
                                 _apply_status(target, status, time_s, rng, combat_events)

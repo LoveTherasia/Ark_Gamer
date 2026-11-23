@@ -42,6 +42,9 @@ TOKEN_RULES: dict[str, dict[str, dict[str, Any]]] = {
             "trigger": "skill_start",
             "duration": 25.0,
             "spawn_mode": "adjacent",
+            "on_deploy_damage": 0.9,
+            "on_deploy_stun": 3.0,
+            "on_deploy_radius": 1.5,
         }
     },
     "char_391_rosmon": {
@@ -52,6 +55,10 @@ TOKEN_RULES: dict[str, dict[str, dict[str, Any]]] = {
             "count": 2,
             "duration": 26.0,
             "spawn_mode": "range",
+            "on_deploy_stun": 2.0,
+            "on_deploy_radius": 1.5,
+            "def_debuff_flat": -160.0,
+            "def_debuff_duration": 26.0,
         }
     },
     "char_484_robrta": {
@@ -64,6 +71,21 @@ TOKEN_RULES: dict[str, dict[str, dict[str, Any]]] = {
         }
     },
 }
+
+
+def _skill_fields(raw: dict[str, Any]) -> dict[str, float | int]:
+    skill = raw.get("skill") or {}
+    bb = skill.get("bb") if isinstance(skill, dict) else {}
+    if not isinstance(bb, dict):
+        bb = {}
+    return {
+        "skill_atk_scale": float(bb.get("atk_scale") or 1.0),
+        "skill_stun": float(bb.get("stun") or 0.0),
+        "skill_max_targets": max(
+            1,
+            int(bb.get("attack@max_target") or bb.get("max_target") or 1),
+        ),
+    }
 
 
 def build_token_spawns(
@@ -82,6 +104,7 @@ def build_token_spawns(
         return []
     stats = raw.get("stats") or {}
     range_grid = raw.get("rangeGrid") or [[0, 0]]
+    skill_fields = _skill_fields(raw)
     return [
         SimTokenSpawn(
             token_id=token_id,
@@ -108,6 +131,14 @@ def build_token_spawns(
             placeable=bool(raw.get("placeable")),
             owner_range=bool(raw.get("ownerRange")),
             remove_with_owner=True,
+            skill_atk_scale=float(skill_fields["skill_atk_scale"]),
+            skill_stun=float(skill_fields["skill_stun"]),
+            skill_max_targets=int(skill_fields["skill_max_targets"]),
+            on_deploy_damage=float(rule.get("on_deploy_damage") or 0.0),
+            on_deploy_stun=float(rule.get("on_deploy_stun") or 0.0),
+            on_deploy_radius=float(rule.get("on_deploy_radius") or 0.0),
+            def_debuff_flat=float(rule.get("def_debuff_flat") or 0.0),
+            def_debuff_duration=float(rule.get("def_debuff_duration") or 0.0),
         )
     ]
 
@@ -132,6 +163,7 @@ def build_start_tokens(
             continue
         stats = raw.get("stats") or {}
         range_grid = raw.get("rangeGrid") or [[0, 0]]
+        skill_fields = _skill_fields(raw)
         count = raw.get("count")
         count_value = int(count) if isinstance(count, (int, float)) and count > 0 else 1
         result.append(
@@ -160,6 +192,9 @@ def build_start_tokens(
                 placeable=True,
                 owner_range=bool(raw.get("ownerRange")),
                 remove_with_owner=True,
+                skill_atk_scale=float(skill_fields["skill_atk_scale"]),
+                skill_stun=float(skill_fields["skill_stun"]),
+                skill_max_targets=int(skill_fields["skill_max_targets"]),
             )
         )
     return result

@@ -80,6 +80,111 @@ def test_skill_spawns_token_and_token_attacks() -> None:
     assert result.damage_by_type["phys"] > 0
 
 
+def test_token_skill_scales_damage_and_stuns() -> None:
+    operator = SimOperator(
+        operator_id="summoner",
+        name="summoner",
+        hp=1000,
+        atk=0,
+        block=0,
+        attack_interval=100,
+        position=GridPosition(row=0, col=1),
+        range_offsets=[(0, 1)],
+        skills=[
+            SimSkill(
+                skill_id="spawn",
+                name="spawn",
+                duration=5,
+                sp_cost=0,
+                init_sp=1,
+                sp_type="INCREASE_WITH_TIME",
+            )
+        ],
+        token_spawns=[
+            SimTokenSpawn(
+                token_id="token_test",
+                name="token",
+                trigger="skill_start",
+                skill_id="spawn",
+                duration=2,
+                spawn_mode="adjacent",
+                hp=100,
+                atk=100,
+                block=0,
+                attack_interval=0.5,
+                range_offsets=[(0, 0)],
+                skill_atk_scale=2.0,
+                skill_stun=1.0,
+            )
+        ],
+    )
+    scenario = SimScenario(
+        scenario_id="token-skill",
+        operators=[operator],
+        enemies=[
+            SimEnemy(
+                enemy_id="enemy",
+                hp=10000,
+                atk=0,
+                speed=0,
+                count=1,
+                path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+            )
+        ],
+        max_time_s=0.6,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.damage_by_type["phys"] >= 200
+    assert "status:stun" in result.applied_effects
+
+
+def test_token_on_deploy_effect() -> None:
+    operator = SimOperator(
+        operator_id="summoner",
+        name="summoner",
+        hp=1000,
+        atk=100,
+        block=0,
+        attack_interval=100,
+        position=GridPosition(row=0, col=1),
+        range_offsets=[(0, 0)],
+        start_tokens=[
+            SimTokenSpawn(
+                token_id="token_test",
+                name="token",
+                trigger="battle_start",
+                spawn_mode="adjacent",
+                hp=100,
+                atk=0,
+                block=0,
+                attack_interval=1,
+                on_deploy_damage=0.5,
+                on_deploy_stun=1.0,
+                on_deploy_radius=1.5,
+            )
+        ],
+    )
+    scenario = SimScenario(
+        scenario_id="token-deploy-effect",
+        operators=[operator],
+        enemies=[
+            SimEnemy(
+                enemy_id="enemy",
+                hp=10000,
+                atk=0,
+                speed=0,
+                count=1,
+                path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+            )
+        ],
+        max_time_s=0.1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "token:deploy-effect" in result.applied_effects
+    assert result.damage_by_type["phys"] == pytest.approx(50.0)
+    assert "status:stun" in result.applied_effects
+
+
 def test_token_expires_after_duration() -> None:
     operator = SimOperator(
         operator_id="summoner",

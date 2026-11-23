@@ -162,6 +162,14 @@ class SimTokenSpawn(SchemaModel):
     placeable: bool = False
     owner_range: bool = False
     remove_with_owner: bool = True
+    skill_atk_scale: float = Field(default=1.0, ge=0)
+    skill_stun: float = Field(default=0.0, ge=0)
+    skill_max_targets: int = Field(default=1, ge=1)
+    on_deploy_damage: float = Field(default=0.0, ge=0)
+    on_deploy_stun: float = Field(default=0.0, ge=0)
+    on_deploy_radius: float = Field(default=0.0, ge=0)
+    def_debuff_flat: float = 0.0
+    def_debuff_duration: float = Field(default=0.0, ge=0)
 
 
 class SimOperator(SchemaModel):
@@ -173,6 +181,14 @@ class SimOperator(SchemaModel):
     token_id: str = ""
     owner_operator_id: str = ""
     remove_with_owner: bool = True
+    token_skill_atk_scale: float = Field(default=1.0, ge=0)
+    token_skill_stun: float = Field(default=0.0, ge=0)
+    token_skill_max_targets: int = Field(default=1, ge=1)
+    token_on_deploy_damage: float = Field(default=0.0, ge=0)
+    token_on_deploy_stun: float = Field(default=0.0, ge=0)
+    token_on_deploy_radius: float = Field(default=0.0, ge=0)
+    token_def_debuff_flat: float = 0.0
+    token_def_debuff_duration: float = Field(default=0.0, ge=0)
     expire_at: float = Field(default=-1.0)
     token_spawns: list[SimTokenSpawn] = Field(default_factory=list)
     start_tokens: list[SimTokenSpawn] = Field(default_factory=list)
