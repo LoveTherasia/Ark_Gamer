@@ -59,6 +59,11 @@ class ProfessionProfile:
     funnel_init: float = 0.0
     funnel_delta: float = 0.0
     funnel_max: float = 0.0
+    chain_count: int = 0
+    chain_radius: float = 0.0
+    chain_falloff: float = 0.0
+    chain_slow: float = 0.0
+    store_max: int = 0
 
 
 PROFILES: dict[str, ProfessionProfile] = {
@@ -288,4 +293,18 @@ def profile_for_traits(
                 funnel_delta=delta or 0.15,
                 funnel_max=maximum or 1.1,
             )
+    elif sub_profession == "chain":
+        count = _trait_number(trait_bb, "attack@max_target")
+        falloff = _trait_number(trait_bb, "attack@chain.atk_scale")
+        slow = _trait_number(trait_bb, "attack@sluggish")
+        profile = replace(
+            profile,
+            chain_count=int(count or 3),
+            chain_radius=1.7,
+            chain_falloff=1.0 - (falloff if falloff is not None else 0.85),
+            chain_slow=slow if slow is not None else 0.5,
+        )
+    elif sub_profession == "mystic":
+        store = _trait_number(trait_bb, "times")
+        profile = replace(profile, store_max=int(store or 3))
     return profile

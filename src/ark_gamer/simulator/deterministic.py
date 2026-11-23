@@ -96,6 +96,7 @@ class _OperatorState:
     ramp_accum: float = 0.0
     funnel_target_key: int | None = None
     funnel_scale: float = 1.0
+    stored_energy: int = 0
     counter_ready_at: float = 0.0
     stun_until: float = -1.0
     freeze_until: float = -1.0
@@ -1642,7 +1643,17 @@ class DeterministicBattleSimulator:
                     and any(tile.key() == _current_tile(enemy).key() for tile in attack_range)
                 ]
                 if not targets:
-                    operator.next_attack = time_s
+                    if operator.spec.store_max > 0:
+                        if operator.stored_energy < operator.spec.store_max:
+                            operator.stored_energy += 1
+                            combat_events.add("trait:mystic-store")
+                            operator.next_attack = time_s + frame_seconds(
+                                _current_interval(operator, time_s)
+                            )
+                        else:
+                            operator.next_attack = time_s
+                    else:
+                        operator.next_attack = time_s
                     continue
 
                 kit = operator.kit
@@ -1666,6 +1677,10 @@ class DeterministicBattleSimulator:
                 hit_damage_mult = talent.hit_damage_mult if talent is not None else 1.0
                 if talent is not None and talent.hits > 1:
                     hit_times = max(hit_times, talent.hits)
+                if operator.spec.store_max > 0 and operator.stored_energy > 0:
+                    hit_times += operator.stored_energy
+                    operator.stored_energy = 0
+                    combat_events.add("trait:mystic-release")
                 if (
                     talent is not None
                     and talent.double_attack_prob > 0
@@ -1937,6 +1952,67 @@ class DeterministicBattleSimulator:
                                 kill(other)
                                 bus.emit("kill", source=operator, target=other)
                                 after_kill(operator, other, time_s)
+                    if operator.spec.chain_count > 1 and selected:
+                        chained = {id(enemy) for enemy in selected}
+                        current: _EnemyState = selected[0]
+                        for jump in range(1, operator.spec.chain_count):
+                            if current not in enemies:
+                                break
+                            tile = _current_tile(current)
+                            chain_candidates: list[_EnemyState] = [
+                                enemy
+                                for enemy in enemies
+                                if id(enemy) not in chained
+                                and enemy.spawn_at <= time_s + 1e-9
+                                and math.hypot(
+                                    _current_tile(enemy).row - tile.row,
+                                    _current_tile(enemy).col - tile.col,
+                                )
+                                <= operator.spec.chain_radius + 1e-9
+                            ]
+                            if not chain_candidates:
+                                break
+                            current = min(
+                                chain_candidates,
+                                key=lambda enemy: (
+                                    math.hypot(
+                                        _current_tile(enemy).row - tile.row,
+                                        _current_tile(enemy).col - tile.col,
+                                    ),
+                                    -enemy.progress,
+                                ),
+                            )
+                            chain_scale = (1.0 - operator.spec.chain_falloff) ** jump
+                            chain_damage = _damage(
+                                attack
+                                * atk_scale
+                                * hit_damage_mult
+                                * chain_scale
+                                * _target_damage_scale(operator, current)
+                                * operator.damage_mult,
+                                _enemy_defense(current, time_s),
+                                current.res,
+                                damage_type,
+                                current.spec.element_res,
+                            )
+                            chain_damage *= current.damage_taken_mult
+                            damage_enemy(
+                                operator,
+                                current,
+                                chain_damage,
+                                damage_type,
+                                time_s,
+                            )
+                            if current in enemies and operator.spec.chain_slow > 0:
+                                _apply_slow(
+                                    current,
+                                    time_s,
+                                    operator.spec.chain_slow,
+                                    0.2,
+                                )
+                                combat_events.add("status:slow")
+                            chained.add(id(current))
+                        combat_events.add("trait:chain")
                     bus.emit(
                         "after_attack",
                         source=operator,

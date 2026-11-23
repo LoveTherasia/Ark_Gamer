@@ -186,6 +186,11 @@ class SimOperator(SchemaModel):
     funnel_init: float = Field(default=0.0, ge=0)
     funnel_delta: float = Field(default=0.0, ge=0)
     funnel_max: float = Field(default=0.0, ge=0)
+    chain_count: int = Field(default=0, ge=0)
+    chain_radius: float = Field(default=0.0, ge=0)
+    chain_falloff: float = Field(default=0.0, ge=0, le=1)
+    chain_slow: float = Field(default=0.0, ge=0)
+    store_max: int = Field(default=0, ge=0)
     ignore_trait_static: bool = False
     slow_duration: float = Field(default=0.0, ge=0)
     slow_mult: float = Field(default=0.2, gt=0, le=1)

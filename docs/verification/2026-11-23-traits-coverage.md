@@ -35,6 +35,8 @@ class / subProfession 默认行为（server/sim/professions.js）
 | 解放者未攻击攻击力 ramp / 阻挡 0 | librator | `ramp_max`、`ramp_time`、`ramp_init` |
 | 散射手前方一横排增伤 | reaperrange | `front_scale`、`front_offsets` |
 | 驭械术师浮游单元 ramp | funnel | `funnel_init`、`funnel_delta`、`funnel_max` |
+| 链术师弹射 | chain | `chain_count`、`chain_radius`、`chain_falloff`、`chain_slow` |
+| 秘术师无目标储能 | mystic | `store_max` |
 | 咒愈师伤害转治疗 | incantationmedic | `heal_on_damage_ratio` |
 | 治疗攻击 | physician、ringhealer、chainhealer、healer、wandermedic | `heal_mode`、`heal_count`、`heal_falloff` |
 | 吟游者范围回复 | bard | `aura_regen_ratio` |
@@ -54,7 +56,7 @@ class / subProfession 默认行为（server/sim/professions.js）
 ## 3. 验证
 
 ```text
-pytest: 166 passed
+pytest: 168 passed
 ruff check: All checks passed
 ruff format --check: 131 files already formatted
 mypy: Success
@@ -77,6 +79,7 @@ tests/test_professions.py
 - 领主 80% 远程衰减、教官 120% 未阻挡增伤；
 - 阵法术师未攻击时防御/法抗、解放者攻击力 ramp/阻挡 0；
 - 散射手前方 150%、驭械术师浮游单元 ramp；
+- 链术师弹射衰减、秘术师无目标储能；
 - 咒愈师伤害转治疗；
 - 吟游者不攻击 + 范围回复；
 - 行医/链愈师/群愈师治疗模式；
@@ -106,7 +109,6 @@ life_remaining=0
 
 - 召唤物、token、地雷、装置（summoner、craftsman、traper、tactician、bard 的部分）；
 - 傀儡师替身（dollkeeper）；
-- 连锁弹射（chain）、秘术师储能（mystic）；
 - 弹道拦截、迷迭香/狙击的 projectile 规则；
 - 推/拉与力度-重量（pusher、hookmaster）；
 - 行医的元素损伤回复；

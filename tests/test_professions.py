@@ -120,6 +120,16 @@ def test_act3_profiles_cover_class_traits() -> None:
             "funnel_delta": 0.15,
             "funnel_max": 1.1,
         },
+        "chess_char_2_23_a": {  # 星源, 链术师
+            "sub_profession": "chain",
+            "chain_count": 3,
+            "chain_radius": 1.7,
+            "chain_falloff": 0.15,
+        },
+        "chess_char_1_08_a": {  # 深靛, 秘术师
+            "sub_profession": "mystic",
+            "store_max": 3,
+        },
         "chess_char_5_26_a": {  # 阿米娅, 咒愈师
             "sub_profession": "incantationmedic",
             "heal_on_damage_ratio": 0.5,
@@ -165,7 +175,11 @@ def test_act3_profiles_cover_class_traits() -> None:
     for chess_id, fields in expected.items():
         operator = make_operator(data, chess_id, GridPosition(row=9, col=5))
         for field, value in fields.items():
-            assert getattr(operator, field) == value, (chess_id, field)
+            actual = getattr(operator, field)
+            if isinstance(value, float):
+                assert actual == pytest.approx(value), (chess_id, field)
+            else:
+                assert actual == value, (chess_id, field)
     assert "bombarder" in PROFILES
     assert "chainhealer" in PROFILES
 
@@ -532,3 +546,67 @@ def test_funnel_ramp_against_same_target() -> None:
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     # 20% then 35% of ATK
     assert result.damage_by_type["phys"] == pytest.approx(55.0)
+
+
+def test_chain_trait_jumps_with_falloff() -> None:
+    operator = _simple_operator(
+        atk=100,
+        chain_count=3,
+        chain_radius=2.0,
+        chain_falloff=0.15,
+        chain_slow=0.5,
+    )
+    enemies = [
+        SimEnemy(
+            enemy_id="a",
+            hp=10000,
+            atk=0,
+            speed=0,
+            count=1,
+            path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+        ),
+        SimEnemy(
+            enemy_id="b",
+            hp=10000,
+            atk=0,
+            speed=0,
+            count=1,
+            path=[GridPosition(row=0, col=3), GridPosition(row=0, col=4)],
+        ),
+        SimEnemy(
+            enemy_id="c",
+            hp=10000,
+            atk=0,
+            speed=0,
+            count=1,
+            path=[GridPosition(row=1, col=2), GridPosition(row=1, col=3)],
+        ),
+    ]
+    scenario = SimScenario(
+        scenario_id="chain",
+        operators=[operator],
+        enemies=enemies,
+        max_time_s=0.1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    # 100 + 85 + 72.25
+    assert result.damage_by_type["phys"] == pytest.approx(257.25)
+    assert "trait:chain" in result.applied_effects
+    assert "status:slow" in result.applied_effects
+
+
+def test_mystic_stores_energy_without_targets() -> None:
+    operator = _simple_operator(atk=100, interval=0.5, store_max=3)
+    enemy = _simple_enemy(hp=10000)
+    enemy.spawn_at_s = 2.0
+    scenario = SimScenario(
+        scenario_id="mystic",
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=2.1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "trait:mystic-store" in result.applied_effects
+    assert "trait:mystic-release" in result.applied_effects
+    # 1 normal hit + 3 stored energies
+    assert result.damage_by_type["phys"] == pytest.approx(400.0)
