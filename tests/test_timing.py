@@ -148,6 +148,59 @@ def test_enemy_windup_strike_lands_on_a_frame() -> None:
     assert frames[6] == pytest.approx(0.2)
 
 
+def test_enemy_windup_is_cancelled_by_stun() -> None:
+    operator = _operator(interval=100)
+    operator.atk = 0
+    operator.skills = [
+        SimSkill(
+            skill_id="stun",
+            name="stun",
+            duration=0,
+            sp_cost=0,
+            init_sp=0,
+            sp_type="INCREASE_WITH_TIME",
+            runtime_kind="instant",
+            stun_duration=0.3,
+            active=True,
+        )
+    ]
+    enemy = _enemy(
+        hp=1000,
+        atk=100,
+        range_radius=3,
+        apply_way="RANGED",
+        attack_interval=10,
+        attack_windup=0.5,
+    )
+    strikes: list[int] = []
+    frames: list[float] = []
+    bus = HookBus()
+
+    def on_damaged(event) -> None:
+        source = event.get("source")
+        spec = getattr(source, "spec", None)
+        if spec is not None and hasattr(spec, "enemy_id"):
+            strikes.append(len(frames))
+
+    def on_tick(event) -> None:
+        frames.append(event["time"])
+
+    bus.on("damaged", on_damaged)
+    bus.on("tick", on_tick)
+    scenario = SimScenario(
+        scenario_id="windup-cancel",
+        life=5,
+        max_time_s=1.0,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert "status:stun" in result.applied_effects
+    assert strikes
+    assert strikes[0] == 24
+    assert frames[24] == pytest.approx(0.8)
+
+
 def test_skill_duration_ends_on_a_frame() -> None:
     operator = _operator(interval=100)
     operator.skills = [

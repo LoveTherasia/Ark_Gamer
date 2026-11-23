@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 35，partial 23，blocked 1，done 10
+- 状态：missing 35，partial 22，blocked 1，done 11
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -196,11 +196,11 @@ python scripts/backlog.py render
     - [ ] 明确排除的干员不出现在注册表
     - [ ] 未实现的特殊机制写入 Kit.notes 与 backlog
 
-- [ ] **SIM-23 — 敌人远程攻击与 rangeRadius**
-  - 状态：`partial` · 优先级：`P0` · 规模：`M` · 领域：`sim`
+- [x] **SIM-23 — 敌人远程攻击与 rangeRadius**
+  - 状态：`done` · 优先级：`P0` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-07`, `SIM-09`
   - 上游依据：SIM.md §1.2 enemy attacks；DATA.md rangeRadius/applyWay
-  - 当前状态：敌人 rangeRadius/applyWay 已进入 SimEnemy，远程敌人会停在射程内攻击；目标选择仍是简化版。
+  - 当前状态：rangeRadius > 0 的敌人按 rangeRadius + 0.25 干员碰撞半径索敌；MELEE 敌人只攻击阻挡者；敌方目标顺序为阻挡者 → taunt → aggro_seq（最后部署）。远程停步攻击、前摇延迟和目标优先级均有测试。
   - 验收：
     - [ ] rangeRadius > 0 的敌人攻击范围内干员（碰撞半径）
     - [ ] MELEE 敌人仍只打阻挡者
@@ -211,7 +211,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-23`, `SIM-01`
   - 上游依据：SIM.md §1.2 attackWindup / attackAnim / channel
-  - 当前状态：敌人 attackWindup 已接入，挥砍前摇可延迟命中；尚缺 attack clip 中断、channel、完整攻击帧规则。
+  - 当前状态：attackAnim.hit 已作为 attack_windup 在命中帧结算；眩晕/冻结/睡眠/恐惧/浮空/失衡/缴械或目标丢失会取消未命中的挥砍，状态结束后重新从前摇开始；channel 与暂停行走仍未接入。
   - 验收：
     - [ ] 按 attackAnim.hit 在攻击帧结算
     - [ ] 眩晕/冻结/睡眠/缴械/失去目标会中断未命中的挥砍

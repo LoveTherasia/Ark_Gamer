@@ -389,16 +389,11 @@ def _enemy_target(
     ]
     if not candidates:
         return None
-    tile = _current_tile(enemy)
     return max(
         candidates,
         key=lambda operator: (
             operator.taunt,
             operator.spec.aggro_seq,
-            -math.hypot(
-                operator.spec.position.row - tile.row,
-                operator.spec.position.col - tile.col,
-            ),
         ),
     )
 
@@ -2569,6 +2564,10 @@ class DeterministicBattleSimulator:
 
         time_s_state = [0.0]
 
+        def cancel_enemy_windup(enemy: _EnemyState) -> None:
+            enemy.pending_target = None
+            enemy.pending_strike_at = 0.0
+
         def strike_enemy(enemy: _EnemyState, target: _OperatorState, time_s: float) -> None:
             if enemy_skill_attack(enemy, target, time_s):
                 return
@@ -3049,8 +3048,10 @@ class DeterministicBattleSimulator:
                 if enemy.spawn_at > time_s + 1e-9:
                     continue
                 if _enemy_disabled(enemy, time_s):
+                    cancel_enemy_windup(enemy)
                     continue
                 if time_s + 1e-9 < enemy.disarm_until:
+                    cancel_enemy_windup(enemy)
                     enemy.next_attack = time_s
                     continue
                 enemy_target = enemy.pending_target
@@ -3060,12 +3061,12 @@ class DeterministicBattleSimulator:
                         or enemy_target.hp <= 0
                         or not _enemy_target_in_range(enemy, enemy_target)
                     ):
-                        enemy.pending_target = None
+                        cancel_enemy_windup(enemy)
                         continue
                     if time_s + 1e-6 < enemy.pending_strike_at:
                         continue
                     strike_enemy(enemy, enemy_target, time_s)
-                    enemy.pending_target = None
+                    cancel_enemy_windup(enemy)
                     enemy.next_attack = time_s + frame_seconds(enemy.interval)
                     continue
                 if time_s + 1e-6 < enemy.next_attack:

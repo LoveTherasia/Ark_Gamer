@@ -100,6 +100,46 @@ def test_block_kept_through_stun_freeze_and_unbalance_only() -> None:
     assert not _enemy_keeps_block(enemy, 0.0)
 
 
+def test_enemy_target_priority_is_blocker_then_taunt_then_deploy_order() -> None:
+    from ark_gamer.simulator.deterministic import (
+        _enemy_target,
+        _make_enemy_state,
+        _make_operator_state,
+    )
+
+    enemy = _make_enemy_state(
+        _enemy(hp=1000, atk=10, range_radius=3, apply_way="RANGED"),
+        0.0,
+    )
+
+    def operator(operator_id: str, col: int, *, aggro: int, taunt: int = 0):
+        return _make_operator_state(
+            SimOperator(
+                operator_id=operator_id,
+                name=operator_id,
+                hp=1000,
+                atk=0,
+                block=1,
+                attack_interval=1.0,
+                position=GridPosition(row=0, col=col),
+                range_tiles=[],
+                aggro_seq=aggro,
+                taunt=taunt,
+            )
+        )
+
+    blocker = operator("blocker", 2, aggro=0)
+    taunt = operator("taunt", 3, aggro=1, taunt=2)
+    latest = operator("latest", 4, aggro=9)
+    candidates = [latest, taunt, blocker]
+    enemy.blocked_by = blocker
+    assert _enemy_target(enemy, candidates) is blocker
+    enemy.blocked_by = None
+    assert _enemy_target(enemy, candidates) is taunt
+    taunt.taunt = 0
+    assert _enemy_target(enemy, candidates) is latest
+
+
 def test_default_tick_is_one_thirtieth() -> None:
     scenario = SimScenario(scenario_id="tick", life=1)
     assert scenario.tick_s == pytest.approx(1.0 / 30.0)
