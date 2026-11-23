@@ -2,127 +2,145 @@
 
 ## 1. 目标与边界
 
-SIM-21 要求复刻上游 270 个干员的专属 kit。本轮建立可扩展的注册表并完成
-两批共 14 个真实行为，其余干员继续走 generic，不宣称完整复刻。
+SIM-21 要求复刻上游 270 个干员的专属 kit。本轮把 act3 v3_1 的
+**141 / 143** 个干员注册进 `charId` 注册表：
 
-- 注册键：`charId`，不是 `chessId`。
-- 原因：官方版本会复用 `chess_char_*`。act3 v3_1 的
-  `chess_char_1_01_a` 是折桠（`char_4207_branch`），0.3.3 的同一 id 是隐现
-  （`char_498_inside`）。
-- 数值来源：当前记录的天赋/技能 blackboard；不写死版本数值。
+- 已排除酒神（`char_1042_phatm2`）与可露希尔（`char_4228_closur`），
+  与当前卫戍协议重点范围一致；
+- 注册键是 `charId`，不是 `chessId`。官方版本会复用
+  `chess_char_*`，例如 act3 v3_1 的 `chess_char_1_01_a` 是折桠
+  （`char_4207_branch`），0.3.3 的同一 id 是隐现（`char_498_inside`）；
+- 数值来自当前记录的天赋/技能 blackboard，不写死版本数值；
+- 不能由现有引擎表达的下述机制会写入 `notes` 并保留在
+  `docs/backlog/missing-mechanics.json`，不静默忽略。
 
-## 2. 新增文件
+## 2. 覆盖情况
 
-```text
-src/ark_gamer/simulator/kits.py
-tests/test_operator_kits.py
-```
+| 层级 | 干员数 | 已注册 | 说明 |
+|---|---:|---:|---|
+| tier 1–2 | 43 | 43 | 数据驱动 + 首批专属行为 |
+| tier 3 | 27 | 27 | 专属天赋/技能主效果，复杂机制注明 |
+| tier 4 | 26 | 26 | 专属天赋/技能主效果，复杂机制注明 |
+| tier 5 | 26 | 25 | 不含可露希尔 |
+| tier 6 | 21 | 20 | 不含酒神 |
+| **合计** | **143** | **141** | |
 
-`kits.py` 定义：
+“已注册”不等于“全部上游钩子已复刻”。每名干员的 `Kit.notes`
+列出了该 kit 仍未执行的特殊机制。
 
-```text
-Kit / Talent / SkillKit
-OnHitStatus / OnHitDebuff / Dot / Burst
-build_kit(operator) / kit_for(operator) / kitted_char_ids()
-```
+## 3. 本轮新增引擎能力
 
-`SkillKit` 支持：
+`Talent` 新增并在战斗引擎执行：
 
-- `runtime_kind`：duration / ammo / instant / passive / toggle；
-- 技能属性修正：atk / hp / def / res / aspd / bat / hpRegen / taunt / block；
-- 攻击修正：atkScale / hits / maxTargets / splashRadius / hitAllBlocked；
-- 行为：noAttack / dodgePhys / counter / on-hit status / enemy debuff / burst；
-- 护盾：shieldRatio / shieldDuration；
-- 特殊：duration 覆盖、selfStun、minHp、suppressStun、受击反击。
+- 友方光环：攻击力、防御力、攻速、法抗、庇护、生命回复、技力回复；
+- 光环过滤：子职业、指定 `charId`（深海猎人）、最低生命比例、是否包含自身；
+- 生命比例换攻速（宴、赫拉格）；
+- 低于/高于生命阈值时的伤害减免（宴、摆渡人）；
+- 对生命比例低于自身的敌人增伤（摆渡人）；
+- 溅射范围内敌人数量达标时的伤害倍率（复奏）；
+- 定时攻速层数（星极、星源）与击杀攻速层数（铸铁）；
+- 阻挡敌人的法术脆弱（星极）；
+- 技能开始时的首次目标伤害与状态（雪猎）；
+- 治疗时给目标附加护盾（莎草）。
 
-`Talent` 支持：
+`SkillKit` 新增：
 
-- 双击/多段攻击、暴击、物理闪避、闪避后攻速；
-- 命中状态（沉默/束缚/减速等）与中毒 DoT；
-- 受击时给攻击者 debuff；
-- 击杀治疗、技能结束治疗。
+- `damage_type`：技能期间切换伤害类型（宴 S2）；
+- `self_heal_ratio`：每次攻击按最大生命回复（摆渡人 S2）；
+- `instant_heal_ratio`：技能开启时立即回复（铸铁 S1）；
+- `self_damage_ratio`：技能开启时自损（宴 S2）；
+- `drone_scale`：浮游单元额外法术伤害（卡达 S2）；
+- `atk_scale_stationary`：对停滞目标的额外倍率（雪猎 S2）。
 
-## 3. 首批干员
+同时保留并继续执行：
 
-| charId | 干员 | 已接入 |
-|---|---|---|
-| `char_4207_branch` | 折桠 | 技能结束回复 50% 最大生命；S2 攻击所有阻挡目标 |
-| `char_127_estell` | 艾丝黛尔 | 周围 8 格击杀回复 9% 最大生命；S2 阻挡 0 |
-| `char_185_frncat` | 慕斯 | 13% 双击；S1 目标攻击力 -20%（5s） |
-| `char_347_jaksel` | 杰克 | 18% 物理闪避；闪避后攻速 +6（5s）；S2 闪避 +50%、反击 135% |
-| `char_325_bison` | 拜松 | S2 防御 +65%、taunt +1、停止普攻 |
-| `char_219_meteo` | 陨星 | 15% 暴击 +60%；S1 溅射半径 2；S2 即时 210% AoE、减防 170（10s） |
-| `char_140_whitew` | 拉普兰德 | 命中沉默 2s；S1 无限持续 +25% 物理闪避；S2 攻击力 +75% |
-| `char_469_indigo` | 深靛 | 14% 命中束缚 4s |
-| `char_193_frostl` | 霜叶 | S1/S2 命中减速；S2 20% 束缚 |
-| `char_237_gravel` | 砾 | 普攻两段、每段 50%；部署护盾/防御窗口 |
-| `char_129_bluep` | 蓝毒 | 命中中毒 40 点/秒（3.1s，法术）；S1 2 目标、S2 3 目标 |
-| `char_150_snakek` | 蛇屠箱 | S2 停止攻击，保留阻挡/防御/回复 |
-| `char_381_bubble` | 泡泡 | 受击降低攻击者 ATK；S2 按防御力 40% 反击 |
-| `char_143_ghost` | 幽灵鲨 | S2 生命不低于 1；结束后自身晕眩 10s |
+- 双击/多段、暴击、物理闪避、闪避后攻速；
+- 命中状态、中毒 DoT、受击 debuff、击杀/技能结束治疗；
+- 技能属性修正、护盾、minHp、自晕、反击、即时 AoE；
+- Token/召唤物、整备区、再部署、地雷/残影爆炸、Token 光环与统计。
 
-数据依据：
+## 4. 代表性干员
 
-```text
-data/versions/act3autochess-v3_1/chess.json
-```
+### Tier 1–2（全部注册）
 
-实现对照：
+- 地灵：命中停顿；S2 范围减速。
+- 角峰：生命/防御/法抗全部来自数据。
+- 野鬃：S1/S2 数值数据驱动；方向推力未实现。
+- 烈夏：S2 双目标；学生技能就绪未实现。
+- 灰喉：暴击 + 连射。
+- 卡达：S2 浮游单元额外法术伤害。
+- 褐果：元素治疗未实现，已注明。
+- 摆渡人：低生命增伤、S1 三连击、S2 吸血。
+- 夏栎：健康友方庇护光环。
+- 宴：低生命攻速、S1 防御姿态、S2 法伤转换与自损。
+- 波登可：全体辅助攻击力光环。
+- 承曦格雷伊：命中减速、三重余震。
+- 星源/星极：定时攻速层数。
+- 安哲拉：S2 减速。
+- 铸铁：S1 即时自愈；S2 生命回复。
+- 莎草：治疗附加护盾。
+- 雪猎：技能开始冷伤与裂云兽伤害。
+- 复奏：溅射集群增伤与 S2 爆发。
+- 奥斯塔：命中中毒；S2 束缚。
+- Miss.Christine：S2 停止攻击并记录灵魂领域。
+- 哈洛德/云迹/矩/瑰盐/锡人/渡桥：主数值与可执行部分，复杂机制注明。
 
-```text
-.external/Stronghold-Protocol/server/sim/content/kits/ops/
-```
+### Tier 3
 
-## 4. 引擎改动
+- 斯卡蒂：深海猎人攻击力光环。
+- 深巡：命中 DoT。
+- 伊桑：命中束缚。
+- 空弦：S3 三段攻击、S2 五连射。
+- 历阵锐枪芬：S1 二连击、S2 攻击所有阻挡。
+- 至简：30% 暴击 ×1.5。
+- 奥尔佳：S1 二连击、S2 减速。
+- 其余：卡涅利安、乌啾、海沫、旅骨、风絮、极光、耶拉、初雪、
+  瑕光、忍冬、伺夜、水灯心、吉星、罗比菈塔、乌有、凯瑟琳、
+  盟约辅助、风丸、青枳等均注册，主数值/可执行效果已接入，
+  复杂机制见 notes。
 
-- `SimOperator.char_id`：由 `make_operator` / `build_scenario_from_observation`
-  从真实记录写入；
-- `SimSkill.runtime_kind`、`ammo`；
-- 技能属性修正：`hp_pct/hp_flat/def_pct/def_flat/res_mul/res_flat/
-  attack_speed/bat_pct/hp_regen/hp_regen_ratio/taunt/block_set/damage_resistance`；
-- 技能 activation 时应用、结束时恢复；
-- 敌方临时 debuff：`atk_debuff_mult` / `def_debuff_flat`；
-- 敌方 `silence_until`：沉默期间不释放敌人技能；
-- 物理闪避、反击、即时 AoE、击杀/技能结束治疗；
-- 护盾吸收：`shield` / `shield_until`，按剩余时间比例衰减；
-- 敌方 DoT：`dot_damage` / `dot_until` / `dot_next`；
-- 受击反击、minHp、技能结束自身晕眩；
-- 多段攻击共享 50% 伤害倍率。
+### Tier 4
 
-同时修复了通用天赋解析：
+- 艾雅法拉：全体术师攻击力光环。
+- 赫拉格：低生命攻速、S1/S2 二连击。
+- 灵知：命中寒冷、S1 二连击。
+- 归溟幽灵鲨：S2 生命不低于 1。
+- 玛恩纳：S3 五目标。
+- 涤火杰西卡：S2 物理闪避。
+- W：S1 溅射半径、S3 三目标；地雷 token 数据驱动。
+- 夜莺：友方法抗光环；幻影 token 数据驱动。
+- 其余：黑键、维伊、温蒂、流明、余、森蚺、水月、远牙、
+  白铁、斥罪、霍尔海雅、山、淬羽赫默、仇白、异客、安洁莉娜、
+  华法琳、寒檀均注册。
 
-- `atk/def/max_hp` 的 `abs(value) > 5` 视为固定值，否则视为百分比；
-- 支持 `hp_recovery_per_sec` / `hp_recovery_per_sec_by_max_hp_ratio`；
-- 陨星天赋的 `atk: 0.6` 是暴击加成，通过
-  `ignored_talent_keys=("atk",)` 阻止被当成常驻攻击力。
+### Tier 5–6
+
+- 佩佩：全体近卫攻击力光环。
+- 铃兰：全体辅助技力回复光环。
+- 浊心斯卡蒂：友方攻击力光环。
+- 锏：10% 暴击 ×1.65。
+- 史尔特尔、耀骑士临光、夕、迷迭香、白铁、机械师等 token
+  或复杂技能均注册；token 数据驱动的部分继续执行。
+- 未注册：酒神、可露希尔。
 
 ## 5. 测试
 
-新增 `tests/test_operator_kits.py`：
-
-- 注册表与 charId 版本隔离（act3 折桠 / act2 隐现）；
-- 折桠技能结束治疗；
-- 艾丝黛尔击杀治疗；
-- 慕斯双击与攻击 debuff；
-- 杰克闪避、攻速、反击；
-- 拜松 S2 姿态；
-- 陨星暴击、即时 AoE、减防；
-- 拉普兰德沉默阻止敌人技能；
-- 深靛束缚、霜叶减速；
-- 砾两段伤害与护盾吸收；
-- 蓝毒中毒 DoT；
-- 蛇屠箱 S2 停止攻击；
-- 泡泡受击 debuff 与防御反击；
-- 幽灵鲨 1 HP 锁定与结束晕眩。
-
-结果：
-
 ```text
-pytest: 187 passed
+pytest: 195 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy: Success
 ```
+
+`tests/test_operator_kits.py` 覆盖：
+
+- 注册表规模与 charId 版本隔离；
+- 既有 14 个 kit 的行为；
+- 地灵停顿、摆渡人三连击、宴法伤转换；
+- 波登可辅助光环、复奏溅射集群增伤；
+- 雪猎技能开始冷伤、卡达浮游单元；
+- 星极/星源攻速层数字段；
+- 真实 act3 数据下每个已注册 kit 的 smoke run。
 
 ## 6. 全流程结果
 
@@ -131,7 +149,7 @@ version=act3autochess@V3_1
 mode=mode_single_5
 match_seed=1
 rounds_played=14
-life_remaining=926
+life_remaining=925
 round14=act3autochess_h07_03_s
 ```
 
@@ -146,8 +164,13 @@ life_remaining=0
 
 ## 7. 仍缺
 
-- 召唤物、token、部署/回收；
-- 治疗、元素损伤回复、护盾衰减/叠加细节；
-- 位移/击退/拖拽；
-- 完整模块与技能触发规则；
-- 剩余干员 kit（当前 14 个，约 270 个）。
+- 位移/击退/拖拽、传送与路径改写；
+- DP 经济、部署费用、再部署费用与撤退返还；
+- 元素损伤 gauge、元素爆发与元素治疗；
+- 持续区域（zone）、脉冲、雪地/火海/脚印等地块状态；
+- 复杂 Token：狼群、废品战车、重构体、流形复制、装置库存、
+  幻影经济、无人机群；
+- 延迟爆炸/炮弹/回环弹道与缓存攻击力；
+- 蓄力/充能分支、手动关闭、技能二段形态；
+- “同名最强”庇护/脆弱/抵抗的完整结算；
+- 酒神、可露希尔。

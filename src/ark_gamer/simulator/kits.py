@@ -19,6 +19,7 @@ builder and the official tables under
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from .scenario import SimEffect, SimOperator, SimSkill
@@ -109,6 +110,12 @@ class SkillKit:
     debuff: OnHitDebuff | None = None
     burst: Burst | None = None
     immediate: bool = False
+    self_heal_ratio: float = 0.0
+    instant_heal_ratio: float = 0.0
+    self_damage_ratio: float = 0.0
+    damage_type: str | None = None
+    drone_scale: float = 0.0
+    atk_scale_stationary: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -129,6 +136,48 @@ class Talent:
     on_kill_heal_ratio: float = 0.0
     on_kill_heal_radius: float = 1.0
     on_skill_end_heal_ratio: float = 0.0
+    # Generic aura shared by operator kits.  The radius is in tiles and
+    # ``aura_professions`` filters by sub-profession id (empty = every ally).
+    aura_atk_pct: float = 0.0
+    aura_def_pct: float = 0.0
+    aura_aspd: float = 0.0
+    aura_res_flat: float = 0.0
+    aura_sp_recovery: float = 0.0
+    aura_dr: float = 0.0
+    aura_regen_ratio: float = 0.0
+    aura_radius: float = 1.5
+    aura_professions: tuple[str, ...] = ()
+    aura_char_ids: tuple[str, ...] = ()
+    aura_include_self: bool = False
+    aura_min_hp_ratio: float = 0.0
+    # HP-conditioned self buffs.
+    hp_aspd_max: float = 0.0
+    hp_aspd_threshold: float = 0.0
+    dr_below_ratio: float = 0.0
+    dr_below_value: float = 0.0
+    dr_above_ratio: float = 0.0
+    dr_above_value: float = 0.0
+    # Attack-conditioned multipliers.
+    atk_scale_low_hp: float = 1.0
+    atk_scale_weight_min: float = 0.0
+    atk_scale_weight: float = 1.0
+    splash_cluster_scale: float = 1.0
+    splash_cluster_min: int = 0
+    splash_cluster_radius: float = 0.0
+    # Timed ASPD stacks (星极, 星源) and kill-count ASPD (铸铁).
+    stack_aspd: float = 0.0
+    stack_interval: float = 0.0
+    stack_max: int = 0
+    stack_aspd_on_kill: float = 0.0
+    stack_kills_max: int = 0
+    # Arts fragility applied to blocked enemies.
+    arts_fragile_blocked: float = 0.0
+    # Status/damage applied to the first in-range enemy when a skill starts.
+    skill_start_statuses: tuple[OnHitStatus, ...] = ()
+    skill_start_damage_scale: float = 0.0
+    # Healing attacks: shield granted to the healed ally as a share of ATK.
+    heal_shield_ratio: float = 0.0
+    heal_shield_duration: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -456,6 +505,1526 @@ def _ghost(operator: SimOperator) -> Kit:
     )
 
 
+def _number(value: object, default: float = 0.0) -> float:
+    return float(value) if isinstance(value, (int, float)) else default
+
+
+def _text_count(text: str, pattern: str, default: int) -> int:
+    match = re.search(pattern, text or "")
+    return int(match.group(1)) if match else default
+
+
+def _trait_bb(operator: SimOperator) -> dict[str, float]:
+    return _talent_bb(operator, "trait")
+
+
+def _skgoat(operator: SimOperator) -> Kit:
+    """地灵: trait 停顿; S2 slows in an area."""
+
+    sluggish = max(0.8, _talent_bb(operator).get("sluggish", 0.0))
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            on_hit=(OnHitStatus(key="sluggish", duration=sluggish),),
+        ),
+        notes=("sluggish is modelled as a brief movement stop",),
+    )
+
+
+def _yak(operator: SimOperator) -> Kit:
+    """角峰: RES and all S1/S2 stats come from the data blackboards."""
+
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        notes=("pure data-driven talent/skill stats; module block count is already in data",),
+    )
+
+
+def _wildmn(operator: SimOperator) -> Kit:
+    """野鬃: S1/S2 stat lines are data-driven; the directional push is pending."""
+
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        notes=("directional push and the deploy-cost discount are not modeled",),
+    )
+
+
+def _leto(operator: SimOperator) -> Kit:
+    """烈夏: S2's stats are data-driven; the student skill-ready effect is pending."""
+
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        notes=("the student skill-ready effect is not modeled",),
+    )
+
+
+def _swllow(operator: SimOperator) -> Kit:
+    """灰喉: critical attacks and the S1/S2 volleys."""
+
+    talent = _talent_bb(operator)
+    s1 = _skill(operator, "skchr_swllow_1")
+    s2 = _skill(operator, "skchr_swllow_2")
+    skills: dict[str, SkillKit] = {}
+    if s1 is not None:
+        skills["skchr_swllow_1"] = SkillKit(
+            atk_scale=_number(s1.bb.get("atk_scale"), 1.0),
+            hits=_text_count(s1.description, r"连续射击(\d+)次", 2),
+        )
+    if s2 is not None:
+        skills["skchr_swllow_2"] = SkillKit(
+            hits=_text_count(s2.description, r"(\d+)连射", 3),
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            crit_prob=_number(talent.get("prob")),
+            crit_atk_pct=max(0.0, _number(talent.get("atk_scale"), 1.0) - 1.0),
+        ),
+        skills=skills,
+    )
+
+
+def _cammou(operator: SimOperator) -> Kit:
+    """卡达: S2 releases the drone and can stun on hit."""
+
+    s2 = _skill(operator, "skchr_cammou_2")
+    skill_kit = None
+    if s2 is not None:
+        skill_kit = SkillKit(drone_scale=1.0)
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        skills={"skchr_cammou_2": skill_kit} if skill_kit is not None else {},
+        notes=("the drone is approximated as a bonus arts hit on each attack",),
+    )
+
+
+def _chnut(operator: SimOperator) -> Kit:
+    """褐果: element healing is not modeled by the current engine."""
+
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        notes=("element gauge/healing and the S1 direct element heal are not modeled",),
+    )
+
+
+def _varkis(operator: SimOperator) -> Kit:
+    """摆渡人: ATK against lower-HP targets, 3-hit S1 and S2 lifesteal."""
+
+    talent = _talent_bb(operator)
+    s1 = _skill(operator, "skchr_varkis_1")
+    s2 = _skill(operator, "skchr_varkis_2")
+    skills: dict[str, SkillKit] = {}
+    if s1 is not None:
+        skills["skchr_varkis_1"] = SkillKit(
+            atk_scale=_number(s1.bb.get("atk_scale"), 1.0),
+            hits=3,
+        )
+    if s2 is not None:
+        skills["skchr_varkis_2"] = SkillKit(
+            atk_scale=_number(s2.bb.get("attack@s2_atk_scale"), 1.0),
+            self_heal_ratio=_number(s2.bb.get("attack@hp_ratio")),
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            atk_scale_low_hp=_number(talent.get("talent_atk_scale"), 1.0),
+        ),
+        skills=skills,
+        notes=("the S2 barrier decay after the skill and Minos scaling are not modeled",),
+    )
+
+
+def _quercu(operator: SimOperator) -> Kit:
+    """夏栎: 庇护 aura for healthy allies; S1/S2 healing attacks."""
+
+    talent = _talent_bb(operator)
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            aura_dr=_number(talent.get("damage_resistance")),
+            aura_radius=2.0,
+            aura_min_hp_ratio=_number(talent.get("hp_ratio")),
+        ),
+        notes=("the healing attack replacement and S2 SP gift are not modeled",),
+    )
+
+
+def _utage(operator: SimOperator) -> Kit:
+    """宴: HP-scaled ASPD, S1 defensive stance, S2 arts conversion."""
+
+    talent = _talent_bb(operator)
+    s1 = _skill(operator, "skchr_utage_1")
+    s2 = _skill(operator, "skchr_utage_2")
+    skills: dict[str, SkillKit] = {}
+    if s1 is not None:
+        skills["skchr_utage_1"] = SkillKit(
+            runtime_kind="duration",
+            duration=_number(s1.bb.get("duration"), s1.duration or 8.0),
+            no_attack=True,
+            block_set=0,
+        )
+    if s2 is not None:
+        skills["skchr_utage_2"] = SkillKit(
+            runtime_kind="duration",
+            duration=_number(s2.bb.get("duration"), s2.duration or 14.0),
+            damage_type="arts",
+            self_damage_ratio=_number(s2.bb.get("hp_ratio")),
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            hp_aspd_max=_number(talent.get("min_attack_speed")),
+            hp_aspd_threshold=_number(talent.get("min_hp_ratio")),
+        ),
+        skills=skills,
+        notes=("the S2 retreat/redeploy cycle is not modeled",),
+    )
+
+
+def _podego(operator: SimOperator) -> Kit:
+    """波登可: SUPPORT ATK aura; S1 heals instead of attacking."""
+
+    talent = _talent_bb(operator)
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            aura_atk_pct=_number(talent.get("atk")),
+            aura_professions=("SUPPORT",),
+            aura_radius=99.0,
+        ),
+        notes=("the S2 spore zone and S1 heal replacement are not modeled",),
+    )
+
+
+def _greyy2(operator: SimOperator) -> Kit:
+    """承曦格雷伊: slow on hit; the third shockwave is a data trait."""
+
+    talent = _talent_bb(operator)
+    trait = _trait_bb(operator)
+    third = _number(trait.get("attack@enable_third_attack")) > 0
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            on_hit=(
+                OnHitStatus(
+                    key="slow",
+                    duration=_number(talent.get("attack@sluggish")),
+                    chance=_number(talent.get("attack@prob"), 1.0),
+                    value=0.2,
+                ),
+            ),
+            hits=3 if third else 1,
+        ),
+        notes=("the S2 ballistic zone is not modeled; the third shockwave hits the same target",),
+    )
+
+
+def _halo(operator: SimOperator) -> Kit:
+    """星源: timed ASPD stacks and S2 double targeting."""
+
+    talent = _talent_bb(operator)
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            stack_aspd=_number(talent.get("attack_speed")),
+            stack_interval=_number(talent.get("interval")),
+            stack_max=int(_number(talent.get("max_stack_cnt"))),
+        ),
+    )
+
+
+def _cuttle(operator: SimOperator) -> Kit:
+    """安哲拉: S2 slows on hit; the Abyssal ASPD aura is noted."""
+
+    s2 = _skill(operator, "skchr_cuttle_2")
+    skills = {}
+    if s2 is not None:
+        skills["skchr_cuttle_2"] = SkillKit(
+            on_hit=(
+                OnHitStatus(
+                    key="slow",
+                    duration=_number(s2.bb.get("attack@duration")),
+                    value=abs(_number(s2.bb.get("attack@move_speed"))),
+                ),
+            ),
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        skills=skills,
+        notes=("the Abyssal-only ASPD aura and distance damage scale are not modeled",),
+    )
+
+
+def _astesi(operator: SimOperator) -> Kit:
+    """星极: timed ASPD stacks, arts fragility and S2 multi-block attacks."""
+
+    talent = _talent_bb(operator)
+    s2 = _skill(operator, "skchr_astesi_2")
+    skills = {}
+    if s2 is not None:
+        skills["skchr_astesi_2"] = SkillKit(hit_all_blocked=True)
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            stack_aspd=_number(talent.get("attack_speed")),
+            stack_interval=_number(talent.get("interval")),
+            stack_max=int(_number(talent.get("max_stack_cnt"))),
+            arts_fragile_blocked=0.1,
+        ),
+        skills=skills,
+        notes=("the module arts-fragile refresh is approximated as 10% on blocked enemies",),
+    )
+
+
+def _sidero(operator: SimOperator) -> Kit:
+    """铸铁: S1 self-heal and S2 regeneration; kill stacks are pending."""
+
+    s1 = _skill(operator, "skcom_heal_self[3]")
+    skills: dict[str, SkillKit] = {}
+    if s1 is not None:
+        skills["skcom_heal_self[3]"] = SkillKit(
+            runtime_kind="instant",
+            immediate=True,
+            instant_heal_ratio=_number(s1.bb.get("heal_scale")),
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        skills=skills,
+        notes=("kill-count ASPD and status resistance are not modeled",),
+    )
+
+
+def _glassb(operator: SimOperator) -> Kit:
+    """真理: S2's three targets and base attack time are data-driven."""
+
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        notes=("base_attack_time is a flat reduction in the data; generic parsing is used",),
+    )
+
+
+def _kaitou(operator: SimOperator) -> Kit:
+    """折光: primcaster element riders are not modeled."""
+
+    s2 = _skill(operator, "skchr_kaitou_2")
+    skills = {}
+    if s2 is not None:
+        skills["skchr_kaitou_2"] = SkillKit(
+            max_targets=max(1, 1 + _text_count(s2.description, r"额外攻击(\d+)个目标", 0)),
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        skills=skills,
+        notes=("凋亡 gauge/burst riders are not modeled",),
+    )
+
+
+def _papyrs(operator: SimOperator) -> Kit:
+    """莎草: every heal grants a barrier; S2 locks one ally."""
+
+    talent = _talent_bb(operator)
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            heal_shield_ratio=_number(talent.get("attack@scale")),
+            heal_shield_duration=_number(talent.get("attack@shield_duration")),
+        ),
+        notes=("S2 ally lock and chain-target extension are not modeled",),
+    )
+
+
+def _snhunt(operator: SimOperator) -> Kit:
+    """雪猎: skill-start cold/beast hit and the stationary-target bonus."""
+
+    talent = _talent_bb(operator)
+    s1 = _skill(operator, "skchr_snhunt_1")
+    s2 = _skill(operator, "skchr_snhunt_2")
+    skills: dict[str, SkillKit] = {}
+    if s1 is not None:
+        skills["skchr_snhunt_1"] = SkillKit(atk_scale=_number(s1.bb.get("atk_scale"), 1.0))
+    if s2 is not None:
+        still = _number(s2.bb.get("atk_scale_2"), 1.0)
+        base = _number(s2.bb.get("atk_scale_1"), 1.0)
+        skills["skchr_snhunt_2"] = SkillKit(
+            runtime_kind="duration",
+            duration=1.0,
+            atk_scale=base,
+            hits=2,
+            atk_scale_stationary=still / max(1e-6, base),
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            skill_start_statuses=(
+                OnHitStatus(
+                    key="cold",
+                    duration=_number(talent.get("cold")),
+                ),
+            ),
+            skill_start_damage_scale=_number(talent.get("atk_scale")),
+        ),
+        skills=skills,
+        notes=("the hunter magazine and charge semantics are approximated",),
+    )
+
+
+def _liesel(operator: SimOperator) -> Kit:
+    """复奏: cluster damage bonus and the S2 blast."""
+
+    talent = _talent_bb(operator)
+    s1 = _skill(operator, "skchr_liesel_1")
+    s2 = _skill(operator, "skchr_liesel_2")
+    skills: dict[str, SkillKit] = {}
+    if s1 is not None:
+        skills["skchr_liesel_1"] = SkillKit(splash_radius=1.7)
+    if s2 is not None:
+        skills["skchr_liesel_2"] = SkillKit(
+            runtime_kind="instant",
+            immediate=True,
+            burst=Burst(
+                atk_scale=_number(s2.bb.get("atk_scale"), 1.0),
+                radius=1.7,
+                damage_type="arts",
+            ),
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            splash_cluster_scale=_number(talent.get("damage_scale"), 1.0),
+            splash_cluster_min=int(_number(talent.get("min_target_cnt"))),
+            splash_cluster_radius=1.7,
+        ),
+        skills=skills,
+        ignored_talent_keys=("damage_scale",),
+        notes=("the S2 damage-over-time is not modeled",),
+    )
+
+
+def _aosta(operator: SimOperator) -> Kit:
+    """奥斯塔: unblocked bleed and S2 bind."""
+
+    talent = _talent_bb(operator)
+    s2 = _skill(operator, "skchr_aosta_2")
+    skills = {}
+    if s2 is not None:
+        skills["skchr_aosta_2"] = SkillKit(
+            on_hit=(
+                OnHitStatus(
+                    key="bind",
+                    duration=_number(s2.bb.get("attack@frozen_duration")),
+                ),
+            ),
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=Talent(
+            on_hit_dot=Dot(
+                damage=operator.atk * _number(talent.get("atk_scale")),
+                duration=_number(talent.get("duration")),
+                interval=1.0,
+                damage_type="arts",
+            )
+            if _number(talent.get("duration")) > 0
+            else None,
+        ),
+        skills=skills,
+        notes=("the bleed is applied on every hit; the unblocked-only condition is approximate",),
+    )
+
+
+def _christ(operator: SimOperator) -> Kit:
+    """Miss.Christine: S2 stops attacks and summons a spirit zone."""
+
+    s2 = _skill(operator, "skchr_christ_2")
+    skills: dict[str, SkillKit] = {}
+    if s2 is not None:
+        skills["skchr_christ_2"] = SkillKit(
+            no_attack=True,
+            duration=_number(s2.bb.get("projectile_delay_time"), s2.duration),
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        skills=skills,
+        notes=("the S2 spirit pulses and nervous-burst riders are not modeled",),
+    )
+
+
+def _harold(operator: SimOperator) -> Kit:
+    """哈洛德: ASPD healer; element damage reduction is pending."""
+
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        notes=("element gauge healing and 我即军营's element cut are not modeled",),
+    )
+
+
+def _ctrail(operator: SimOperator) -> Kit:
+    """云迹: airborne dodge and S2 slow; permanent flyer block is removed in data."""
+
+    s1 = _skill(operator, "skchr_ctrail_1")
+    skills: dict[str, SkillKit] = {}
+    if s1 is not None:
+        skills["skchr_ctrail_1"] = SkillKit(
+            dodge_phys=_number(s1.bb.get("prob")),
+            duration=_number(s1.bb.get("duration"), s1.duration),
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        skills=skills,
+        notes=("takeoff/landing and flying-only block are not modeled",),
+    )
+
+
+def _ju(operator: SimOperator) -> Kit:
+    """矩: high-weight damage and S2 low-HP extra hit."""
+
+    s1 = _skill(operator, "skchr_ju_1")
+    s2 = _skill(operator, "skchr_ju_2")
+    skills: dict[str, SkillKit] = {}
+    if s1 is not None:
+        skills["skchr_ju_1"] = SkillKit(atk_scale=_number(s1.bb.get("atk_scale_s1"), 1.0))
+    if s2 is not None:
+        skills["skchr_ju_2"] = SkillKit(
+            max_targets=max(1, int(_number(s2.bb.get("attack@max_target_s2"), 1))),
+        )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        skills=skills,
+        notes=("the dying/execute state and weight-based ATK multiplier are not modeled",),
+    )
+
+
+def _rosesa(operator: SimOperator) -> Kit:
+    """瑰盐: healing-taken aura and deferred damage are not modeled."""
+
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        notes=("healing-taken aura and S2 deferred damage are not modeled",),
+    )
+
+
+def _notes_kit(
+    operator: SimOperator,
+    *,
+    talent: Talent | None = None,
+    skills: dict[str, SkillKit] | None = None,
+    ignored: tuple[str, ...] = (),
+    notes: tuple[str, ...] = (),
+) -> Kit:
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        talent=talent or Talent(),
+        skills=skills or {},
+        ignored_talent_keys=ignored,
+        notes=notes,
+    )
+
+
+def _tier3_pianst(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        skills={"skchr_pianst_1": SkillKit(damage_type="arts")},
+        notes=("the arts echo counter and S2 damage stacks are not modeled",),
+    )
+
+
+def _tier3_billro(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("charged-cast guards, per-enemy marks and the S3 ATK ramp are not modeled",),
+    )
+
+
+def _tier3_turdus(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "the extra self-hop, chain falloff and S2 heal-over-time are "
+            "approximated by the class healer",
+        ),
+    )
+
+
+def _tier3_highmo(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            on_kill_heal_ratio=_number(talent.get("hp_ratio")),
+            on_kill_heal_radius=3.0,
+        ),
+        skills={"skchr_highmo_1": SkillKit(hits=2)},
+        notes=("element gauge recovery and the S2-only kill heal are approximated",),
+    )
+
+
+def _tier3_hbound(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("alchemy zones, hit-rate reduction and weight-gated bonuses are not modeled",),
+    )
+
+
+def _tier3_taraxa(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("liftoff/landing, heal splash and airborne-ally auras are not modeled",),
+    )
+
+
+def _tier3_aurora(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "SP gating while not blocking, disarm and the S2 freeze multiplier are not modeled",
+        ),
+    )
+
+
+def _tier3_kjera(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("the drone sub-units and the low-tile ATK talent are not modeled",),
+    )
+
+
+def _tier3_slbell(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("enemy DEF/RES/ASPD auras and the low-HP fragile talent are not modeled",),
+    )
+
+
+def _tier3_udflow(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            on_hit_dot=Dot(
+                damage=90.0,
+                duration=3.0,
+                interval=1.0,
+                damage_type="arts",
+            )
+        ),
+        notes=("the sea-monster double DoT and stealth reveal are not modeled",),
+    )
+
+
+_ABYSSAL = (
+    "char_263_skadi",
+    "char_143_ghost",
+    "char_218_cuttle",
+    "char_474_glady",
+    "char_1023_ghost2",
+    "char_4145_ulpia",
+)
+
+
+def _tier3_skadi(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            aura_atk_pct=_number(talent.get("atk")),
+            aura_char_ids=_ABYSSAL,
+            aura_radius=99.0,
+            aura_include_self=True,
+        ),
+        notes=("the module revive and redeploy-time changes are not modeled",),
+    )
+
+
+def _tier3_blemsh(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("sleep, dynamic extra range and the S2 hp-regen zone are not modeled",),
+    )
+
+
+def _tier3_vulpis(operator: SimOperator) -> Kit:
+    s3 = _skill(operator, "skchr_vulpis_3")
+    skills = {"skchr_vulpis_3": SkillKit(hit_all_blocked=True)} if s3 else {}
+    return _notes_kit(
+        operator,
+        skills=skills,
+        notes=("DP generation, camouflage and decaying ASPD are not modeled",),
+    )
+
+
+def _tier3_vigil(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("the wolf pack lifecycle, per-wolf block and DP packets are not modeled",),
+    )
+
+
+def _tier3_brigid(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("the 20-hit dodge trigger and boomerang extra cuts are not modeled",),
+    )
+
+
+def _tier3_archet(operator: SimOperator) -> Kit:
+    skills: dict[str, SkillKit] = {}
+    if _skill(operator, "skchr_archet_3") is not None:
+        skills["skchr_archet_3"] = SkillKit(hits=3, max_targets=2)
+    if _skill(operator, "skchr_archet_2") is not None:
+        skills["skchr_archet_2"] = SkillKit(hits=5)
+    return _notes_kit(
+        operator,
+        skills=skills,
+        notes=("the shield-break SP and sniper SP timer are not modeled",),
+    )
+
+
+def _tier3_kichi(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("kill-type damage stacks and the S2 status cycle are not modeled",),
+    )
+
+
+def _tier3_ethan(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            on_hit=(
+                OnHitStatus(
+                    key="bind",
+                    duration=_number(talent.get("frozen_duration")),
+                    chance=_number(talent.get("prob"), 1.0),
+                ),
+            )
+        ),
+        notes=("S1 poison and the module slow aura are not modeled",),
+    )
+
+
+def _tier3_robrta(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "device stock, placement and shield layers are not modeled; "
+            "the start token is data-driven",
+        ),
+    )
+
+
+def _tier3_nothin(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("the merchant DP drain, ambush timer and random S2 branch are not modeled",),
+    )
+
+
+def _tier3_fang2(operator: SimOperator) -> Kit:
+    skills: dict[str, SkillKit] = {}
+    if _skill(operator, "skchr_fang2_1") is not None:
+        skills["skchr_fang2_1"] = SkillKit(hits=2)
+    if _skill(operator, "skchr_fang2_2") is not None:
+        skills["skchr_fang2_2"] = SkillKit(hit_all_blocked=True)
+    return _notes_kit(
+        operator,
+        skills=skills,
+        notes=("DP refunds and kill DP are not modeled",),
+    )
+
+
+def _tier3_cathy(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("device shields and the shield-holder aura are not modeled",),
+    )
+
+
+def _tier3_pithst(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("triple-element gauge application is not modeled",),
+    )
+
+
+def _tier3_kazema(operator: SimOperator) -> Kit:
+    s1 = _skill(operator, "skchr_kazema_1")
+    skills = {}
+    if s1 is not None:
+        skills["skchr_kazema_1"] = SkillKit(atk_scale=_number(s1.bb.get("atk_scale"), 1.0))
+    return _notes_kit(
+        operator,
+        skills=skills,
+        notes=("doll substitution and the summon burst are not modeled",),
+    )
+
+
+def _tier3_malist(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
+    s2 = _skill(operator, "skchr_malist_2")
+    skills = {}
+    if s2 is not None:
+        skills["skchr_malist_2"] = SkillKit(hits=_text_count(s2.description, r"连续攻击(\d+)次", 2))
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            crit_prob=_number(talent.get("prob")),
+            crit_atk_pct=max(0.0, _number(talent.get("atk_scale"), 1.0) - 1.0),
+        ),
+        skills=skills,
+        notes=("the funnel per-target ramp is provided by the profession profile",),
+    )
+
+
+def _tier3_alga(operator: SimOperator) -> Kit:
+    s1 = _skill(operator, "skchr_alga_1")
+    s2 = _skill(operator, "skchr_alga_2")
+    skills: dict[str, SkillKit] = {}
+    if s1 is not None:
+        skills["skchr_alga_1"] = SkillKit(hits=2)
+    if s2 is not None:
+        skills["skchr_alga_2"] = SkillKit(
+            on_hit=(OnHitStatus(key="slow", duration=2.0, value=0.2),)
+        )
+    return _notes_kit(
+        operator,
+        skills=skills,
+        notes=("the instructor aura and elite-enemy targeting are not modeled",),
+    )
+
+
+def _tier3_buildr(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("DP packets, the delayed max-HP buff and per-cast toggle state are not modeled",),
+    )
+
+
+_CASTER_SUBS = (
+    "corecaster",
+    "splashcaster",
+    "blastcaster",
+    "chain",
+    "funnel",
+    "mystic",
+    "phalanx",
+    "primcaster",
+)
+
+
+def _tier4_ebnhlz(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "stored energy types, tile-priority summoning and delayed "
+            "remnant blasts are not modeled",
+        ),
+    )
+
+
+def _tier4_amgoat(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            aura_atk_pct=_number(talent.get("atk")),
+            aura_professions=_CASTER_SUBS,
+            aura_radius=99.0,
+            aura_include_self=True,
+        ),
+        notes=("random deployment SP and the S2 RES shred/explosion order are not modeled",),
+    )
+
+
+def _tier4_helage(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
+    skills: dict[str, SkillKit] = {}
+    if _skill(operator, "skchr_helage_1") is not None:
+        skills["skchr_helage_1"] = SkillKit(hits=2)
+    if _skill(operator, "skchr_helage_2") is not None:
+        skills["skchr_helage_2"] = SkillKit(hits=2)
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            hp_aspd_max=_number(talent.get("min_attack_speed")),
+            hp_aspd_threshold=_number(talent.get("min_hp_ratio")),
+        ),
+        skills=skills,
+        notes=("the module revive and out-of-block regeneration are not modeled",),
+    )
+
+
+def _tier4_veen(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("dual energy resources, per-shot stacks and bounce targeting are not modeled",),
+    )
+
+
+def _tier4_weedy(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "push physics, DP refunds and cannon deployment economy are not "
+            "modeled; the cannon token is data-driven",
+        ),
+    )
+
+
+def _tier4_lumen(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "abnormal-status cleanse, heal-over-time and the "
+            "ammo-only-on-abnormal rule are not modeled",
+        ),
+    )
+
+
+def _tier4_yu(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("teleport, firewall interception and burn-gauge damage are not modeled",),
+    )
+
+
+def _tier4_zumama(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "阻回 SP gating, blocked-enemy stun pulses and 庇护 "
+            "strongest-source rules are not modeled",
+        ),
+    )
+
+
+def _tier4_gnosis(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
+    skills: dict[str, SkillKit] = {}
+    if _skill(operator, "skchr_gnosis_1") is not None:
+        skills["skchr_gnosis_1"] = SkillKit(hits=2)
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            on_hit=(
+                OnHitStatus(
+                    key="cold",
+                    duration=max(1.0, _number(talent.get("cold"), 1.0)),
+                ),
+            )
+        ),
+        skills=skills,
+        notes=("cold/freeze damage amplification and freeze-duration mutation are not modeled",),
+    )
+
+
+def _tier4_ghost2(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        skills={"skchr_ghost2_2": SkillKit(min_hp=1.0)},
+        notes=("doll switching, HP-ratio swaps and per-target branches are not modeled",),
+    )
+
+
+def _tier4_mizuki(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("the lowest-HP extra arts hit, bind/stun riders and self HP loss are not modeled",),
+    )
+
+
+def _tier4_fartth(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "wanted/extra-range targets, distance-scaled damage and dodge-ignore are not modeled",
+        ),
+    )
+
+
+def _tier4_mlynar(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        skills={"skchr_mlynar_3": SkillKit(max_targets=5)},
+        notes=(
+            "the per-kill ramp reduction, ally-faction true damage and "
+            "damage-origin marks are not modeled",
+        ),
+    )
+
+
+def _tier4_jesca2(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        skills={"skchr_jesca2_2": SkillKit(dodge_phys=0.75)},
+        notes=("the mobile shield token, facing changes and extra shell are not modeled",),
+    )
+
+
+def _tier4_ironmn(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "device stock, enemy-camp summon and per-device auras are not "
+            "modeled; start tokens are data-driven",
+        ),
+    )
+
+
+def _tier4_judge(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("barrier accounting, 蓄力 SP and reflect damage are not modeled",),
+    )
+
+
+def _tier4_cqbw(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        skills={
+            "skchr_cqbw_1": SkillKit(splash_radius=1.2),
+            "skchr_cqbw_3": SkillKit(max_targets=3),
+        },
+        notes=(
+            "delayed bombs with cached ATK, the arming mine delay and dodge "
+            "ramp are not modeled; the mine token is data-driven",
+        ),
+    )
+
+
+def _tier4_heyak(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("levitate/weight, silence on air hits and traveling whirlwinds are not modeled",),
+    )
+
+
+def _tier4_f12yin(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        skills={"skchr_f12yin_1": SkillKit(max_targets=2)},
+        notes=("push, stance toggles and the weaken rider are not modeled",),
+    )
+
+
+def _tier4_slent2(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("the ramping 庇护 aura, undying window and night-lamp summon are not modeled",),
+    )
+
+
+def _tier4_cgbird(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            aura_res_flat=_number(talent.get("magic_resistance")),
+            aura_radius=3.5,
+            aura_include_self=True,
+        ),
+        notes=(
+            "phantom stock/economy and typed arts shields are not modeled; "
+            "phantoms are data-driven tokens",
+        ),
+    )
+
+
+def _tier4_qiubai(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            on_hit=(OnHitStatus(key="bind", duration=3.0, chance=0.5),),
+        ),
+        notes=(
+            "the first-hit guaranteed bind, bind-expiry AoE and "
+            "status-conditional bonus are not modeled",
+        ),
+    )
+
+
+def _tier4_pasngr(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("the high-HP mark, adjacent-enemy ATK check and storm zones are not modeled",),
+    )
+
+
+def _tier4_aglina(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            aura_aspd=_number(talent.get("attack_speed")),
+            aura_radius=99.0,
+            aura_include_self=True,
+        ),
+        notes=("weightless and the off-skill global regeneration are not modeled",),
+    )
+
+
+def _tier4_bldsk(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("the kill SP gift, random ally buff and HP-loss plasma are not modeled",),
+    )
+
+
+def _tier4_hodrer(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("damage-origin marks, periodic true damage and stance healing are not modeled",),
+    )
+
+
+def _tier4_sntlla(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("the delayed icicles and the 20 s ATK/resist talent are not modeled",),
+    )
+
+
+_WARRIOR_SUBS = (
+    "fighter",
+    "artsfghter",
+    "sword",
+    "hammer",
+    "crusher",
+    "librator",
+    "musha",
+    "reaper",
+    "centurion",
+    "charger",
+    "instructor",
+    "unyield",
+    "primguard",
+    "lord",
+    "dreadnought",
+)
+
+_SUPPORT_SUBS = (
+    "slower",
+    "underminer",
+    "blessing",
+    "bard",
+    "ritualist",
+    "craftsman",
+    "tactician",
+    "summoner",
+    "supportiveranger",
+    "watchman",
+    "skywalker",
+)
+
+
+def _tier5_agoat2(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "element gauge/heal, cached heal stacks and the field-wide 5-shot S3 are not modeled",
+        ),
+    )
+
+
+def _tier5_headb2(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("high-ground splash, delayed hammers and the all-field skill aura are not modeled",),
+    )
+
+
+def _tier5_irene(operator: SimOperator) -> Kit:
+    skills: dict[str, SkillKit] = {}
+    if _skill(operator, "skchr_irene_1") is not None:
+        skills["skchr_irene_1"] = SkillKit(hits=2)
+    return _notes_kit(
+        operator,
+        skills=skills,
+        notes=("per-instance DEF penetration, levitate and random bombardments are not modeled",),
+    )
+
+
+def _tier5_thorns(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        talent=Talent(on_hit_dot=Dot(damage=140.0, duration=3.0, interval=1.0, damage_type="arts")),
+        notes=("ranged double poison, stacks and the S2 spike counter are not modeled",),
+    )
+
+
+def _tier5_shu(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("sown tiles, profession auras and teleport marks are not modeled",),
+    )
+
+
+def _tier5_pepe(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            aura_atk_pct=_number(talent.get("atk")),
+            aura_professions=_WARRIOR_SUBS,
+            aura_radius=99.0,
+        ),
+        notes=("kill-to-SP refund, random targeting and splash-stack growth are not modeled",),
+    )
+
+
+def _tier5_sbell2(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("snow tiles, death prevention and freeze interactions are not modeled",),
+    )
+
+
+def _tier5_svash2(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("DP/cost queue, the eye token and line targeting are not modeled",),
+    )
+
+
+def _tier5_glady(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("pull physics, the tornado zone and the Abyssal aura are not modeled",),
+    )
+
+
+def _tier5_ulpia(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("kill-growth stats, pull/anchor movement and damage-taken healing are not modeled",),
+    )
+
+
+def _tier5_vvana(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("conversion shields, gauge riders and per-cast form changes are not modeled",),
+    )
+
+
+def _tier5_lisa(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            aura_sp_recovery=_number(talent.get("sp_recovery_per_sec")),
+            aura_professions=_SUPPORT_SUBS,
+            aura_radius=99.0,
+        ),
+        notes=("the sluggish fragile aura and S3 no-attack regeneration are not modeled",),
+    )
+
+
+def _tier5_demetr(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("stacking DEF shred, HP-ratio scaling and move-redeploy are not modeled",),
+    )
+
+
+def _tier5_siege2(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("the talent-area aura, true damage and summon lions are not modeled",),
+    )
+
+
+def _tier5_rosmon(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "DEF ignore, splash profile changes and the caster link are not "
+            "modeled; tactical tokens are data-driven",
+        ),
+    )
+
+
+def _tier5_etlchi(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("max-HP stealing, blood-sickle zones and clone candles are not modeled",),
+    )
+
+
+def _tier5_demkni(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("timed ATK/DEF stacks, SP gifts and the S3 heal/slow field are not modeled",),
+    )
+
+
+def _tier5_halo2(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("sluggish-to-ASPD stacks, target locks and damage sharing are not modeled",),
+    )
+
+
+def _tier5_lmlee(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("merchant DP drain, guard counters and the delayed bomb are not modeled",),
+    )
+
+
+def _tier5_monstr(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("custom reconstruction summon, undying and chain-heal links are not modeled",),
+    )
+
+
+def _tier5_acrbot(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("the death explosion, cleanse/immunity and ally-targeting attacks are not modeled",),
+    )
+
+
+def _tier5_bgsnow(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("the typewriter token copy, DEF shred and front-line multipliers are not modeled",),
+    )
+
+
+def _tier5_flamtl(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("DP packets, the dodge riposte and the Kazimierz aura are not modeled",),
+    )
+
+
+def _tier5_tocka(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "ally-attached trigger effects, decaying barriers and SP-ratio "
+            "targeting are not modeled",
+        ),
+    )
+
+
+def _tier5_amiya3(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "the max-HP aura, heal-on-hit and once-per-battle true-damage phase are not modeled",
+        ),
+    )
+
+
+def _tier6_thorn2(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "drifting alchemy zones, healing-taken reduction and straight-road "
+            "geometry are not modeled",
+        ),
+    )
+
+
+def _tier6_blaze2(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "burn gauge/burst riders, the downed shield state and burning "
+            "ground tiles are not modeled",
+        ),
+    )
+
+
+def _tier6_skadi2(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            aura_atk_pct=max(0.09, _number(talent.get("atk"))),
+            aura_radius=3.0,
+        ),
+        notes=("the seaborn range union, damage transfer and true-damage tide are not modeled",),
+    )
+
+
+def _tier6_clemnt(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "cargo/passenger movement, delayed shell crosses and erosion gauge are not modeled",
+        ),
+    )
+
+
+def _tier6_nearl2(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("on-deploy true damage, hit shields and the S3 weapon token are not modeled",),
+    )
+
+
+def _tier6_whitw2(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("virtual drones, HP-stage talents and the silence rider are not modeled",),
+    )
+
+
+def _tier6_logos(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("execute thresholds, projectile slowing and per-hit ramps are not modeled",),
+    )
+
+
+def _tier6_mantra(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("palsy stacks, element bursts and chained neural bounces are not modeled",),
+    )
+
+
+def _tier6_nymph(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("apoptosis burst riders, fear and per-hit stack growth are not modeled",),
+    )
+
+
+def _tier6_haruka(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("bubble shields, delayed break heals and levitate damage are not modeled",),
+    )
+
+
+def _tier6_cetsyr(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("orbiting motes, inspire and HP-ratio equalization are not modeled",),
+    )
+
+
+def _tier6_surtr(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("RES ignore, the ember revive and the S3 HP-drain ramp are not modeled",),
+    )
+
+
+def _tier6_blkkgt(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator)
+    return _notes_kit(
+        operator,
+        talent=Talent(
+            crit_prob=_number(talent.get("prob")),
+            crit_atk_pct=max(0.0, _number(talent.get("atk_scale"), 1.0) - 1.0),
+        ),
+        notes=("tremble, DEF ignore and the S3 channelled slashes are not modeled",),
+    )
+
+
+def _tier6_mcnist(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("barrier type filtering, token redeploy and delayed cross blasts are not modeled",),
+    )
+
+
+def _tier6_oxi(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("burn gauge/footprints, rage stacks and lane volleys are not modeled",),
+    )
+
+
+def _tier6_dusk(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=(
+            "kill stacks and token move/refresh are not modeled; the dragon token is data-driven",
+        ),
+    )
+
+
+def _tier6_lemuen(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("wanted timers, ammo add-ons and delayed shells are not modeled",),
+    )
+
+
+def _tier6_mlyss(operator: SimOperator) -> Kit:
+    return _notes_kit(
+        operator,
+        notes=("the water-copy token, stat stealing and clone splits are not modeled",),
+    )
+
+
+def _tier6_pallas(operator: SimOperator) -> Kit:
+    skills: dict[str, SkillKit] = {}
+    if _skill(operator, "skchr_pallas_1") is not None:
+        skills["skchr_pallas_1"] = SkillKit(hits=2)
+    return _notes_kit(
+        operator,
+        skills=skills,
+        notes=(
+            "the Minos peak-performance aura, heal-on-damage and blessing holder are not modeled",
+        ),
+    )
+
+
+def _tinman(operator: SimOperator) -> Kit:
+    """锡人: alchemy zones, wither and regen are not modeled."""
+
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        notes=("the alchemy zone, wither amplification and ally regeneration are not modeled",),
+    )
+
+
+def _mitm(operator: SimOperator) -> Kit:
+    """渡桥: the junk cart token is not part of the current token table."""
+
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        notes=("the junk-cart token, wreckage and DP packets are not modeled",),
+    )
+
+
 _BUILDERS = {
     "char_4207_branch": _branch,
     "char_127_estell": _estell,
@@ -471,6 +2040,138 @@ _BUILDERS = {
     "char_150_snakek": _snakek,
     "char_381_bubble": _bubble,
     "char_143_ghost": _ghost,
+    # Tier 1/2 batch: data-driven or engine-expressible hand kits.
+    "char_183_skgoat": _skgoat,
+    "char_199_yak": _yak,
+    "char_496_wildmn": _wildmn,
+    "char_194_leto": _leto,
+    "char_367_swllow": _swllow,
+    "char_328_cammou": _cammou,
+    "char_4041_chnut": _chnut,
+    "char_4166_varkis": _varkis,
+    "char_492_quercu": _quercu,
+    "char_337_utage": _utage,
+    "char_258_podego": _podego,
+    "char_1027_greyy2": _greyy2,
+    "char_135_halo": _halo,
+    "char_218_cuttle": _cuttle,
+    "char_274_astesi": _astesi,
+    "char_333_sidero": _sidero,
+    "char_195_glassb": _glassb,
+    "char_499_kaitou": _kaitou,
+    "char_4139_papyrs": _papyrs,
+    "char_4211_snhunt": _snhunt,
+    "char_4031_liesel": _liesel,
+    "char_346_aosta": _aosta,
+    "char_4198_christ": _christ,
+    "char_4114_harold": _harold,
+    "char_4165_ctrail": _ctrail,
+    "char_4221_ju": _ju,
+    "char_4163_rosesa": _rosesa,
+    "char_4151_tinman": _tinman,
+    "char_4147_mitm": _mitm,
+    # Tier 3.
+    "char_4047_pianst": _tier3_pianst,
+    "char_426_billro": _tier3_billro,
+    "char_4224_turdus": _tier3_turdus,
+    "char_4066_highmo": _tier3_highmo,
+    "char_4232_hbound": _tier3_hbound,
+    "char_4222_taraxa": _tier3_taraxa,
+    "char_422_aurora": _tier3_aurora,
+    "char_4013_kjera": _tier3_kjera,
+    "char_174_slbell": _tier3_slbell,
+    "char_4137_udflow": _tier3_udflow,
+    "char_263_skadi": _tier3_skadi,
+    "char_423_blemsh": _tier3_blemsh,
+    "char_4026_vulpis": _tier3_vulpis,
+    "char_427_vigil": _tier3_vigil,
+    "char_4177_brigid": _tier3_brigid,
+    "char_332_archet": _tier3_archet,
+    "char_4203_kichi": _tier3_kichi,
+    "char_355_ethan": _tier3_ethan,
+    "char_484_robrta": _tier3_robrta,
+    "char_455_nothin": _tier3_nothin,
+    "char_1036_fang2": _tier3_fang2,
+    "char_4162_cathy": _tier3_cathy,
+    "char_616_pithst": _tier3_pithst,
+    "char_4016_kazema": _tier3_kazema,
+    "char_4054_malist": _tier3_malist,
+    "char_4245_alga": _tier3_alga,
+    "char_488_buildr": _tier3_buildr,
+    # Tier 4.
+    "char_4046_ebnhlz": _tier4_ebnhlz,
+    "char_180_amgoat": _tier4_amgoat,
+    "char_188_helage": _tier4_helage,
+    "char_4226_veen": _tier4_veen,
+    "char_400_weedy": _tier4_weedy,
+    "char_4042_lumen": _tier4_lumen,
+    "char_2026_yu": _tier4_yu,
+    "char_416_zumama": _tier4_zumama,
+    "char_206_gnosis": _tier4_gnosis,
+    "char_1023_ghost2": _tier4_ghost2,
+    "char_437_mizuki": _tier4_mizuki,
+    "char_430_fartth": _tier4_fartth,
+    "char_4064_mlynar": _tier4_mlynar,
+    "char_1034_jesca2": _tier4_jesca2,
+    "char_4072_ironmn": _tier4_ironmn,
+    "char_4065_judge": _tier4_judge,
+    "char_113_cqbw": _tier4_cqbw,
+    "char_4027_heyak": _tier4_heyak,
+    "char_264_f12yin": _tier4_f12yin,
+    "char_1031_slent2": _tier4_slent2,
+    "char_179_cgbird": _tier4_cgbird,
+    "char_4082_qiubai": _tier4_qiubai,
+    "char_472_pasngr": _tier4_pasngr,
+    "char_291_aglina": _tier4_aglina,
+    "char_171_bldsk": _tier4_bldsk,
+    "char_341_sntlla": _tier4_sntlla,
+    "char_4088_hodrer": _tier4_hodrer,
+    # Tier 5 (可露希尔 remains explicitly out of scope).
+    "char_1016_agoat2": _tier5_agoat2,
+    "char_1051_headb2": _tier5_headb2,
+    "char_4009_irene": _tier5_irene,
+    "char_293_thorns": _tier5_thorns,
+    "char_2025_shu": _tier5_shu,
+    "char_4058_pepe": _tier5_pepe,
+    "char_1046_sbell2": _tier5_sbell2,
+    "char_1045_svash2": _tier5_svash2,
+    "char_474_glady": _tier5_glady,
+    "char_4145_ulpia": _tier5_ulpia,
+    "char_4098_vvana": _tier5_vvana,
+    "char_358_lisa": _tier5_lisa,
+    "char_4037_demetr": _tier5_demetr,
+    "char_1019_siege2": _tier5_siege2,
+    "char_391_rosmon": _tier5_rosmon,
+    "char_4010_etlchi": _tier5_etlchi,
+    "char_202_demkni": _tier5_demkni,
+    "char_1047_halo2": _tier5_halo2,
+    "char_322_lmlee": _tier5_lmlee,
+    "char_4179_monstr": _tier5_monstr,
+    "char_618_acrbot": _tier5_acrbot,
+    "char_4055_bgsnow": _tier5_bgsnow,
+    "char_420_flamtl": _tier5_flamtl,
+    "char_4244_tocka": _tier5_tocka,
+    "char_1037_amiya3": _tier5_amiya3,
+    # Tier 6 (酒神 remains explicitly out of scope).
+    "char_1039_thorn2": _tier6_thorn2,
+    "char_1040_blaze2": _tier6_blaze2,
+    "char_1012_skadi2": _tier6_skadi2,
+    "char_4231_clemnt": _tier6_clemnt,
+    "char_1014_nearl2": _tier6_nearl2,
+    "char_1038_whitw2": _tier6_whitw2,
+    "char_4133_logos": _tier6_logos,
+    "char_4204_mantra": _tier6_mantra,
+    "char_4146_nymph": _tier6_nymph,
+    "char_4202_haruka": _tier6_haruka,
+    "char_4134_cetsyr": _tier6_cetsyr,
+    "char_350_surtr": _tier6_surtr,
+    "char_4116_blkkgt": _tier6_blkkgt,
+    "char_4230_mcnist": _tier6_mcnist,
+    "char_4247_oxi": _tier6_oxi,
+    "char_2015_dusk": _tier6_dusk,
+    "char_4193_lemuen": _tier6_lemuen,
+    "char_249_mlyss": _tier6_mlyss,
+    "char_485_pallas": _tier6_pallas,
 }
 
 

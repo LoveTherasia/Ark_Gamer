@@ -31,7 +31,7 @@ from ..schemas.simulation import (
     TokenStats,
 )
 from .hooks import HookBus
-from .kits import Dot, Kit, OnHitDebuff, OnHitStatus, SkillKit, build_kit
+from .kits import Dot, Kit, OnHitDebuff, OnHitStatus, SkillKit, Talent, build_kit
 from .scenario import (
     SimEffect,
     SimEnemy,
@@ -94,9 +94,16 @@ class _OperatorState:
     shield_duration: float = 0.0
     aura_atk_pct: float = 0.0
     aura_def_pct: float = 0.0
+    aura_aspd: float = 0.0
+    aura_res_flat: float = 0.0
     aura_dr: float = 0.0
+    aura_regen_ratio: float = 0.0
     aspd_bonus: float = 0.0
     aspd_bonus_until: float = -1.0
+    stack_aspd: float = 0.0
+    stack_timer: float = 0.0
+    stack_count: int = 0
+    kill_stack_count: int = 0
     ramp_atk_pct: float = 0.0
     ramp_accum: float = 0.0
     funnel_target_key: int | None = None
@@ -162,6 +169,8 @@ class _EnemyState:
     dot_next: float = 0.0
     dot_interval: float = 1.0
     dot_source: _OperatorState | None = None
+    arts_fragile_value: float = 0.0
+    arts_fragile_until: float = -1.0
     base_atk: float = 0.0
     base_defense: float = 0.0
     base_res: float = 0.0
@@ -637,6 +646,52 @@ def _enemy_attack_power(enemy: _EnemyState, time_s: float) -> float:
     return enemy.atk * max(0.0, mult)
 
 
+def _enemy_arts_fragile_scale(
+    target: _EnemyState,
+    damage_type: str,
+    time_s: float,
+) -> float:
+    if (
+        damage_type == "arts"
+        and target.arts_fragile_value > 0
+        and time_s + 1e-9 < target.arts_fragile_until
+    ):
+        return 1.0 + target.arts_fragile_value
+    return 1.0
+
+
+def _stationary_target(target: _EnemyState, time_s: float) -> bool:
+    return (
+        target.blocked_by is not None
+        or time_s + 1e-9 < target.stun_until
+        or time_s + 1e-9 < target.freeze_until
+        or time_s + 1e-9 < target.bind_until
+        or time_s + 1e-9 < target.slow_until
+    )
+
+
+def _splash_cluster_scale(
+    talent: Talent | None,
+    target: _EnemyState,
+    enemies: list[_EnemyState],
+    time_s: float,
+) -> float:
+    if talent is None or talent.splash_cluster_min <= 0 or talent.splash_cluster_scale == 1.0:
+        return 1.0
+    tile = _current_tile(target)
+    count = 0
+    for other in enemies:
+        if other.hp <= 0 or other.spawn_at > time_s + 1e-9:
+            continue
+        other_tile = _current_tile(other)
+        if (
+            math.hypot(other_tile.row - tile.row, other_tile.col - tile.col)
+            <= talent.splash_cluster_radius + 1e-9
+        ):
+            count += 1
+    return talent.splash_cluster_scale if count >= talent.splash_cluster_min else 1.0
+
+
 def _apply_status(
     target: _EnemyState,
     status: OnHitStatus,
@@ -650,7 +705,7 @@ def _apply_status(
     key = status.key
     if key == "slow":
         _apply_slow(target, time_s, duration, max(0.05, 1.0 - status.value))
-    elif key == "bind":
+    elif key in {"bind", "sluggish"}:
         target.bind_until = max(target.bind_until, time_s + duration)
     elif key == "silence":
         target.silence_until = max(target.silence_until, time_s + duration)
@@ -799,10 +854,27 @@ def _operator_range(state: _OperatorState, time_s: float) -> list[GridPosition]:
     return state.spec.range_tiles
 
 
+def _kit_talent(state: _OperatorState) -> Talent | None:
+    return state.kit.talent if state.kit is not None else None
+
+
+def _hp_aspd_bonus(state: _OperatorState) -> float:
+    talent = _kit_talent(state)
+    if talent is None or talent.hp_aspd_max <= 0:
+        return 0.0
+    hp_ratio = max(0.0, min(1.0, state.hp / max(1.0, state.max_hp)))
+    threshold = min(1.0, max(0.0, talent.hp_aspd_threshold))
+    progress = 0.0 if hp_ratio >= threshold else (threshold - hp_ratio) / max(1e-6, threshold)
+    return talent.hp_aspd_max * progress
+
+
 def _current_interval(state: _OperatorState, time_s: float) -> float:
     interval = state.interval
+    aspd_bonus = state.stack_aspd + state.aura_aspd + _hp_aspd_bonus(state)
     if time_s + 1e-9 < state.aspd_bonus_until and state.aspd_bonus > 0:
-        interval /= 1.0 + state.aspd_bonus / 100.0
+        aspd_bonus += state.aspd_bonus
+    if aspd_bonus > 0:
+        interval /= 1.0 + aspd_bonus / 100.0
     return max(0.05, interval)
 
 
@@ -813,11 +885,24 @@ def _operator_defense(state: _OperatorState, time_s: float) -> float:
     return state.defense * (1.0 + guard + state.aura_def_pct)
 
 
+def _operator_damage_taken_mult(state: _OperatorState) -> float:
+    multiplier = state.damage_taken_mult * max(0.0, 1.0 - state.aura_dr)
+    talent = _kit_talent(state)
+    if talent is None:
+        return multiplier
+    hp_ratio = max(0.0, min(1.0, state.hp / max(1.0, state.max_hp)))
+    if talent.dr_below_value > 0 and hp_ratio < talent.dr_below_ratio:
+        multiplier *= max(0.0, 1.0 - talent.dr_below_value)
+    if talent.dr_above_value > 0 and hp_ratio > talent.dr_above_ratio:
+        multiplier *= max(0.0, 1.0 - talent.dr_above_value)
+    return multiplier
+
+
 def _operator_res(state: _OperatorState, time_s: float) -> float:
     guard = 0.0
     if state.spec.guard_res_flat > 0 and not _skill_is_active(state, time_s):
         guard = state.spec.guard_res_flat
-    return min(100.0, state.res + guard)
+    return min(100.0, state.res + guard + state.aura_res_flat)
 
 
 def _target_damage_scale(source: _OperatorState, target: _EnemyState) -> float:
@@ -837,6 +922,12 @@ def _target_damage_scale(source: _OperatorState, target: _EnemyState) -> float:
             tile.col - source.spec.position.col,
         ) in offsets:
             scale *= source.spec.front_scale
+    talent = _kit_talent(source)
+    if talent is not None and talent.atk_scale_low_hp != 1.0:
+        target_ratio = target.hp / max(1.0, target.max_hp)
+        source_ratio = source.hp / max(1.0, source.max_hp)
+        if target_ratio < source_ratio:
+            scale *= talent.atk_scale_low_hp
     return scale
 
 
@@ -918,6 +1009,13 @@ def _try_activate_skill(
         state.shield_duration = kit.shield_duration or duration
         state.shield_until = time_s + frame_seconds(state.shield_duration)
         state.applied.append("kit:shield")
+    if kit is not None and kit.instant_heal_ratio > 0:
+        state.hp = min(state.max_hp, state.hp + state.max_hp * kit.instant_heal_ratio)
+        state.applied.append("kit:instant-heal")
+    if kit is not None and kit.self_damage_ratio > 0:
+        loss = state.max_hp * kit.self_damage_ratio
+        state.hp = max(1.0, state.hp - loss)
+        state.applied.append("kit:self-damage")
     if bus is not None:
         bus.emit("skill_start", source=state, skill=skill, kit=kit, time=time_s)
     if on_start is not None:
@@ -1374,7 +1472,7 @@ class DeterministicBattleSimulator:
                     damage_type,
                     target.spec.element_res,
                 )
-                damage *= target.damage_taken_mult * max(0.0, 1.0 - target.aura_dr)
+                damage *= _operator_damage_taken_mult(target)
                 hp_damage, absorbed = _absorb_shield(target, damage)
                 if absorbed > 0:
                     combat_events.add("shield:absorb")
@@ -1472,16 +1570,23 @@ class DeterministicBattleSimulator:
             if source.hp <= 0:
                 return
             kit = source.kit
-            if kit is None or kit.talent.on_kill_heal_ratio <= 0:
+            if kit is None:
+                return
+            talent = kit.talent
+            if talent.stack_aspd_on_kill > 0 and source.kill_stack_count < talent.stack_kills_max:
+                source.kill_stack_count += 1
+                source.stack_aspd += talent.stack_aspd_on_kill
+                combat_events.add("talent:kill-aspd")
+            if talent.on_kill_heal_ratio <= 0:
                 return
             tile = _current_tile(target)
             distance = max(
                 abs(tile.row - source.spec.position.row),
                 abs(tile.col - source.spec.position.col),
             )
-            if distance > kit.talent.on_kill_heal_radius + 1e-9:
+            if distance > talent.on_kill_heal_radius + 1e-9:
                 return
-            amount = source.max_hp * kit.talent.on_kill_heal_ratio
+            amount = source.max_hp * talent.on_kill_heal_ratio
             source.hp = min(source.max_hp, source.hp + amount)
             combat_events.add("talent:on-kill-heal")
 
@@ -1500,6 +1605,7 @@ class DeterministicBattleSimulator:
                 damage_type=damage_type,
             )
             amount = 0.0 if event.cancelled else float(event.get("amount", amount))
+            amount *= _enemy_arts_fragile_scale(target, damage_type, time_s)
             applied = min(amount, max(0.0, target.hp))
             target.hp -= applied
             damage_by_type[damage_type] = damage_by_type.get(damage_type, 0.0) + applied
@@ -1657,6 +1763,33 @@ class DeterministicBattleSimulator:
                 skill.skill_id,
                 time_s_state[0],
             )
+            talent = _kit_talent(source)
+            if talent is not None and (
+                talent.skill_start_statuses or talent.skill_start_damage_scale > 0
+            ):
+                candidates = [
+                    enemy
+                    for enemy in enemies
+                    if enemy.spawn_at <= time_s_state[0] + 1e-9 and enemy.hp > 0
+                ]
+                if candidates:
+                    target = max(candidates, key=lambda enemy: enemy.progress)
+                    for status in talent.skill_start_statuses:
+                        _apply_status(
+                            target,
+                            status,
+                            time_s_state[0],
+                            rng,
+                            combat_events,
+                        )
+                    if talent.skill_start_damage_scale > 0:
+                        damage_enemy(
+                            source,
+                            target,
+                            source.atk * talent.skill_start_damage_scale,
+                            "phys",
+                            time_s_state[0],
+                        )
             if skill_kit is not None and skill_kit.immediate and skill_kit.burst is not None:
                 cast_burst(source, skill, skill_kit, time_s_state[0])
 
@@ -1690,7 +1823,7 @@ class DeterministicBattleSimulator:
                 enemy.spec.damage_type,
                 target.spec.element_res,
             )
-            damage *= target.damage_taken_mult * max(0.0, 1.0 - target.aura_dr)
+            damage *= _operator_damage_taken_mult(target)
             damage_event = bus.emit(
                 "before_damage",
                 source=enemy,
@@ -1918,7 +2051,10 @@ class DeterministicBattleSimulator:
             for ally in operators:
                 ally.aura_atk_pct = 0.0
                 ally.aura_def_pct = 0.0
+                ally.aura_aspd = 0.0
+                ally.aura_res_flat = 0.0
                 ally.aura_dr = 0.0
+                ally.aura_regen_ratio = 0.0
             for token in operators:
                 if not token.spec.is_token:
                     continue
@@ -1936,6 +2072,82 @@ class DeterministicBattleSimulator:
                     ally.aura_dr = max(ally.aura_dr, token.spec.aura_damage_reduction)
                     if token.spec.aura_sp_recovery > 0:
                         _gain_sp(ally, token.spec.aura_sp_recovery * dt)
+            for source in operators:
+                if source.hp <= 0 or source.spec.is_token or source.kit is None:
+                    continue
+                aura = source.kit.talent
+                if (
+                    aura.aura_atk_pct == 0
+                    and aura.aura_def_pct == 0
+                    and aura.aura_aspd == 0
+                    and aura.aura_res_flat == 0
+                    and aura.aura_sp_recovery == 0
+                    and aura.aura_dr == 0
+                    and aura.aura_regen_ratio == 0
+                ):
+                    continue
+                for ally in operators:
+                    if ally is source and not aura.aura_include_self:
+                        continue
+                    if ally.hp <= 0:
+                        continue
+                    if (
+                        aura.aura_min_hp_ratio > 0
+                        and ally.hp / max(1.0, ally.max_hp) < aura.aura_min_hp_ratio
+                    ):
+                        continue
+                    if (
+                        aura.aura_professions
+                        and ally.spec.sub_profession not in aura.aura_professions
+                    ):
+                        continue
+                    if aura.aura_char_ids and ally.spec.char_id not in aura.aura_char_ids:
+                        continue
+                    distance = math.hypot(
+                        ally.spec.position.row - source.spec.position.row,
+                        ally.spec.position.col - source.spec.position.col,
+                    )
+                    if distance > aura.aura_radius + 1e-9:
+                        continue
+                    ally.aura_atk_pct += aura.aura_atk_pct
+                    ally.aura_def_pct += aura.aura_def_pct
+                    ally.aura_aspd += aura.aura_aspd
+                    ally.aura_res_flat += aura.aura_res_flat
+                    ally.aura_dr = max(ally.aura_dr, aura.aura_dr)
+                    ally.aura_regen_ratio += aura.aura_regen_ratio
+                    if aura.aura_sp_recovery > 0:
+                        _gain_sp(ally, aura.aura_sp_recovery * dt)
+            for operator in operators:
+                if operator.hp <= 0 or operator.spec.is_token:
+                    continue
+                talent = _kit_talent(operator)
+                if talent is None:
+                    continue
+                if (
+                    talent.stack_aspd > 0
+                    and talent.stack_interval > 0
+                    and operator.stack_count < talent.stack_max
+                ):
+                    operator.stack_timer += dt
+                    while (
+                        operator.stack_timer + 1e-9 >= talent.stack_interval
+                        and operator.stack_count < talent.stack_max
+                    ):
+                        operator.stack_timer -= talent.stack_interval
+                        operator.stack_count += 1
+                        operator.stack_aspd += talent.stack_aspd
+                        combat_events.add("talent:aspd-stack")
+                if talent.arts_fragile_blocked > 0:
+                    for enemy in operator.blocked:
+                        if enemy.hp > 0:
+                            enemy.arts_fragile_value = max(
+                                enemy.arts_fragile_value,
+                                talent.arts_fragile_blocked,
+                            )
+                            enemy.arts_fragile_until = max(
+                                enemy.arts_fragile_until,
+                                time_s + 0.4,
+                            )
             for operator in list(operators):
                 if operator.hp <= 0:
                     continue
@@ -1989,7 +2201,11 @@ class DeterministicBattleSimulator:
                     and not _skill_is_active(operator, time_s)
                 ):
                     _gain_sp(operator, operator.sp_recovery * dt)
-                regen = operator.hp_regen + operator.hp_regen_ratio * operator.max_hp
+                regen = (
+                    operator.hp_regen
+                    + operator.hp_regen_ratio * operator.max_hp
+                    + operator.aura_regen_ratio * operator.max_hp
+                )
                 if active_now and operator.skill is not None:
                     regen += operator.skill.hp_regen
                     regen += operator.skill.hp_regen_ratio * operator.max_hp
@@ -2125,6 +2341,18 @@ class DeterministicBattleSimulator:
                             amount *= operator.spec.heal_falloff**index
                         ally.hp = min(ally.max_hp, ally.hp + amount)
                         record_token_healing(ally, amount)
+                        talent = _kit_talent(operator)
+                        if talent is not None and talent.heal_shield_ratio > 0:
+                            shield = operator.atk * talent.heal_shield_ratio
+                            ally.shield = max(ally.shield, shield)
+                            ally.shield_initial = max(ally.shield_initial, shield)
+                            ally.shield_duration = talent.heal_shield_duration
+                            ally.shield_until = (
+                                time_s + frame_seconds(talent.heal_shield_duration)
+                                if talent.heal_shield_duration > 0
+                                else -1.0
+                            )
+                            combat_events.add("talent:heal-shield")
                         bus.emit(
                             "heal",
                             source=operator,
@@ -2204,6 +2432,8 @@ class DeterministicBattleSimulator:
                     if active and skill and skill.damage_type
                     else operator.spec.damage_type
                 )
+                if active and skill_kit is not None and skill_kit.damage_type is not None:
+                    damage_type = skill_kit.damage_type
                 splash_radius = operator.spec.splash_radius
                 if skill_kit is not None and skill_kit.splash_radius is not None:
                     splash_radius = skill_kit.splash_radius
@@ -2259,11 +2489,20 @@ class DeterministicBattleSimulator:
                         for _ in range(hit_times):
                             if target not in enemies:
                                 break
+                            if (
+                                skill_kit is not None
+                                and skill_kit.atk_scale_stationary != 1.0
+                                and _stationary_target(target, time_s)
+                            ):
+                                atk_scale_here = atk_scale * skill_kit.atk_scale_stationary
+                            else:
+                                atk_scale_here = atk_scale
                             damage = _damage(
                                 attack
-                                * atk_scale
+                                * atk_scale_here
                                 * hit_damage_mult
                                 * _target_damage_scale(operator, target)
+                                * _splash_cluster_scale(talent, target, enemies, time_s)
                                 * operator.damage_mult,
                                 _enemy_defense(target, time_s),
                                 target.res,
@@ -2271,6 +2510,7 @@ class DeterministicBattleSimulator:
                                 target.spec.element_res,
                             )
                             damage *= target.damage_taken_mult
+                            damage *= _enemy_arts_fragile_scale(target, damage_type, time_s)
                             damage_event = bus.emit(
                                 "before_damage",
                                 source=operator,
@@ -2424,6 +2664,21 @@ class DeterministicBattleSimulator:
                                 operator.spec.slow_mult,
                             )
                             combat_events.add("status:slow")
+                        if (
+                            skill_kit is not None
+                            and skill_kit.drone_scale > 0
+                            and target in enemies
+                            and target.hp > 0
+                        ):
+                            drone_scale = max(0.2, operator.funnel_scale)
+                            damage_enemy(
+                                operator,
+                                target,
+                                attack * skill_kit.drone_scale * drone_scale,
+                                "arts",
+                                time_s,
+                            )
+                            combat_events.add("kit:drone")
                         if splash_radius <= 0:
                             continue
                         tile = _current_tile(target)
@@ -2446,6 +2701,7 @@ class DeterministicBattleSimulator:
                                 * atk_scale
                                 * hit_damage_mult
                                 * _target_damage_scale(operator, other)
+                                * _splash_cluster_scale(talent, target, enemies, time_s)
                                 * operator.damage_mult
                                 * operator.spec.splash_ratio,
                                 _enemy_defense(other, time_s),
@@ -2486,6 +2742,19 @@ class DeterministicBattleSimulator:
                                 bus.emit("kill", source=operator, target=other)
                                 record_token_kill(operator)
                                 after_kill(operator, other, time_s)
+                    if skill_kit is not None and skill_kit.self_heal_ratio > 0 and operator.hp > 0:
+                        amount = operator.max_hp * skill_kit.self_heal_ratio
+                        before = operator.hp
+                        operator.hp = min(operator.max_hp, operator.hp + amount)
+                        overflow = amount - (operator.hp - before)
+                        if overflow > 1e-9:
+                            operator.shield = min(
+                                operator.max_hp,
+                                operator.shield + overflow,
+                            )
+                            operator.shield_initial = max(operator.shield_initial, operator.shield)
+                            operator.shield_until = -1.0
+                        combat_events.add("kit:attack-self-heal")
                     if operator.spec.chain_count > 1 and selected:
                         chained = {id(enemy) for enemy in selected}
                         current: _EnemyState = selected[0]

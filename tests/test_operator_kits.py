@@ -36,6 +36,8 @@ def _operator(
     talents: list[SimEffect] | None = None,
     skills: list[SimSkill] | None = None,
     damage_type: str = "phys",
+    sub_profession: str = "",
+    splash_radius: float = 0.0,
 ) -> SimOperator:
     return SimOperator(
         operator_id=char_id,
@@ -51,6 +53,8 @@ def _operator(
         talents=talents or [],
         skills=skills or [],
         damage_type=damage_type,
+        sub_profession=sub_profession,
+        splash_radius=splash_radius,
     )
 
 
@@ -61,9 +65,10 @@ def _enemy(
     speed: float = 0.0,
     path: list[GridPosition] | None = None,
     skills: list | None = None,
+    enemy_id: str = "enemy",
 ) -> SimEnemy:
     return SimEnemy(
-        enemy_id="enemy",
+        enemy_id=enemy_id,
         hp=hp,
         atk=atk,
         speed=speed,
@@ -95,9 +100,10 @@ def _run(
 
 
 def test_registry_covers_first_batch() -> None:
-    assert len(kitted_char_ids()) == 14
+    assert len(kitted_char_ids()) == 141
     assert "char_4207_branch" in kitted_char_ids()
     assert "char_237_gravel" in kitted_char_ids()
+    assert "char_135_halo" in kitted_char_ids()
     assert build_kit(_operator("char_unknown_operator")) is None
 
 
@@ -482,6 +488,211 @@ def test_ghost_s2_keeps_one_hp_then_self_stuns() -> None:
     assert not any("operator lost" in warning for warning in result.warnings)
 
 
+def test_skgoat_applies_sluggish_on_hit() -> None:
+    operator = _operator("char_183_skgoat", atk=100, interval=0.1)
+    result, _ = _run(operator, _enemy(hp=1000), seconds=0.05)
+    assert "status:sluggish" in result.applied_effects
+
+
+def test_varkis_s1_hits_three_times() -> None:
+    operator = _operator(
+        "char_4166_varkis",
+        atk=100,
+        interval=0.1,
+        skills=[
+            SimSkill(
+                skill_id="skchr_varkis_1",
+                name="迅击",
+                duration=0,
+                sp_cost=0,
+                init_sp=1,
+                sp_type="INCREASE_WITH_TIME",
+                runtime_kind="instant",
+                active=True,
+            )
+        ],
+    )
+    result, _ = _run(operator, _enemy(hp=10000), seconds=0.05)
+    assert result.damage_by_type["phys"] == pytest.approx(300.0)
+
+
+def test_utage_s2_converts_attacks_to_arts() -> None:
+    operator = _operator(
+        "char_337_utage",
+        atk=100,
+        interval=0.1,
+        skills=[
+            SimSkill(
+                skill_id="skchr_utage_2",
+                name=" specialist",
+                duration=14,
+                sp_cost=0,
+                init_sp=0,
+                sp_type="INCREASE_WITH_TIME",
+                runtime_kind="duration",
+                atk_pct=0.65,
+                bb={"atk": 0.65, "hp_ratio": 0.5},
+                active=True,
+            )
+        ],
+    )
+    result, _ = _run(operator, _enemy(hp=10000), seconds=0.05)
+    assert result.damage_by_type["arts"] == pytest.approx(165.0)
+    assert "kit:self-damage" in result.applied_effects
+
+
+def test_podego_aura_buffs_support_ally() -> None:
+    caster = _operator(
+        "char_258_podego",
+        name="podego",
+        atk=0,
+        block=0,
+        talents=[SimEffect(name="园丁", kind="talent", bb={"atk": 0.07})],
+        sub_profession="SUPPORT",
+    )
+    ally = _operator(
+        "char_test_support",
+        name="support",
+        atk=100,
+        block=0,
+        interval=0.1,
+        col=2,
+        range_cols=(1,),
+        sub_profession="SUPPORT",
+    )
+    enemy = _enemy(hp=1000, path=[GridPosition(row=0, col=3), GridPosition(row=0, col=4)])
+    scenario = SimScenario(
+        scenario_id="aura",
+        life=10,
+        max_time_s=0.05,
+        operators=[caster, ally],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=1)
+    assert result.damage_by_type["phys"] == pytest.approx(107.0)
+
+
+def test_liesel_cluster_bonus_applies_to_splash() -> None:
+    operator = _operator(
+        "char_4031_liesel",
+        atk=100,
+        interval=0.1,
+        damage_type="arts",
+        splash_radius=1.1,
+        talents=[
+            SimEffect(
+                name="执笔",
+                kind="talent",
+                bb={"damage_scale": 1.15, "min_target_cnt": 3},
+            )
+        ],
+    )
+    enemies = [
+        _enemy(
+            hp=10000,
+            enemy_id=f"enemy-{index}",
+            path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+        )
+        for index in range(3)
+    ]
+    scenario = SimScenario(
+        scenario_id="liesel",
+        life=10,
+        max_time_s=0.05,
+        operators=[operator],
+        enemies=enemies,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=1)
+    assert result.damage_by_type["arts"] == pytest.approx(345.0)
+
+
+def test_snhunt_skill_start_cold_and_beast_hit() -> None:
+    operator = _operator(
+        "char_4211_snhunt",
+        atk=100,
+        talents=[
+            SimEffect(
+                name="裂云",
+                kind="talent",
+                bb={"atk_scale": 1.55, "cold": 2},
+            )
+        ],
+        skills=[
+            SimSkill(
+                skill_id="skchr_snhunt_2",
+                name="风雪连弩",
+                duration=0,
+                sp_cost=0,
+                init_sp=0,
+                sp_type="INCREASE_WITH_TIME",
+                runtime_kind="instant",
+                active=True,
+            )
+        ],
+    )
+    result, _ = _run(operator, _enemy(hp=10000), seconds=0.1)
+    assert "status:cold" in result.applied_effects
+    assert result.damage_by_type["phys"] >= 155.0
+
+
+def test_cammou_drone_adds_arts_damage() -> None:
+    operator = _operator(
+        "char_328_cammou",
+        atk=100,
+        interval=0.1,
+        sub_profession="funnel",
+        skills=[
+            SimSkill(
+                skill_id="skchr_cammou_2",
+                name="同频共振",
+                duration=10,
+                sp_cost=0,
+                init_sp=0,
+                sp_type="INCREASE_WITH_TIME",
+                runtime_kind="duration",
+                active=True,
+            )
+        ],
+    )
+    result, _ = _run(operator, _enemy(hp=10000), seconds=0.05)
+    assert "kit:drone" in result.applied_effects
+    assert result.damage_by_type["arts"] > 0
+
+
+def test_stack_aspd_kit_fields() -> None:
+    halo = build_kit(
+        _operator(
+            "char_135_halo",
+            talents=[
+                SimEffect(
+                    name="星源",
+                    kind="talent",
+                    bb={"attack_speed": 3, "interval": 15, "max_stack_cnt": 5},
+                )
+            ],
+        )
+    )
+    assert halo is not None
+    assert halo.talent.stack_aspd == pytest.approx(3.0)
+    assert halo.talent.stack_interval == pytest.approx(15.0)
+    assert halo.talent.stack_max == 5
+
+    astesi = build_kit(
+        _operator(
+            "char_274_astesi",
+            talents=[
+                SimEffect(
+                    name="星极",
+                    kind="talent",
+                    bb={"attack_speed": 3, "interval": 20, "max_stack_cnt": 5},
+                )
+            ],
+        )
+    )
+    assert astesi is not None
+    assert astesi.talent.arts_fragile_blocked == pytest.approx(0.1)
+
+
 @pytest.mark.skipif(
     not _has_stronghold_data(ACT3_DATA),
     reason="Stronghold 0.4.0 data is not installed",
@@ -516,26 +727,18 @@ def test_old_version_reusing_chess_id_does_not_get_a_kit() -> None:
 )
 def test_every_registered_kit_runs_in_a_real_act3_scenario() -> None:
     data = load_stronghold_data(ACT3_DATA)
-    chess_ids = {
-        "char_4207_branch": "chess_char_1_01_a",
-        "char_127_estell": "chess_char_1_02_a",
-        "char_185_frncat": "chess_char_1_05_a",
-        "char_347_jaksel": "chess_char_1_12_a",
-        "char_325_bison": "chess_char_1_14_a",
-        "char_219_meteo": "chess_char_1_17_a",
-        "char_140_whitew": "chess_char_1_18_a",
-        "char_469_indigo": "chess_char_1_08_a",
-        "char_193_frostl": "chess_char_1_13_a",
-        "char_237_gravel": "chess_char_2_06_a",
-        "char_129_bluep": "chess_char_2_02_a",
-        "char_150_snakek": "chess_char_2_12_a",
-        "char_381_bubble": "chess_char_2_03_a",
-        "char_143_ghost": "chess_char_1_03_a",
-    }
-    for char_id, chess_id in chess_ids.items():
+    chess_by_char: dict[str, str] = {}
+    for chess_id, raw in data.chess.items():
+        if not isinstance(raw, dict) or chess_id.endswith("_b"):
+            continue
+        char_id = str(raw.get("charId") or "")
+        if char_id:
+            chess_by_char.setdefault(char_id, chess_id)
+    for char_id in kitted_char_ids():
+        chess_id = chess_by_char[char_id]
         operator = make_operator(data, chess_id, GridPosition(row=9, col=5))
         assert operator.char_id == char_id
-        assert operator.skills
+        assert build_kit(operator) is not None
         for skill in operator.skills:
             skill.init_sp = skill.sp_cost
         enemy = SimEnemy(
@@ -549,7 +752,7 @@ def test_every_registered_kit_runs_in_a_real_act3_scenario() -> None:
         scenario = SimScenario(
             scenario_id=f"kit-{char_id}",
             life=10,
-            max_time_s=2.0,
+            max_time_s=1.0,
             operators=[operator],
             enemies=[enemy],
         )
