@@ -175,6 +175,18 @@ class SimOperator(SchemaModel):
     heal_count: int = Field(default=1, ge=1)
     heal_falloff: float = Field(default=1.0, ge=0, le=1)
     aura_regen_ratio: float = Field(default=0.0, ge=0)
+    heal_on_damage_ratio: float = Field(default=0.0, ge=0)
+    front_scale: float = Field(default=1.0, ge=0)
+    front_offsets: list[tuple[int, int]] = Field(default_factory=list)
+    guard_def_pct: float = Field(default=0.0, ge=0)
+    guard_res_flat: float = Field(default=0.0, ge=0)
+    ramp_max: float = Field(default=0.0, ge=0)
+    ramp_time: float = Field(default=0.0, ge=0)
+    ramp_init: float = Field(default=0.0, ge=0)
+    funnel_init: float = Field(default=0.0, ge=0)
+    funnel_delta: float = Field(default=0.0, ge=0)
+    funnel_max: float = Field(default=0.0, ge=0)
+    ignore_trait_static: bool = False
     slow_duration: float = Field(default=0.0, ge=0)
     slow_mult: float = Field(default=0.2, gt=0, le=1)
     can_hit_fly: bool | None = None

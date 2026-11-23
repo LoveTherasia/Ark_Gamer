@@ -49,6 +49,16 @@ class ProfessionProfile:
     heal_count: int = 1
     heal_falloff: float = 1.0
     aura_regen_ratio: float = 0.0
+    heal_on_damage_ratio: float = 0.0
+    front_scale: float = 1.0
+    guard_def_pct: float = 0.0
+    guard_res_flat: float = 0.0
+    ramp_max: float = 0.0
+    ramp_time: float = 0.0
+    ramp_init: float = 0.0
+    funnel_init: float = 0.0
+    funnel_delta: float = 0.0
+    funnel_max: float = 0.0
 
 
 PROFILES: dict[str, ProfessionProfile] = {
@@ -239,4 +249,43 @@ def profile_for_traits(
         ratio = _trait_number(trait_bb, "attack@atk_to_hp_recovery_ratio")
         if ratio is not None:
             profile = replace(profile, aura_regen_ratio=ratio)
+    elif sub_profession == "reaperrange":
+        scale = _trait_number(trait_bb, "atk_scale")
+        if scale is not None:
+            profile = replace(profile, front_scale=scale)
+    elif sub_profession == "phalanx":
+        guard_def = _trait_number(trait_bb, "def")
+        guard_res = _trait_number(trait_bb, "magic_resistance")
+        profile = replace(
+            profile,
+            guard_def_pct=guard_def or 2.0,
+            guard_res_flat=guard_res or 20.0,
+        )
+    elif sub_profession == "librator":
+        ramp_max = _trait_number(trait_bb, "atk")
+        ramp_time = _trait_number(trait_bb, "max_stack_cnt")
+        ramp_init = _trait_number(trait_bb, "init_atk")
+        profile = replace(
+            profile,
+            ramp_max=ramp_max or 2.0,
+            ramp_time=ramp_time or 40.0,
+            ramp_init=ramp_init or 0.0,
+        )
+    elif sub_profession == "incantationmedic":
+        ratio = _trait_number(trait_bb, "scale")
+        if ratio is not None:
+            profile = replace(profile, heal_on_damage_ratio=ratio)
+        else:
+            profile = replace(profile, heal_on_damage_ratio=0.5)
+    elif sub_profession == "funnel":
+        init = _trait_number(trait_bb, "init_atk_scale")
+        delta = _trait_number(trait_bb, "delta_atk_scale")
+        maximum = _trait_number(trait_bb, "max_atk_scale")
+        if init is not None or delta is not None or maximum is not None:
+            profile = replace(
+                profile,
+                funnel_init=init or 0.2,
+                funnel_delta=delta or 0.15,
+                funnel_max=maximum or 1.1,
+            )
     return profile

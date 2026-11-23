@@ -92,6 +92,10 @@ class _OperatorState:
     shield_duration: float = 0.0
     aspd_bonus: float = 0.0
     aspd_bonus_until: float = -1.0
+    ramp_atk_pct: float = 0.0
+    ramp_accum: float = 0.0
+    funnel_target_key: int | None = None
+    funnel_scale: float = 1.0
     counter_ready_at: float = 0.0
     stun_until: float = -1.0
     freeze_until: float = -1.0
@@ -395,11 +399,24 @@ def _make_operator_state(spec: SimOperator) -> _OperatorState:
         skill=skill,
         kit=kit,
         ignored_static_keys=set(kit.ignored_talent_keys) if kit else set(),
+        ramp_atk_pct=spec.ramp_init,
+        funnel_scale=spec.funnel_init or 1.0,
         sp_recovery=spec.sp_recovery,
     )
+    if spec.ramp_max > 0:
+        state.block = 0
     _apply_static_effects(
         state,
-        [*spec.talents, *spec.equipment, *spec.bonds, *spec.band_effects],
+        [
+            *(
+                effect
+                for effect in spec.talents
+                if not (spec.ignore_trait_static and effect.kind == "trait")
+            ),
+            *spec.equipment,
+            *spec.bonds,
+            *spec.band_effects,
+        ],
     )
     state.sp += state.bonus_initial_sp
     if state.skill is not None:
@@ -774,12 +791,37 @@ def _current_interval(state: _OperatorState, time_s: float) -> float:
     return max(0.05, interval)
 
 
+def _operator_defense(state: _OperatorState, time_s: float) -> float:
+    guard = 0.0
+    if state.spec.guard_def_pct > 0 and not _skill_is_active(state, time_s):
+        guard = state.spec.guard_def_pct
+    return state.defense * (1.0 + guard)
+
+
+def _operator_res(state: _OperatorState, time_s: float) -> float:
+    guard = 0.0
+    if state.spec.guard_res_flat > 0 and not _skill_is_active(state, time_s):
+        guard = state.spec.guard_res_flat
+    return min(100.0, state.res + guard)
+
+
 def _target_damage_scale(source: _OperatorState, target: _EnemyState) -> float:
     scale = 1.0
     if source.spec.ranged_scale != 1.0 and target.blocked_by is not source:
         scale *= source.spec.ranged_scale
     if source.spec.unblocked_scale != 1.0 and target.blocked_by is None:
         scale *= source.spec.unblocked_scale
+    if source.spec.front_scale != 1.0 and source.spec.front_offsets:
+        tile = _current_tile(target)
+        offsets = {
+            turn_offset(d_row, d_col, source.spec.direction)
+            for d_row, d_col in source.spec.front_offsets
+        }
+        if (
+            tile.row - source.spec.position.row,
+            tile.col - source.spec.position.col,
+        ) in offsets:
+            scale *= source.spec.front_scale
     return scale
 
 
@@ -850,6 +892,8 @@ def _try_activate_skill(
         state.burst_pending = True
         state.skill_until = -1.0
     _apply_skill_stats(state, time_s)
+    if state.spec.ramp_max > 0:
+        state.block = max(0, state.spec.block)
     if kit is not None and kit.shield_ratio > 0 and duration > 0:
         amount = state.max_hp * kit.shield_ratio
         state.shield = max(state.shield, amount)
@@ -1036,8 +1080,8 @@ class DeterministicBattleSimulator:
                 raw = _enemy_attack_power(enemy, time_s) * skill.atk_scale + skill.damage
                 damage = _damage(
                     raw,
-                    target.defense,
-                    target.res,
+                    _operator_defense(target, time_s),
+                    _operator_res(target, time_s),
                     damage_type,
                     target.spec.element_res,
                 )
@@ -1107,12 +1151,32 @@ class DeterministicBattleSimulator:
                 remove_operator(target)
             return True
 
-        def self_heal(source: _OperatorState) -> None:
+        def on_damage_output(
+            source: _OperatorState,
+            damage: float,
+            time_s: float,
+        ) -> None:
             amount = source.spec.self_heal_flat
-            if amount <= 0 or source.hp <= 0 or source.hp >= source.max_hp:
+            if amount > 0 and source.hp > 0 and source.hp < source.max_hp:
+                source.hp = min(source.max_hp, source.hp + amount)
+                combat_events.add("trait:self-heal")
+            ratio = source.spec.heal_on_damage_ratio
+            if ratio <= 0 or damage <= 0:
                 return
-            source.hp = min(source.max_hp, source.hp + amount)
-            combat_events.add("trait:self-heal")
+            keys = {tile.key() for tile in _operator_range(source, time_s)}
+            candidates = [
+                ally
+                for ally in operators
+                if ally.hp > 0
+                and ally.hp + 1e-9 < ally.max_hp
+                and not ally.spec.no_heal
+                and ally.spec.position.key() in keys
+            ]
+            if not candidates:
+                return
+            ally = min(candidates, key=lambda item: item.hp / max(1.0, item.max_hp))
+            ally.hp = min(ally.max_hp, ally.hp + damage * ratio)
+            combat_events.add("trait:incantation-heal")
 
         def after_kill(source: _OperatorState, target: _EnemyState, time_s: float) -> None:
             if source.hp <= 0:
@@ -1150,7 +1214,7 @@ class DeterministicBattleSimulator:
             target.hp -= applied
             damage_by_type[damage_type] = damage_by_type.get(damage_type, 0.0) + applied
             if applied > 0:
-                self_heal(source)
+                on_damage_output(source, applied, time_s)
             bus.emit(
                 "damaged",
                 source=source,
@@ -1323,8 +1387,8 @@ class DeterministicBattleSimulator:
                 return
             damage = _damage(
                 _enemy_attack_power(enemy, time_s),
-                target.defense,
-                target.res,
+                _operator_defense(target, time_s),
+                _operator_res(target, time_s),
                 enemy.spec.damage_type,
                 target.spec.element_res,
             )
@@ -1438,6 +1502,11 @@ class DeterministicBattleSimulator:
                     operator.skill_unlimited = False
                     operator.burst_pending = False
                     operator.skill_kit = None
+                    if operator.spec.ramp_max > 0:
+                        operator.block = 0
+                        operator.ramp_atk_pct = 0.0
+                        operator.ramp_accum = 0.0
+                        _release_excess_blocked(operator)
                 operator.skill_was_active = active_now
                 skill = operator.skill
                 if (
@@ -1479,6 +1548,17 @@ class DeterministicBattleSimulator:
                             ):
                                 ally.hp = min(ally.max_hp, ally.hp + amount)
                                 combat_events.add("trait:aura-regen")
+                if operator.spec.ramp_max > 0 and operator.spec.ramp_time > 0 and not active_now:
+                    operator.ramp_accum += dt
+                    if operator.ramp_accum >= 1.0:
+                        steps = int(operator.ramp_accum)
+                        operator.ramp_accum -= steps
+                        operator.ramp_atk_pct = min(
+                            operator.spec.ramp_max,
+                            operator.ramp_atk_pct
+                            + operator.spec.ramp_max / operator.spec.ramp_time * steps,
+                        )
+                        combat_events.add("trait:librator-ramp")
 
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
@@ -1506,9 +1586,8 @@ class DeterministicBattleSimulator:
                     continue
                 if _operator_disabled(operator, time_s):
                     continue
-                interval = _current_interval(operator, time_s)
                 if time_s + 1e-9 < operator.disarm_until:
-                    operator.next_attack += frame_seconds(interval)
+                    operator.next_attack = time_s
                     continue
                 if time_s + 1e-6 < operator.next_attack:
                     continue
@@ -1516,10 +1595,10 @@ class DeterministicBattleSimulator:
                 skill = operator.skill
                 skill_kit = operator.skill_kit if active else None
                 if operator.spec.no_attack or (operator.spec.no_attack_unless_skill and not active):
-                    operator.next_attack += frame_seconds(interval)
+                    operator.next_attack = time_s
                     continue
                 if skill_kit is not None and skill_kit.no_attack:
-                    operator.next_attack += frame_seconds(interval)
+                    operator.next_attack = time_s
                     continue
                 attack_range = _operator_range(operator, time_s)
                 if operator.spec.heal_mode:
@@ -1552,7 +1631,7 @@ class DeterministicBattleSimulator:
                             time=time_s,
                         )
                         combat_events.add("heal")
-                    operator.next_attack += frame_seconds(interval)
+                    operator.next_attack = time_s
                     continue
                 targets = [
                     enemy
@@ -1563,7 +1642,7 @@ class DeterministicBattleSimulator:
                     and any(tile.key() == _current_tile(enemy).key() for tile in attack_range)
                 ]
                 if not targets:
-                    operator.next_attack += frame_seconds(interval)
+                    operator.next_attack = time_s
                     continue
 
                 kit = operator.kit
@@ -1571,8 +1650,10 @@ class DeterministicBattleSimulator:
                 max_targets = skill.max_targets if active and skill else 1
                 if skill_kit is not None and skill_kit.max_targets > 0:
                     max_targets = skill_kit.max_targets
-                atk_pct = (skill.atk_pct if active and skill else 0.0) + (
-                    skill_kit.atk_pct if skill_kit else 0.0
+                atk_pct = (
+                    (skill.atk_pct if active and skill else 0.0)
+                    + (skill_kit.atk_pct if skill_kit else 0.0)
+                    + operator.ramp_atk_pct
                 )
                 atk_flat = skill.atk_flat if active and skill else 0.0
                 attack = operator.atk * (1.0 + atk_pct) + atk_flat
@@ -1619,6 +1700,18 @@ class DeterministicBattleSimulator:
                     selected = list(targets)
                 else:
                     selected = (blocked_targets + others)[:max_targets]
+                if operator.spec.funnel_max > 0 and selected:
+                    key = id(selected[0])
+                    if operator.funnel_target_key == key:
+                        operator.funnel_scale = min(
+                            operator.spec.funnel_max,
+                            operator.funnel_scale + operator.spec.funnel_delta,
+                        )
+                    else:
+                        operator.funnel_target_key = key
+                        operator.funnel_scale = operator.spec.funnel_init
+                    attack *= operator.funnel_scale
+                    combat_events.add("trait:funnel")
                 attack_event = bus.emit(
                     "before_attack",
                     source=operator,
@@ -1668,7 +1761,7 @@ class DeterministicBattleSimulator:
                                 damage_by_type.get(damage_type, 0.0) + applied
                             )
                             if applied > 0:
-                                self_heal(operator)
+                                on_damage_output(operator, applied, time_s)
                             bus.emit(
                                 "damaged",
                                 source=operator,
@@ -1832,7 +1925,7 @@ class DeterministicBattleSimulator:
                                 damage_by_type.get(damage_type, 0.0) + applied
                             )
                             if applied > 0:
-                                self_heal(operator)
+                                on_damage_output(operator, applied, time_s)
                             bus.emit(
                                 "damaged",
                                 source=operator,

@@ -9,7 +9,7 @@ from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
 from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.professions import PROFILES, profile_for
-from ark_gamer.simulator.scenario import SimEffect, SimEnemy, SimOperator, SimScenario
+from ark_gamer.simulator.scenario import SimEffect, SimEnemy, SimOperator, SimScenario, SimSkill
 from ark_gamer.simulator.wave_scenario import make_operator
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,11 +97,32 @@ def test_act3_profiles_cover_class_traits() -> None:
         "chess_char_2_08_a": {  # 奥斯塔, 散射手
             "sub_profession": "reaperrange",
             "range_aoe": True,
+            "front_scale": 1.5,
         },
         "chess_char_3_02_a": {  # 卡涅利安, 阵法术师
             "sub_profession": "phalanx",
             "no_attack_unless_skill": True,
             "range_aoe": True,
+            "guard_def_pct": 2.0,
+            "guard_res_flat": 20.0,
+            "ignore_trait_static": True,
+        },
+        "chess_char_4_13_a": {  # 玛恩纳, 解放者
+            "sub_profession": "librator",
+            "no_attack_unless_skill": True,
+            "ramp_max": 2.0,
+            "ramp_time": 40.0,
+            "ignore_trait_static": True,
+        },
+        "chess_char_1_09_a": {  # 卡达, 驭械术师
+            "sub_profession": "funnel",
+            "funnel_init": 0.2,
+            "funnel_delta": 0.15,
+            "funnel_max": 1.1,
+        },
+        "chess_char_5_26_a": {  # 阿米娅, 咒愈师
+            "sub_profession": "incantationmedic",
+            "heal_on_damage_ratio": 0.5,
         },
         "chess_char_2_16_a": {  # 宴, 武者
             "sub_profession": "musha",
@@ -125,10 +146,6 @@ def test_act3_profiles_cover_class_traits() -> None:
             "sub_profession": "bard",
             "no_attack": True,
             "aura_regen_ratio": 0.1,
-        },
-        "chess_char_4_13_a": {  # 玛恩纳, 解放者
-            "sub_profession": "librator",
-            "no_attack_unless_skill": True,
         },
         "chess_char_2_04_a": {  # 莎草, 链愈师
             "sub_profession": "chainhealer",
@@ -361,3 +378,157 @@ def test_stalker_dodge_avoids_all_damage() -> None:
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert "dodge:all" in result.applied_effects
     assert not any("operator lost" in warning for warning in result.warnings)
+
+
+def test_phalanx_guard_applies_only_while_idle() -> None:
+    operator = _simple_operator(
+        hp=2000,
+        defense=100,
+        no_attack_unless_skill=True,
+        guard_def_pct=2.0,
+        guard_res_flat=20.0,
+    )
+    enemy = _simple_enemy(atk=1000)
+    enemy.path = [GridPosition(row=0, col=1), GridPosition(row=0, col=2)]
+    scenario = SimScenario(
+        scenario_id="phalanx",
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=0.1,
+    )
+    bus = HookBus()
+    taken: list[float] = []
+
+    def _capture(event) -> None:
+        target = event.get("target")
+        if getattr(getattr(target, "spec", None), "operator_id", None) == "op":
+            taken.append(float(event["amount"]))
+
+    bus.on("damaged", _capture)
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert taken and taken[0] == pytest.approx(700.0)
+
+
+def test_librator_ramp_carries_into_skill() -> None:
+    operator = _simple_operator(
+        atk=100,
+        no_attack_unless_skill=True,
+        ramp_max=2.0,
+        ramp_time=2.0,
+        ramp_init=0.0,
+    )
+    operator.skills = [
+        SimSkill(
+            skill_id="ramp-skill",
+            name="ramp",
+            duration=1,
+            sp_cost=0,
+            init_sp=0,
+            sp_type="INCREASE_WITH_TIME",
+            cast_at_s=2.5,
+        )
+    ]
+    scenario = SimScenario(
+        scenario_id="librator",
+        operators=[operator],
+        enemies=[_simple_enemy(hp=10000)],
+        max_time_s=2.6,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    # at t=2.5 the ramp is +200%, and the skill starts attacking
+    assert result.damage_by_type["phys"] == pytest.approx(300.0)
+
+
+def test_reaperrange_front_row_bonus() -> None:
+    operator = _simple_operator(
+        atk=100,
+        front_scale=1.5,
+        front_offsets=[(0, 1)],
+    )
+    operator.range_offsets = [(0, 1), (1, 0), (1, 1)]
+    front_enemy = SimEnemy(
+        enemy_id="front",
+        hp=1000,
+        atk=0,
+        speed=0,
+        count=1,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+    )
+    side_enemy = SimEnemy(
+        enemy_id="side",
+        hp=1000,
+        atk=0,
+        speed=0,
+        count=1,
+        path=[GridPosition(row=1, col=1), GridPosition(row=1, col=2)],
+    )
+    scenario = SimScenario(
+        scenario_id="reaperrange",
+        operators=[operator],
+        enemies=[front_enemy],
+        max_time_s=0.1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.damage_by_type["phys"] == pytest.approx(150.0)
+
+    scenario = SimScenario(
+        scenario_id="reaperrange-side",
+        operators=[operator],
+        enemies=[side_enemy],
+        max_time_s=0.1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.damage_by_type["phys"] == pytest.approx(100.0)
+
+
+def test_incantationmedic_heals_from_damage_output() -> None:
+    healer = _simple_operator(atk=100, heal_on_damage_ratio=0.5)
+    healer.range_offsets = [(0, 1), (0, 2)]
+    ally = SimOperator(
+        operator_id="ally",
+        name="ally",
+        hp=1000,
+        atk=0,
+        block=0,
+        attack_interval=100,
+        position=GridPosition(row=0, col=2),
+        range_tiles=[GridPosition(row=0, col=2)],
+        equipment=[
+            SimEffect(name="self-damage", kind="equipment", bb={"self_damage_per_sec": 200})
+        ],
+    )
+    enemy = SimEnemy(
+        enemy_id="enemy",
+        hp=10000,
+        atk=0,
+        speed=0,
+        count=1,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=4)],
+    )
+    scenario = SimScenario(
+        scenario_id="incantation",
+        operators=[healer, ally],
+        enemies=[enemy],
+        max_time_s=0.7,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "trait:incantation-heal" in result.applied_effects
+
+
+def test_funnel_ramp_against_same_target() -> None:
+    operator = _simple_operator(
+        atk=100,
+        interval=0.5,
+        funnel_init=0.2,
+        funnel_delta=0.15,
+        funnel_max=1.1,
+    )
+    scenario = SimScenario(
+        scenario_id="funnel",
+        operators=[operator],
+        enemies=[_simple_enemy(hp=10000)],
+        max_time_s=0.6,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    # 20% then 35% of ATK
+    assert result.damage_by_type["phys"] == pytest.approx(55.0)

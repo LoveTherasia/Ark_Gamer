@@ -113,6 +113,12 @@ def make_operator(
         can_hit_fly = (
             profile.can_hit_fly if profile.can_hit_fly is not None else position_type != "MELEE"
         )
+    trait_raw = raw.get("trait") or {}
+    front_offsets = [
+        (int(point[0]), int(point[1]))
+        for point in (trait_raw.get("rangeGrid") or [])
+        if isinstance(point, (list, tuple)) and len(point) >= 2
+    ]
     return SimOperator(
         operator_id=chess_id,
         char_id=str(raw.get("charId") or ""),
@@ -145,6 +151,18 @@ def make_operator(
         heal_count=profile.heal_count,
         heal_falloff=profile.heal_falloff,
         aura_regen_ratio=profile.aura_regen_ratio,
+        heal_on_damage_ratio=profile.heal_on_damage_ratio,
+        front_scale=profile.front_scale,
+        front_offsets=front_offsets,
+        guard_def_pct=profile.guard_def_pct,
+        guard_res_flat=profile.guard_res_flat,
+        ramp_max=profile.ramp_max,
+        ramp_time=profile.ramp_time,
+        ramp_init=profile.ramp_init,
+        funnel_init=profile.funnel_init,
+        funnel_delta=profile.funnel_delta,
+        funnel_max=profile.funnel_max,
+        ignore_trait_static=sub_profession in {"phalanx", "librator"},
         slow_duration=profile.slow_duration,
         slow_mult=profile.slow_mult,
         can_hit_fly=can_hit_fly,

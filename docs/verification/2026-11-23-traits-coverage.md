@@ -31,6 +31,11 @@ class / subProfession 默认行为（server/sim/professions.js）
 | 领主远程衰减 | lord | `ranged_scale` |
 | 教官对未阻挡目标增伤 | instructor | `unblocked_scale` |
 | 通常不攻击 | bard、phalanx、librator | `no_attack`、`no_attack_unless_skill` |
+| 阵法术师未攻击防御/法抗 | phalanx | `guard_def_pct`、`guard_res_flat` |
+| 解放者未攻击攻击力 ramp / 阻挡 0 | librator | `ramp_max`、`ramp_time`、`ramp_init` |
+| 散射手前方一横排增伤 | reaperrange | `front_scale`、`front_offsets` |
+| 驭械术师浮游单元 ramp | funnel | `funnel_init`、`funnel_delta`、`funnel_max` |
+| 咒愈师伤害转治疗 | incantationmedic | `heal_on_damage_ratio` |
 | 治疗攻击 | physician、ringhealer、chainhealer、healer、wandermedic | `heal_mode`、`heal_count`、`heal_falloff` |
 | 吟游者范围回复 | bard | `aura_regen_ratio` |
 | 禁疗 | musha、reaper、unyield | `no_heal`（治疗选择时跳过） |
@@ -49,7 +54,7 @@ class / subProfession 默认行为（server/sim/professions.js）
 ## 3. 验证
 
 ```text
-pytest: 161 passed
+pytest: 166 passed
 ruff check: All checks passed
 ruff format --check: 131 files already formatted
 mypy: Success
@@ -70,6 +75,9 @@ tests/test_professions.py
 - 武者自愈、禁疗；
 - 伏击客 50% 闪避；
 - 领主 80% 远程衰减、教官 120% 未阻挡增伤；
+- 阵法术师未攻击时防御/法抗、解放者攻击力 ramp/阻挡 0；
+- 散射手前方 150%、驭械术师浮游单元 ramp；
+- 咒愈师伤害转治疗；
 - 吟游者不攻击 + 范围回复；
 - 行医/链愈师/群愈师治疗模式；
 - 削弱 debuff。
@@ -81,7 +89,7 @@ version=act3autochess@V3_1
 mode=mode_single_5
 match_seed=1
 rounds_played=14
-life_remaining=921
+life_remaining=926
 round14=act3autochess_h07_03_s
 ```
 
@@ -98,11 +106,9 @@ life_remaining=0
 
 - 召唤物、token、地雷、装置（summoner、craftsman、traper、tactician、bard 的部分）；
 - 傀儡师替身（dollkeeper）；
-- 连锁弹射（chain）、浮游单元伤害 ramp（funnel）、秘术师储能（mystic）；
+- 连锁弹射（chain）、秘术师储能（mystic）；
 - 弹道拦截、迷迭香/狙击的 projectile 规则；
 - 推/拉与力度-重量（pusher、hookmaster）；
-- 阵法术师/解放者的“未攻击时防御/法抗/攻击力 ramp”；
-- 散射手前方一横排 150%；
-- 行医的元素损伤回复、咒愈师的伤害转治疗；
+- 行医的元素损伤回复；
 - 模块对 trait 的覆盖（trait override）与攻击间隔逐秒衰减；
 - 剩余干员专属 kit（SIM-21）。
