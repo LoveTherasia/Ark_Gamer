@@ -88,6 +88,42 @@ def _skill_fields(raw: dict[str, Any]) -> dict[str, float | int]:
     }
 
 
+def _token_talent_fields(raw: dict[str, Any]) -> dict[str, float]:
+    result: dict[str, float] = {}
+    variants = raw.get("variants") or {}
+    if not isinstance(variants, dict):
+        return result
+    for variant in variants.values():
+        if not isinstance(variant, dict):
+            continue
+        for talent in variant.get("talents") or []:
+            if not isinstance(talent, dict):
+                continue
+            bb = talent.get("bb") or {}
+            desc = str(talent.get("desc") or "")
+            if not isinstance(bb, dict):
+                continue
+            prob = bb.get("prob")
+            if isinstance(prob, (int, float)) and "闪避" in desc:
+                result["dodge"] = float(prob)
+            drain = bb.get("hp_ratio")
+            if isinstance(drain, (int, float)) and "流失" in desc:
+                result["hp_drain_ratio"] = float(drain)
+            shield = bb.get("max_shield_ratio")
+            if not isinstance(shield, (int, float)):
+                shield = bb.get("hp_ratio")
+            if (
+                isinstance(shield, (int, float))
+                and "屏障" in desc
+                and ("部署时获得" in desc or "自身" in desc)
+            ):
+                result["shield_ratio"] = max(result.get("shield_ratio", 0.0), float(shield))
+            duration = bb.get("skill@duration") or bb.get("duration")
+            if isinstance(duration, (int, float)) and duration > 0:
+                result["duration"] = max(result.get("duration", 0.0), float(duration))
+    return result
+
+
 def build_token_spawns(
     tokens_data: dict[str, Any],
     char_id: str,
@@ -105,6 +141,7 @@ def build_token_spawns(
     stats = raw.get("stats") or {}
     range_grid = raw.get("rangeGrid") or [[0, 0]]
     skill_fields = _skill_fields(raw)
+    talent_fields = _token_talent_fields(raw)
     return [
         SimTokenSpawn(
             token_id=token_id,
@@ -112,7 +149,7 @@ def build_token_spawns(
             trigger=str(rule.get("trigger") or "skill_start"),
             skill_id=skill_id,
             count=int(rule.get("count") or 1),
-            duration=float(rule.get("duration") or 0.0),
+            duration=float(rule.get("duration") or talent_fields.get("duration") or 0.0),
             spawn_mode=str(rule.get("spawn_mode") or "adjacent"),
             hp=float(stats.get("maxHp") or 1),
             atk=float(stats.get("atk") or 0),
@@ -139,6 +176,11 @@ def build_token_spawns(
             on_deploy_radius=float(rule.get("on_deploy_radius") or 0.0),
             def_debuff_flat=float(rule.get("def_debuff_flat") or 0.0),
             def_debuff_duration=float(rule.get("def_debuff_duration") or 0.0),
+            dodge=float(talent_fields.get("dodge") or 0.0),
+            taunt=max(0, int((raw.get("stats") or {}).get("tauntLevel") or 0)),
+            hp_drain_ratio=float(talent_fields.get("hp_drain_ratio") or 0.0),
+            shield_ratio=float(talent_fields.get("shield_ratio") or 0.0),
+            shield_duration=float(talent_fields.get("duration") or 0.0),
         )
     ]
 
@@ -164,6 +206,7 @@ def build_start_tokens(
         stats = raw.get("stats") or {}
         range_grid = raw.get("rangeGrid") or [[0, 0]]
         skill_fields = _skill_fields(raw)
+        talent_fields = _token_talent_fields(raw)
         count = raw.get("count")
         count_value = int(count) if isinstance(count, (int, float)) and count > 0 else 1
         result.append(
@@ -173,7 +216,7 @@ def build_start_tokens(
                 trigger="battle_start",
                 skill_id="",
                 count=count_value,
-                duration=0.0,
+                duration=float(talent_fields.get("duration") or 0.0),
                 spawn_mode="range" if raw.get("ownerRange") else "adjacent",
                 hp=float(stats.get("maxHp") or 1),
                 atk=float(stats.get("atk") or 0),
@@ -195,6 +238,11 @@ def build_start_tokens(
                 skill_atk_scale=float(skill_fields["skill_atk_scale"]),
                 skill_stun=float(skill_fields["skill_stun"]),
                 skill_max_targets=int(skill_fields["skill_max_targets"]),
+                dodge=float(talent_fields.get("dodge") or 0.0),
+                taunt=max(0, int(stats.get("tauntLevel") or 0)),
+                hp_drain_ratio=float(talent_fields.get("hp_drain_ratio") or 0.0),
+                shield_ratio=float(talent_fields.get("shield_ratio") or 0.0),
+                shield_duration=float(talent_fields.get("duration") or 0.0),
             )
         )
     return result

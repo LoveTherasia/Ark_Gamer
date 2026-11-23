@@ -257,6 +257,127 @@ def test_act3_token_spawn_rules() -> None:
         assert spawns[0].hp > 0
 
 
+def test_token_dodge_and_shield_passives() -> None:
+    operator = SimOperator(
+        operator_id="owner",
+        name="owner",
+        hp=1000,
+        atk=0,
+        block=0,
+        attack_interval=100,
+        position=GridPosition(row=0, col=1),
+        range_offsets=[(0, 0)],
+        start_tokens=[
+            SimTokenSpawn(
+                token_id="token_dodge",
+                name="dodge",
+                trigger="battle_start",
+                spawn_mode="adjacent",
+                hp=1000,
+                atk=0,
+                block=1,
+                attack_interval=1,
+                dodge=1.0,
+            )
+        ],
+    )
+    enemy = SimEnemy(
+        enemy_id="enemy",
+        hp=10000,
+        atk=100,
+        speed=0,
+        count=1,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+    )
+    scenario = SimScenario(
+        scenario_id="token-dodge",
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=0.1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "dodge:all" in result.applied_effects
+
+    shielded = operator.model_copy(deep=True)
+    shielded.start_tokens[0] = shielded.start_tokens[0].model_copy(
+        update={"dodge": 0.0, "shield_ratio": 1.0, "shield_duration": 10.0}
+    )
+    scenario = SimScenario(
+        scenario_id="token-shield",
+        operators=[shielded],
+        enemies=[
+            SimEnemy(
+                enemy_id="enemy",
+                hp=10000,
+                atk=500,
+                speed=0,
+                count=1,
+                path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+            )
+        ],
+        max_time_s=0.1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "shield:absorb" in result.applied_effects
+
+
+def test_token_hp_drain_removes_token() -> None:
+    operator = SimOperator(
+        operator_id="owner",
+        name="owner",
+        hp=1000,
+        atk=0,
+        block=0,
+        attack_interval=100,
+        position=GridPosition(row=0, col=1),
+        start_tokens=[
+            SimTokenSpawn(
+                token_id="token_drain",
+                name="drain",
+                trigger="battle_start",
+                spawn_mode="adjacent",
+                hp=100,
+                atk=0,
+                block=0,
+                attack_interval=1,
+                hp_drain_ratio=1.0,
+            )
+        ],
+    )
+    scenario = SimScenario(
+        scenario_id="token-drain",
+        operators=[operator],
+        enemies=[
+            SimEnemy(
+                enemy_id="enemy",
+                hp=10000,
+                atk=0,
+                speed=0,
+                count=1,
+                path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+            )
+        ],
+        max_time_s=1.2,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "token:expire:token_drain" in result.applied_effects
+
+
+@pytest.mark.skipif(not _has_data(), reason="Stronghold 0.4.0 data is not installed")
+def test_act3_token_passives() -> None:
+    data = load_stronghold_data(ACT3_DATA)
+    phantom = build_start_tokens(data.tokens, data.chess["chess_char_4_22_a"])
+    bird = next(spawn for spawn in phantom if spawn.token_id == "token_10003_cgbird_bird")
+    assert bird.dodge == pytest.approx(0.3)
+    assert bird.hp_drain_ratio == pytest.approx(0.03)
+    assert bird.taunt == 1
+
+    machine = build_start_tokens(data.tokens, data.chess["chess_char_6_15_a"])
+    structure = next(spawn for spawn in machine if spawn.token_id == "token_10069_mcnist_mcgraf")
+    assert structure.shield_ratio == pytest.approx(0.4)
+    assert structure.duration == pytest.approx(30.0)
+
+
 @pytest.mark.skipif(not _has_data(), reason="Stronghold 0.4.0 data is not installed")
 def test_act3_predeployed_placeable_tokens() -> None:
     data = load_stronghold_data(ACT3_DATA)

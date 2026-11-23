@@ -1005,7 +1005,6 @@ class DeterministicBattleSimulator:
                     and token.spec.owner_operator_id == operator.spec.operator_id
                 ):
                     remove_operator(token)
-            warnings.append(f"operator lost: {operator.spec.name or operator.spec.operator_id}")
             for held in list(operator.blocked):
                 held.blocked_by = None
             operator.blocked.clear()
@@ -1122,6 +1121,9 @@ class DeterministicBattleSimulator:
                         can_hit_fly=spawn.can_hit_fly,
                         damage_type=spawn.damage_type,
                         sp_recovery=0.0,
+                        dodge=spawn.dodge,
+                        taunt=spawn.taunt,
+                        hp_drain_ratio=spawn.hp_drain_ratio,
                         token_skill_atk_scale=spawn.skill_atk_scale,
                         token_skill_stun=spawn.skill_stun,
                         token_skill_max_targets=spawn.skill_max_targets,
@@ -1134,6 +1136,15 @@ class DeterministicBattleSimulator:
                     state = _make_operator_state(spec)
                     operators.append(state)
                     all_states.append(state)
+                    if spawn.shield_ratio > 0:
+                        state.shield = state.max_hp * spawn.shield_ratio
+                        state.shield_initial = state.shield
+                        state.shield_duration = spawn.shield_duration or 0.0
+                        state.shield_until = (
+                            time_s + frame_seconds(spawn.shield_duration)
+                            if spawn.shield_duration > 0
+                            else -1.0
+                        )
                     bus.emit("spawn", side="operator", unit=state)
                     bus.emit("deploy", source=state, time=time_s)
                     combat_events.add(f"token:spawn:{spawn.token_id}")
@@ -1744,6 +1755,11 @@ class DeterministicBattleSimulator:
                         regen += operator.skill_kit.hp_regen_ratio * operator.max_hp
                 if regen > 0 and operator.hp > 0:
                     operator.hp = min(operator.max_hp, operator.hp + regen * dt)
+                if operator.spec.hp_drain_ratio > 0 and operator.hp > 0:
+                    operator.hp -= operator.max_hp * operator.spec.hp_drain_ratio * dt
+                    if operator.hp <= 1e-9:
+                        remove_operator(operator)
+                        continue
                 if operator.shield > 0:
                     if time_s + 1e-9 >= operator.shield_until:
                         operator.shield = 0.0

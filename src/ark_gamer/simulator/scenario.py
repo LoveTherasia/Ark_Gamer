@@ -170,6 +170,11 @@ class SimTokenSpawn(SchemaModel):
     on_deploy_radius: float = Field(default=0.0, ge=0)
     def_debuff_flat: float = 0.0
     def_debuff_duration: float = Field(default=0.0, ge=0)
+    dodge: float = Field(default=0.0, ge=0, le=1)
+    taunt: int = Field(default=0, ge=0)
+    hp_drain_ratio: float = Field(default=0.0, ge=0)
+    shield_ratio: float = Field(default=0.0, ge=0)
+    shield_duration: float = Field(default=0.0, ge=0)
 
 
 class SimOperator(SchemaModel):
@@ -189,6 +194,7 @@ class SimOperator(SchemaModel):
     token_on_deploy_radius: float = Field(default=0.0, ge=0)
     token_def_debuff_flat: float = 0.0
     token_def_debuff_duration: float = Field(default=0.0, ge=0)
+    hp_drain_ratio: float = Field(default=0.0, ge=0)
     expire_at: float = Field(default=-1.0)
     token_spawns: list[SimTokenSpawn] = Field(default_factory=list)
     start_tokens: list[SimTokenSpawn] = Field(default_factory=list)

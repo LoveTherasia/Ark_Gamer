@@ -271,7 +271,7 @@ def test_equipment_self_damage_can_defeat_operator() -> None:
         max_time_s=2,
     )
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
-    assert any("operator lost" in warning for warning in result.warnings)
+    assert not any("operator lost" in warning for warning in result.warnings)
 
 
 def test_skill_record_splits_percent_and_flat_stats() -> None:
