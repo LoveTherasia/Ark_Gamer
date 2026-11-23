@@ -711,6 +711,109 @@ def test_act3_token_passives() -> None:
     assert support.aura_atk_pct == pytest.approx(0.12)
 
 
+def test_complex_token_stack_and_death_spawn() -> None:
+    wolf_spawn = SimTokenSpawn(
+        token_id="wolf",
+        name="wolf",
+        trigger="battle_start",
+        spawn_mode="adjacent",
+        hp=100,
+        atk=10,
+        block=1,
+        attack_interval=1.0,
+        range_offsets=[(0, 0)],
+        token_role="wolf_pack",
+        stack_max=3,
+        stack_interval=0.1,
+        stack_block=1,
+        fatal_stack_loss=True,
+    )
+    operator = SimOperator(
+        operator_id="vigil",
+        name="vigil",
+        hp=1000,
+        atk=0,
+        block=1,
+        attack_interval=100,
+        position=GridPosition(row=0, col=1),
+        start_tokens=[wolf_spawn],
+    )
+    scenario = SimScenario(
+        scenario_id="wolf-stack",
+        life=10,
+        max_time_s=0.35,
+        auto_deploy_summons=True,
+        operators=[operator],
+        enemies=[
+            SimEnemy(
+                enemy_id="dummy",
+                hp=10000,
+                atk=0,
+                speed=0,
+                count=1,
+                path=[GridPosition(row=5, col=5), GridPosition(row=5, col=6)],
+            )
+        ],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=1)
+    assert "token:stack" in result.applied_effects
+
+    wreck = SimTokenSpawn(
+        token_id="cart_wreck",
+        name="wreck",
+        trigger="death_spawn",
+        spawn_mode="adjacent",
+        hp=10,
+        atk=0,
+        block=1,
+        attack_interval=1.0,
+        range_offsets=[(0, 0)],
+        no_attack=True,
+        duration=17,
+    )
+    cart_spawn = SimTokenSpawn(
+        token_id="cart",
+        name="cart",
+        trigger="battle_start",
+        spawn_mode="adjacent",
+        hp=1,
+        atk=0,
+        block=1,
+        attack_interval=1.0,
+        range_offsets=[(0, 0)],
+        token_role="cart",
+        death_spawns=[wreck],
+    )
+    cart_owner = SimOperator(
+        operator_id="mitm",
+        name="mitm",
+        hp=1000,
+        atk=0,
+        block=0,
+        attack_interval=100,
+        position=GridPosition(row=0, col=1),
+        start_tokens=[cart_spawn],
+    )
+    enemy = SimEnemy(
+        enemy_id="enemy",
+        hp=10000,
+        atk=1000,
+        speed=0,
+        count=1,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+    )
+    cart_scenario = SimScenario(
+        scenario_id="cart-death",
+        life=10,
+        max_time_s=0.3,
+        auto_deploy_summons=True,
+        operators=[cart_owner],
+        enemies=[enemy],
+    )
+    cart_result = DeterministicBattleSimulator().simulate_scenario(cart_scenario, seed=1)
+    assert "token:death-spawn" in cart_result.applied_effects
+
+
 @pytest.mark.skipif(not _has_data(), reason="Stronghold 0.4.0 data is not installed")
 def test_act3_predeployed_placeable_tokens() -> None:
     data = load_stronghold_data(ACT3_DATA)
@@ -725,6 +828,8 @@ def test_act3_predeployed_placeable_tokens() -> None:
         "chess_char_6_15_a": "token_10069_mcnist_mcgraf",
         "chess_char_4_17_a": "token_10008_cqbw_box",
         "chess_char_4_05_a": "token_10009_weedy_cannon",
+        "chess_char_2_17_a": "token_10037_mitm_trshrb",
+        "chess_char_5_20_a": "token_10050_monstr_prosts",
     }
     for chess_id, token_id in cases.items():
         spawns = build_start_tokens(data.tokens, data.chess[chess_id])
@@ -739,6 +844,53 @@ def test_act3_predeployed_placeable_tokens() -> None:
     )
     assert w_box.no_attack
     assert w_box.trap_damage_scale == pytest.approx(2.2)
+
+    wolf = next(
+        spawn
+        for spawn in build_start_tokens(data.tokens, data.chess["chess_char_3_14_a"])
+        if spawn.token_id == "token_10028_vigil_wolf"
+    )
+    assert wolf.token_role == "wolf_pack"
+    assert wolf.stack_max == 3
+    assert wolf.stack_interval == pytest.approx(25.0)
+    assert wolf.fatal_stack_loss
+    assert wolf.block == 1
+
+    water = next(
+        spawn
+        for spawn in build_start_tokens(data.tokens, data.chess["chess_char_6_19_a"])
+        if spawn.token_id == "token_10030_mlyss_wtrman"
+    )
+    assert water.token_role == "water_copy"
+    assert water.copy_owner_stats
+    assert water.copy_stat_scale == pytest.approx(0.9)
+
+    seaborn = next(
+        spawn
+        for spawn in build_start_tokens(data.tokens, data.chess["chess_char_6_03_a"])
+        if spawn.token_id == "token_10017_skadi2_dedant"
+    )
+    assert seaborn.token_role == "countdown"
+    assert seaborn.duration == pytest.approx(25.0)
+    assert seaborn.untargetable
+
+    cart = next(
+        spawn
+        for spawn in build_start_tokens(data.tokens, data.chess["chess_char_2_17_a"])
+        if spawn.token_id == "token_10037_mitm_trshrb"
+    )
+    assert cart.token_role == "cart"
+    assert cart.death_spawns
+    assert cart.death_spawns[0].no_attack
+    assert cart.death_spawns[0].block == 1
+
+    construct = next(
+        spawn
+        for spawn in build_start_tokens(data.tokens, data.chess["chess_char_5_20_a"])
+        if spawn.token_id == "token_10050_monstr_prosts"
+    )
+    assert construct.token_role == "reconstruction"
+    assert construct.hp_drain_ratio > 0
 
 
 def test_start_tokens_respect_deploy_limit_and_owner_death() -> None:

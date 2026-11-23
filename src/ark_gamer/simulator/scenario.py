@@ -189,6 +189,17 @@ class SimTokenSpawn(SchemaModel):
     aura_sp_recovery: float = Field(default=0.0, ge=0)
     aura_radius: float = Field(default=1.5, ge=0)
     ally_shield_ratio: float = Field(default=0.0, ge=0)
+    # Complex token behaviour.
+    token_role: str = ""
+    copy_owner_stats: bool = False
+    copy_stat_scale: float = Field(default=1.0, ge=0)
+    stack_max: int = Field(default=1, ge=1)
+    stack_interval: float = Field(default=0.0, ge=0)
+    stack_block: int = Field(default=0, ge=0)
+    fatal_stack_loss: bool = False
+    untargetable: bool = False
+    no_heal: bool = False
+    death_spawns: list[SimTokenSpawn] = Field(default_factory=list)
 
 
 class SimTokenPlacement(SchemaModel):
@@ -253,6 +264,7 @@ class SimOperator(SchemaModel):
     ground_only: bool = False
     no_attack: bool = False
     no_attack_unless_skill: bool = False
+    untargetable: bool = False
     self_heal_flat: float = Field(default=0.0, ge=0)
     dodge: float = Field(default=0.0, ge=0, le=1)
     ranged_scale: float = Field(default=1.0, ge=0)

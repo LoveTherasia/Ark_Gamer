@@ -87,6 +87,69 @@ TOKEN_RULES: dict[str, dict[str, dict[str, Any]]] = {
 }
 
 
+# Complex token roles that need engine-side life-cycle behaviour.
+TOKEN_ROLES: dict[str, dict[str, Any]] = {
+    "token_10028_vigil_wolf": {
+        "token_role": "wolf_pack",
+        "stack_max": 3,
+        "stack_interval": 25.0,
+        "stack_block": 1,
+        "fatal_stack_loss": True,
+        "block": 1,
+    },
+    "token_10030_mlyss_wtrman": {
+        "token_role": "water_copy",
+        "copy_owner_stats": True,
+        "copy_stat_scale": 0.9,
+    },
+    "token_10037_mitm_trshrb": {
+        "token_role": "cart",
+        "block": 1,
+        "death_spawn": True,
+    },
+    "token_10050_monstr_prosts": {
+        "token_role": "reconstruction",
+    },
+    "token_10017_skadi2_dedant": {
+        "token_role": "countdown",
+        "untargetable": True,
+        "duration": 25.0,
+    },
+    "token_10066_closur_ourbase": {
+        "token_role": "device",
+        "no_attack": True,
+    },
+    "token_10018_robrta_mach": {
+        "token_role": "device",
+        "no_attack": True,
+    },
+    "token_10027_ironmn_pile1": {
+        "token_role": "device",
+        "no_attack": True,
+    },
+    "token_10027_ironmn_pile2": {
+        "token_role": "device",
+        "no_attack": True,
+    },
+    "token_10029_slent2_protrb": {
+        "token_role": "device",
+        "no_attack": True,
+    },
+    "token_10032_jesca2_jckshd": {
+        "token_role": "device",
+        "no_attack": True,
+    },
+    "token_10039_ulpia_block": {
+        "token_role": "device",
+        "no_attack": True,
+    },
+    "token_10041_cathy_catsld": {
+        "token_role": "device",
+        "no_attack": True,
+    },
+}
+
+
 # Tokens that the mode exposes in the operator ready area even though
 # tokens.json marks them non-placeable.  W's 惊吓盒子 is the same
 # deploy-from-ready-area summon as Weedy's water cannon in this mode.
@@ -171,6 +234,28 @@ def _token_talent_fields(raw: dict[str, Any]) -> dict[str, float]:
     return result
 
 
+def _wreck_spawn(raw: dict[str, Any], token_id: str) -> SimTokenSpawn:
+    stats = raw.get("stats") or {}
+    return SimTokenSpawn(
+        token_id=f"{token_id}_wreck",
+        name="残骸",
+        trigger="death_spawn",
+        hp=max(1.0, float(stats.get("maxHp") or 1) * 0.5),
+        atk=0.0,
+        defense=0.0,
+        res=float(stats.get("res") or 0),
+        block=1,
+        attack_interval=float(stats.get("bat") or 1.0),
+        range_offsets=[(0, 0)],
+        damage_type="phys",
+        placeable=False,
+        remove_with_owner=True,
+        duration=17.0,
+        no_attack=True,
+        token_role="wreck",
+    )
+
+
 def build_token_spawns(
     tokens_data: dict[str, Any],
     char_id: str,
@@ -189,6 +274,7 @@ def build_token_spawns(
     range_grid = raw.get("rangeGrid") or [[0, 0]]
     skill_fields = _skill_fields(raw)
     talent_fields = _token_talent_fields(raw)
+    role = TOKEN_ROLES.get(token_id, {})
     return [
         SimTokenSpawn(
             token_id=token_id,
@@ -196,13 +282,15 @@ def build_token_spawns(
             trigger=str(rule.get("trigger") or "skill_start"),
             skill_id=skill_id,
             count=int(rule.get("count") or 1),
-            duration=float(rule.get("duration") or talent_fields.get("duration") or 0.0),
+            duration=float(
+                role.get("duration") or rule.get("duration") or talent_fields.get("duration") or 0.0
+            ),
             spawn_mode=str(rule.get("spawn_mode") or "adjacent"),
             hp=float(stats.get("maxHp") or 1),
             atk=float(stats.get("atk") or 0),
             defense=float(stats.get("def") or 0),
             res=float(stats.get("res") or 0),
-            block=int(stats.get("blockCnt") or 0),
+            block=int(role.get("block") or stats.get("blockCnt") or 0),
             attack_interval=float(stats.get("bat") or 1.0),
             range_offsets=[
                 (int(point[0]), int(point[1]))
@@ -241,6 +329,16 @@ def build_token_spawns(
             aura_damage_reduction=float(talent_fields.get("aura_damage_reduction") or 0.0),
             aura_sp_recovery=float(talent_fields.get("aura_sp_recovery") or 0.0),
             ally_shield_ratio=float(talent_fields.get("ally_shield_ratio") or 0.0),
+            token_role=str(role.get("token_role") or ""),
+            copy_owner_stats=bool(role.get("copy_owner_stats")),
+            copy_stat_scale=float(role.get("copy_stat_scale") or 1.0),
+            stack_max=int(role.get("stack_max") or 1),
+            stack_interval=float(role.get("stack_interval") or 0.0),
+            stack_block=int(role.get("stack_block") or 0),
+            fatal_stack_loss=bool(role.get("fatal_stack_loss")),
+            untargetable=bool(role.get("untargetable")),
+            no_heal=bool(role.get("no_heal")),
+            death_spawns=([_wreck_spawn(raw, token_id)] if role.get("death_spawn") else []),
         )
     ]
 
@@ -270,6 +368,15 @@ def build_start_tokens(
         range_grid = raw.get("rangeGrid") or [[0, 0]]
         skill_fields = _skill_fields(raw)
         talent_fields = _token_talent_fields(raw)
+        role = TOKEN_ROLES.get(token_id, {})
+        variant = next(
+            (value for value in (raw.get("variants") or {}).values() if isinstance(value, dict)),
+            {},
+        )
+        trait_bb = ((variant.get("trait") or {}).get("bb") or {}) if variant else {}
+        damage_per_second = float(trait_bb.get("damage_per_second") or 0.0)
+        max_hp = float(stats.get("maxHp") or 1)
+        hp_drain_ratio = damage_per_second / max_hp if damage_per_second > 0 else 0.0
         count = raw.get("count")
         count_value = int(count) if isinstance(count, (int, float)) and count > 0 else 1
         result.append(
@@ -279,13 +386,18 @@ def build_start_tokens(
                 trigger="battle_start",
                 skill_id="",
                 count=count_value,
-                duration=float(override.get("duration") or talent_fields.get("duration") or 0.0),
+                duration=float(
+                    role.get("duration")
+                    or override.get("duration")
+                    or talent_fields.get("duration")
+                    or 0.0
+                ),
                 spawn_mode="range" if raw.get("ownerRange") else "adjacent",
                 hp=float(stats.get("maxHp") or 1),
                 atk=float(stats.get("atk") or 0),
                 defense=float(stats.get("def") or 0),
                 res=float(stats.get("res") or 0),
-                block=int(stats.get("blockCnt") or 0),
+                block=int(role.get("block") or stats.get("blockCnt") or 0),
                 attack_interval=float(stats.get("bat") or 1.0),
                 range_offsets=[
                     (int(point[0]), int(point[1]))
@@ -303,12 +415,12 @@ def build_start_tokens(
                 skill_max_targets=int(skill_fields["skill_max_targets"]),
                 dodge=float(talent_fields.get("dodge") or 0.0),
                 taunt=max(0, int(stats.get("tauntLevel") or 0)),
-                hp_drain_ratio=float(talent_fields.get("hp_drain_ratio") or 0.0),
+                hp_drain_ratio=float(hp_drain_ratio or talent_fields.get("hp_drain_ratio") or 0.0),
                 shield_ratio=float(talent_fields.get("shield_ratio") or 0.0),
                 shield_duration=float(talent_fields.get("duration") or 0.0),
                 respawn_time=float(stats.get("respawnTime") or 0.0),
                 auto_respawn=True,
-                no_attack=bool(override.get("no_attack")),
+                no_attack=bool(override.get("no_attack") or role.get("no_attack")),
                 trap_radius=float(override.get("trap_radius") or 0.0),
                 trap_explode_radius=float(override.get("trap_explode_radius") or 0.0),
                 trap_damage_scale=float(override.get("trap_damage_scale") or 0.0),
@@ -318,6 +430,16 @@ def build_start_tokens(
                 aura_damage_reduction=float(talent_fields.get("aura_damage_reduction") or 0.0),
                 aura_sp_recovery=float(talent_fields.get("aura_sp_recovery") or 0.0),
                 ally_shield_ratio=float(talent_fields.get("ally_shield_ratio") or 0.0),
+                token_role=str(role.get("token_role") or ""),
+                copy_owner_stats=bool(role.get("copy_owner_stats")),
+                copy_stat_scale=float(role.get("copy_stat_scale") or 1.0),
+                stack_max=int(role.get("stack_max") or 1),
+                stack_interval=float(role.get("stack_interval") or 0.0),
+                stack_block=int(role.get("stack_block") or 0),
+                fatal_stack_loss=bool(role.get("fatal_stack_loss")),
+                untargetable=bool(role.get("untargetable")),
+                no_heal=bool(role.get("no_heal") or "healFree" in (raw.get("abnormal") or [])),
+                death_spawns=([_wreck_spawn(raw, token_id)] if role.get("death_spawn") else []),
             )
         )
     return result

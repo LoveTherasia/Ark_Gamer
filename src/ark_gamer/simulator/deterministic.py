@@ -137,6 +137,12 @@ class _OperatorState:
     doll_used: bool = False
     summon_ready_done: bool = False
     start_tokens_spawned: bool = False
+    token_stacks: int = 1
+    token_stack_max: int = 1
+    token_stack_interval: float = 0.0
+    token_stack_timer: float = 0.0
+    token_stack_block: int = 0
+    token_fatal_stack_loss: bool = False
     counter_ready_at: float = 0.0
     stun_until: float = -1.0
     freeze_until: float = -1.0
@@ -293,7 +299,9 @@ def _enemy_target(
     candidates = [
         operator
         for operator in operators
-        if operator.hp > 0 and _enemy_target_in_range(enemy, operator)
+        if operator.hp > 0
+        and not operator.spec.untargetable
+        and _enemy_target_in_range(enemy, operator)
     ]
     if not candidates:
         return None
@@ -1565,6 +1573,27 @@ class DeterministicBattleSimulator:
             if operator not in operators:
                 return
             if operator.spec.is_token:
+                death_template = operator.spec.token_spawn
+                if death_template is not None and death_template.death_spawns:
+                    owner = next(
+                        (
+                            state
+                            for state in operators
+                            if not state.spec.is_token
+                            and state.spec.operator_id == operator.spec.owner_operator_id
+                        ),
+                        None,
+                    )
+                    if owner is not None:
+                        spawn_tokens(
+                            owner,
+                            "death_spawn",
+                            "",
+                            time_s_state[0],
+                            spawns=death_template.death_spawns,
+                            position_override=operator.spec.position,
+                        )
+                        combat_events.add("token:death-spawn")
                 if (
                     operator.spec.auto_respawn
                     and operator.spec.respawn_time > 0
@@ -1628,6 +1657,18 @@ class DeterministicBattleSimulator:
                 operator.fear_until = -1.0
                 operator.silence_until = -1.0
                 combat_events.add("trait:doll-switch")
+                return
+            if (
+                operator.spec.is_token
+                and operator.token_fatal_stack_loss
+                and operator.token_stacks > 1
+            ):
+                operator.token_stacks -= 1
+                operator.hp = operator.max_hp
+                if operator.token_stack_block > 0:
+                    operator.block = operator.token_stacks * operator.token_stack_block
+                    _release_excess_blocked(operator)
+                combat_events.add("token:stack-loss")
                 return
             kit = operator.kit
             if kit is not None and kit.talent.undying_once and not operator.undying_used:
@@ -1708,6 +1749,24 @@ class DeterministicBattleSimulator:
                     if spawn.deploy_limit > 0 and existing_count >= spawn.deploy_limit:
                         break
                     token_serial += 1
+                    copy_target = None
+                    if spawn.copy_owner_stats:
+                        copy_candidates = [
+                            candidate
+                            for candidate in operators
+                            if candidate is not owner
+                            and not candidate.spec.is_token
+                            and candidate.hp > 0
+                        ]
+                        if copy_candidates:
+                            copy_target = min(
+                                copy_candidates,
+                                key=lambda candidate: math.hypot(
+                                    candidate.spec.position.row - tile.row,
+                                    candidate.spec.position.col - tile.col,
+                                ),
+                            )
+                    scale = spawn.copy_stat_scale
                     spec = SimOperator(
                         operator_id=f"{spawn.token_id}@{owner.spec.operator_id}#{token_serial}",
                         name=spawn.name,
@@ -1718,17 +1777,38 @@ class DeterministicBattleSimulator:
                         expire_at=(
                             time_s + frame_seconds(spawn.duration) if spawn.duration > 0 else -1.0
                         ),
-                        hp=spawn.hp,
-                        atk=spawn.atk,
-                        defense=spawn.defense,
-                        res=spawn.res,
-                        block=spawn.block,
-                        attack_interval=spawn.attack_interval,
+                        hp=(copy_target.max_hp * scale if copy_target is not None else spawn.hp),
+                        atk=(copy_target.atk * scale if copy_target is not None else spawn.atk),
+                        defense=(
+                            copy_target.defense * scale
+                            if copy_target is not None
+                            else spawn.defense
+                        ),
+                        res=(copy_target.res * scale if copy_target is not None else spawn.res),
+                        block=(copy_target.block if copy_target is not None else spawn.block),
+                        attack_interval=(
+                            copy_target.spec.attack_interval
+                            if copy_target is not None
+                            else spawn.attack_interval
+                        ),
                         position=tile,
-                        range_offsets=spawn.range_offsets or [(0, 0)],
+                        range_offsets=(
+                            copy_target.spec.range_offsets
+                            if copy_target is not None
+                            else (spawn.range_offsets or [(0, 0)])
+                        ),
                         direction=owner.spec.direction,
-                        can_hit_fly=spawn.can_hit_fly,
-                        damage_type=spawn.damage_type,
+                        can_hit_fly=(
+                            copy_target.spec.can_hit_fly
+                            if copy_target is not None
+                            else spawn.can_hit_fly
+                        ),
+                        damage_type=(
+                            copy_target.spec.damage_type
+                            if copy_target is not None
+                            and copy_target.spec.damage_type not in {"heal", "none"}
+                            else spawn.damage_type
+                        ),
                         sp_recovery=0.0,
                         dodge=spawn.dodge,
                         taunt=spawn.taunt,
@@ -1737,6 +1817,8 @@ class DeterministicBattleSimulator:
                         auto_respawn=spawn.auto_respawn,
                         token_spawn=spawn,
                         no_attack=spawn.no_attack,
+                        untargetable=spawn.untargetable,
+                        no_heal=spawn.no_heal,
                         trap_radius=spawn.trap_radius,
                         trap_explode_radius=spawn.trap_explode_radius,
                         trap_damage_scale=spawn.trap_damage_scale,
@@ -1757,6 +1839,13 @@ class DeterministicBattleSimulator:
                         token_def_debuff_duration=spawn.def_debuff_duration,
                     )
                     state = _make_operator_state(spec)
+                    state.token_stack_max = max(1, spawn.stack_max)
+                    state.token_stacks = 1
+                    state.token_stack_interval = spawn.stack_interval
+                    state.token_stack_block = spawn.stack_block
+                    state.token_fatal_stack_loss = spawn.fatal_stack_loss
+                    if spawn.stack_block > 0:
+                        state.block = spawn.stack_block
                     operators.append(state)
                     all_states.append(state)
                     stats = token_stat(state)
@@ -2719,6 +2808,25 @@ class DeterministicBattleSimulator:
                                 enemy.arts_fragile_until,
                                 time_s + 0.4,
                             )
+            for operator in operators:
+                if (
+                    operator.spec.is_token
+                    and operator.token_stack_max > 1
+                    and operator.token_stack_interval > 0
+                    and operator.token_stacks < operator.token_stack_max
+                    and operator.hp > 0
+                ):
+                    operator.token_stack_timer += dt
+                    while (
+                        operator.token_stack_timer + 1e-9 >= operator.token_stack_interval
+                        and operator.token_stacks < operator.token_stack_max
+                    ):
+                        operator.token_stack_timer -= operator.token_stack_interval
+                        operator.token_stacks += 1
+                        if operator.token_stack_block > 0:
+                            operator.block = operator.token_stacks * operator.token_stack_block
+                            _release_excess_blocked(operator)
+                        combat_events.add("token:stack")
             for zone in list(zones):
                 if time_s + 1e-9 >= zone.until:
                     zones.remove(zone)
@@ -3067,6 +3175,8 @@ class DeterministicBattleSimulator:
                 hit_times = skill.hit_times if active and skill else max(1, operator.spec.hit_times)
                 if skill_kit is not None and skill_kit.hits > 0:
                     hit_times = skill_kit.hits
+                if operator.spec.is_token and operator.token_stacks > 1:
+                    hit_times = max(hit_times, operator.token_stacks)
                 hit_damage_mult = talent.hit_damage_mult if talent is not None else 1.0
                 if talent is not None and talent.hits > 1:
                     hit_times = max(hit_times, talent.hits)
