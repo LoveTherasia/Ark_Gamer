@@ -10,7 +10,7 @@ from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
 from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.kits import build_kit, kitted_char_ids
 from ark_gamer.simulator.scenario import SimEffect, SimEnemy, SimOperator, SimScenario, SimSkill
-from ark_gamer.simulator.wave_scenario import make_operator
+from ark_gamer.simulator.wave_scenario import build_wave_scenario, make_operator
 
 ROOT = Path(__file__).resolve().parents[1]
 ACT3_DATA = ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1"
@@ -38,6 +38,8 @@ def _operator(
     damage_type: str = "phys",
     sub_profession: str = "",
     splash_radius: float = 0.0,
+    target_priority: str = "progress",
+    direction: str = "RIGHT",
 ) -> SimOperator:
     return SimOperator(
         operator_id=char_id,
@@ -55,6 +57,8 @@ def _operator(
         damage_type=damage_type,
         sub_profession=sub_profession,
         splash_radius=splash_radius,
+        target_priority=target_priority,
+        direction=direction,
     )
 
 
@@ -66,12 +70,16 @@ def _enemy(
     path: list[GridPosition] | None = None,
     skills: list | None = None,
     enemy_id: str = "enemy",
+    weight: int = 0,
+    static_body: bool = False,
 ) -> SimEnemy:
     return SimEnemy(
         enemy_id=enemy_id,
         hp=hp,
         atk=atk,
         speed=speed,
+        weight=weight,
+        static_body=static_body,
         count=1,
         path=path or [GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
         skills=skills or [],
@@ -687,6 +695,115 @@ def test_cammou_drone_adds_arts_damage() -> None:
     assert result.damage_by_type["arts"] > 0
 
 
+def test_push_displacement_and_weight_resistance() -> None:
+    operator = _operator(
+        "char_400_weedy",
+        atk=100,
+        interval=0.1,
+        col=1,
+        direction="RIGHT",
+        skills=[
+            SimSkill(
+                skill_id="skchr_weedy_2",
+                name="水炮模式",
+                duration=10,
+                sp_cost=0,
+                init_sp=0,
+                sp_type="INCREASE_WITH_TIME",
+                runtime_kind="duration",
+                active=True,
+            )
+        ],
+    )
+    light = _enemy(
+        hp=10000,
+        enemy_id="light",
+        weight=0,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+    )
+    result, _ = _run(operator, light, seconds=0.05)
+    assert "displace:push" in result.applied_effects
+
+    heavy = _enemy(
+        hp=10000,
+        enemy_id="heavy",
+        weight=4,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+    )
+    heavy_result, _ = _run(operator, heavy, seconds=0.05)
+    assert "displace:push" not in heavy_result.applied_effects
+
+
+def test_pull_displacement_moves_enemy_toward_operator() -> None:
+    operator = _operator(
+        "char_474_glady",
+        atk=100,
+        interval=0.1,
+        col=2,
+        direction="RIGHT",
+        skills=[
+            SimSkill(
+                skill_id="skchr_glady_1",
+                name="缺水的大洋裂断",
+                duration=0,
+                sp_cost=0,
+                init_sp=0,
+                sp_type="INCREASE_WITH_TIME",
+                runtime_kind="instant",
+                active=True,
+            )
+        ],
+    )
+    enemy = _enemy(
+        hp=10000,
+        enemy_id="pull-target",
+        weight=0,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)],
+    )
+    result, _ = _run(operator, enemy, seconds=0.05)
+    assert "displace:pull" in result.applied_effects
+
+
+def test_siegesniper_targets_heaviest_enemy_first() -> None:
+    operator = _operator(
+        "char_4221_ju",
+        atk=100,
+        interval=0.1,
+        col=1,
+        target_priority="heaviest",
+    )
+    light = _enemy(
+        hp=10000,
+        enemy_id="light",
+        weight=0,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    heavy = _enemy(
+        hp=10000,
+        enemy_id="heavy",
+        weight=3,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    events: list[str] = []
+    bus = HookBus()
+    bus.on(
+        "damaged",
+        lambda event: events.append(
+            getattr(getattr(event.get("target"), "spec", None), "enemy_id", "")
+        ),
+    )
+    scenario = SimScenario(
+        scenario_id="weight-priority",
+        life=10,
+        max_time_s=0.05,
+        operators=[operator],
+        enemies=[light, heavy],
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, seed=1, hooks=bus)
+    assert events
+    assert events[0] == "heavy"
+
+
 def test_stack_aspd_kit_fields() -> None:
     halo = build_kit(
         _operator(
@@ -719,6 +836,20 @@ def test_stack_aspd_kit_fields() -> None:
     )
     assert astesi is not None
     assert astesi.talent.arts_fragile_blocked == pytest.approx(0.1)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_DATA),
+    reason="Stronghold 0.4.0 data is not installed",
+)
+def test_real_act3_enemy_weight_and_static_body_are_parsed() -> None:
+    scenario = build_wave_scenario(
+        ACT3_DATA,
+        "act3autochess_03",
+        [("chess_char_1_01_a", GridPosition(row=9, col=5), "RIGHT")],
+    )
+    assert any(enemy.weight > 0 for enemy in scenario.enemies)
+    assert any(enemy.static_body for enemy in scenario.enemies)
 
 
 @pytest.mark.skipif(

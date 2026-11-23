@@ -284,6 +284,8 @@ def build_wave_scenario(
                 defense=float(stats.get("def") or 0),
                 res=float(stats.get("res") or 0),
                 element_res=float(stats.get("elementDmgRes") or 0),
+                weight=max(0, int(stats.get("massLevel") or 0)),
+                static_body=bool(raw.get("staticBody")),
                 speed=float(stats.get("moveSpeed") or 1) * scale["speed"] * move_multiplier,
                 attack_interval=float(stats.get("bat") or 1.5),
                 attack_windup=float(((raw.get("attackAnim") or {}).get("hit")) or 0),

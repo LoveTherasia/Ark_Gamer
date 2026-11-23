@@ -350,6 +350,8 @@ def build_scenario_from_observation(
                 defense=float(preview.get("def") or stats.get("def") or 0),
                 res=float(preview.get("res") or stats.get("res") or 0),
                 element_res=float(preview.get("element_res") or stats.get("elementDmgRes") or 0),
+                weight=max(0, int(stats.get("massLevel") or 0)),
+                static_body=bool(enemy_record.get("staticBody")),
                 speed=float(preview.get("speed") or stats.get("moveSpeed") or 1),
                 attack_interval=float(stats.get("bat") or 1.5),
                 attack_windup=float(((enemy_record.get("attackAnim") or {}).get("hit")) or 0),

@@ -85,7 +85,7 @@ PROFILES: dict[str, ProfessionProfile] = {
     "hunter": ProfessionProfile(can_hit_fly=True),
     "loopshooter": ProfessionProfile(can_hit_fly=True),
     "reaperrange": ProfessionProfile(range_aoe=True, can_hit_fly=True),
-    "siegesniper": ProfessionProfile(can_hit_fly=True),
+    "siegesniper": ProfessionProfile(can_hit_fly=True, target_priority="heaviest"),
     "supportiveranger": ProfessionProfile(can_hit_fly=True),
     # ---- CASTER
     "splashcaster": ProfessionProfile(splash_radius=1.1, can_hit_fly=True),

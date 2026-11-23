@@ -43,7 +43,10 @@ SIM-21 要求复刻上游 270 个干员的专属 kit。本轮把 act3 v3_1 的
 - 技能开始时的首次目标伤害与状态（雪猎）；
 - 治疗时给目标附加护盾（莎草）；
 - 固定区域：技能开始时在首个目标处留下持续伤害/治疗/减速/沉默区域
-  （波登可、承曦格雷伊、Miss.Christine、锡人、旅骨、歌蕾蒂娅、异客）。
+  （波登可、承曦格雷伊、Miss.Christine、锡人、旅骨、歌蕾蒂娅、异客）；
+- 重量与位移：解析真实 `massLevel` / `staticBody`，攻城手优先攻击最重敌人；
+  温蒂、野鬃、歌蕾蒂娅、山、圣聆初雪、寒檀接入推/拉位移，公式与边界见
+  `docs/verification/2026-11-23-displacement.md`。
 
 `SkillKit` 新增：
 
@@ -128,7 +131,7 @@ SIM-21 要求复刻上游 270 个干员的专属 kit。本轮把 act3 v3_1 的
 ## 5. 测试
 
 ```text
-pytest: 196 passed
+pytest: 200 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy: Success

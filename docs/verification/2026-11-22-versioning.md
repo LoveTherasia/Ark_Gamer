@@ -129,7 +129,7 @@ total:      1309 键 / 5517 条
 ## 7. 测试
 
 ```text
-pytest: 196 passed
+pytest: 200 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy: Success

@@ -124,6 +124,11 @@ class SkillKit:
     zone_damage_type: str = "arts"
     zone_statuses: tuple[OnHitStatus, ...] = ()
     zone_ally_regen_ratio: float = 0.0
+    # Displacement: 力度 (force level) and direction mode.  None = no displacement.
+    push_force: int | None = None
+    push_mode: str = "radial"
+    pull_force: int | None = None
+    pull_mode: str = "front"
 
 
 @dataclass(frozen=True)
@@ -551,12 +556,20 @@ def _yak(operator: SimOperator) -> Kit:
 
 
 def _wildmn(operator: SimOperator) -> Kit:
-    """野鬃: S1/S2 stat lines are data-driven; the directional push is pending."""
+    """野鬃: S2 directional push; the deploy-cost discount is pending."""
 
+    s2 = _skill(operator, "skchr_wildmn_2")
+    skills: dict[str, SkillKit] = {}
+    if s2 is not None:
+        skills["skchr_wildmn_2"] = SkillKit(
+            push_force=int(_number(s2.bb.get("attack@force"), 1)),
+            push_mode="directional",
+        )
     return Kit(
         char_id=operator.char_id,
         name=operator.name,
-        notes=("directional push and the deploy-cost discount are not modeled",),
+        skills=skills,
+        notes=("the deploy-cost discount is not modeled",),
     )
 
 
@@ -1451,11 +1464,38 @@ def _tier4_veen(operator: SimOperator) -> Kit:
 
 
 def _tier4_weedy(operator: SimOperator) -> Kit:
+    skills: dict[str, SkillKit] = {}
+    s1 = _skill(operator, "skchr_weedy_1")
+    if s1 is not None:
+        skills["skchr_weedy_1"] = SkillKit(
+            push_force=int(_number(s1.bb.get("force"), 1)),
+            push_mode="directional",
+        )
+    s2 = _skill(operator, "skchr_weedy_2")
+    if s2 is not None:
+        skills["skchr_weedy_2"] = SkillKit(
+            push_force=int(_number(s2.bb.get("base_force_level"), 0)),
+            push_mode="directional",
+        )
+    s3 = _skill(operator, "skchr_weedy_3")
+    if s3 is not None:
+        skills["skchr_weedy_3"] = SkillKit(
+            runtime_kind="instant",
+            immediate=True,
+            burst=Burst(
+                atk_scale=_number(s3.bb.get("atk_scale"), 1.0),
+                radius=1.2,
+                damage_type="arts",
+            ),
+            push_force=int(_number(s3.bb.get("force"), 1)),
+            push_mode="directional",
+        )
     return _notes_kit(
         operator,
+        skills=skills,
         notes=(
-            "push physics, DP refunds and cannon deployment economy are not "
-            "modeled; the cannon token is data-driven",
+            "DP refunds and cannon deployment economy are not modeled; "
+            "the cannon token is data-driven",
         ),
     )
 
@@ -1589,10 +1629,17 @@ def _tier4_heyak(operator: SimOperator) -> Kit:
 
 
 def _tier4_f12yin(operator: SimOperator) -> Kit:
+    skills: dict[str, SkillKit] = {"skchr_f12yin_1": SkillKit(max_targets=2)}
+    s3 = _skill(operator, "skchr_f12yin_3")
+    if s3 is not None:
+        skills["skchr_f12yin_3"] = SkillKit(
+            push_force=int(_number(s3.bb.get("attack@force"), 1)),
+            push_mode="radial",
+        )
     return _notes_kit(
         operator,
-        skills={"skchr_f12yin_1": SkillKit(max_targets=2)},
-        notes=("push, stance toggles and the weaken rider are not modeled",),
+        skills=skills,
+        notes=("stance toggles and the weaken rider are not modeled",),
     )
 
 
@@ -1685,8 +1732,16 @@ def _tier4_hodrer(operator: SimOperator) -> Kit:
 
 
 def _tier4_sntlla(operator: SimOperator) -> Kit:
+    s1 = _skill(operator, "skchr_sntlla_1")
+    skills: dict[str, SkillKit] = {}
+    if s1 is not None:
+        skills["skchr_sntlla_1"] = SkillKit(
+            push_force=int(_number(s1.bb.get("force"), 1)),
+            push_mode="directional",
+        )
     return _notes_kit(
         operator,
+        skills=skills,
         notes=("the delayed icicles and the 20 s ATK/resist talent are not modeled",),
     )
 
@@ -1780,8 +1835,16 @@ def _tier5_pepe(operator: SimOperator) -> Kit:
 
 
 def _tier5_sbell2(operator: SimOperator) -> Kit:
+    s1 = _skill(operator, "skchr_sbell2_1")
+    skills: dict[str, SkillKit] = {}
+    if s1 is not None:
+        skills["skchr_sbell2_1"] = SkillKit(
+            push_force=int(_number(s1.bb.get("force"), 1)),
+            push_mode="directional",
+        )
     return _notes_kit(
         operator,
+        skills=skills,
         notes=("snow tiles, death prevention and freeze interactions are not modeled",),
     )
 
@@ -1794,8 +1857,15 @@ def _tier5_svash2(operator: SimOperator) -> Kit:
 
 
 def _tier5_glady(operator: SimOperator) -> Kit:
-    s3 = _skill(operator, "skchr_glady_3")
     skills: dict[str, SkillKit] = {}
+    for skill_id in ("skchr_glady_1", "skchr_glady_2"):
+        skill = _skill(operator, skill_id)
+        if skill is not None:
+            skills[skill_id] = SkillKit(
+                pull_force=int(_number(skill.bb.get("force"), 1)),
+                pull_mode="front",
+            )
+    s3 = _skill(operator, "skchr_glady_3")
     if s3 is not None:
         skills["skchr_glady_3"] = SkillKit(
             zone_scale=_number(s3.bb.get("attack@atk_scale"), 0.85),

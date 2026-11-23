@@ -44,6 +44,20 @@ from .scenario import (
 )
 from .timing import frame_seconds
 
+# Official push distance (tiles) per 受力等级 (force - weight).
+PUSH_TILES: dict[int, float] = {
+    -2: 0.12,
+    -1: 0.44,
+    0: 1.7,
+    1: 2.14,
+    2: 2.96,
+    3: 3.53,
+}
+PULL_WEAK_SHARE = 0.35
+PULL_CRAWL = 0.03
+PULL_ORIGIN = 0.5
+PULL_STOP_RADIUS = 0.6708
+
 
 @dataclass
 class _SkillSnapshot:
@@ -1122,6 +1136,129 @@ class DeterministicBattleSimulator:
                 blocker.blocked.remove(enemy)
             enemy.blocked_by = None
 
+        def path_direction(enemy: _EnemyState) -> tuple[int, int]:
+            index = min(int(enemy.progress), len(enemy.spec.path) - 2)
+            a = enemy.spec.path[max(0, index)]
+            b = enemy.spec.path[min(len(enemy.spec.path) - 1, index + 1)]
+            d_row = b.row - a.row
+            d_col = b.col - a.col
+            length = abs(d_row) + abs(d_col)
+            if length <= 0:
+                return 0, 0
+            return (1 if d_row > 0 else -1 if d_row < 0 else 0), (
+                1 if d_col > 0 else -1 if d_col < 0 else 0
+            )
+
+        def displace_enemy(
+            enemy: _EnemyState,
+            distance: float,
+            u_row: float,
+            u_col: float,
+            time_s: float,
+            reason: str,
+        ) -> float:
+            if distance <= 0 or enemy.spec.static_body or enemy not in enemies or enemy.hp <= 0:
+                if enemy.spec.static_body:
+                    combat_events.add("displace:static")
+                return 0.0
+            release(enemy)
+            d_row, d_col = path_direction(enemy)
+            projection = u_row * d_row + u_col * d_col
+            if abs(projection) < 1e-9:
+                return 0.0
+            path_end = len(enemy.spec.path) - 1
+            before = enemy.progress
+            enemy.progress = max(
+                0.0,
+                min(float(path_end), enemy.progress + distance * projection),
+            )
+            moved = abs(enemy.progress - before)
+            if moved > 1e-9:
+                combat_events.add(f"displace:{reason}")
+            return moved
+
+        def effective_weight(enemy: _EnemyState) -> int:
+            return max(0, min(6, int(enemy.spec.weight)))
+
+        def push_enemy(
+            source: _OperatorState,
+            enemy: _EnemyState,
+            force: int,
+            mode: str,
+        ) -> float:
+            source_tile = source.spec.position
+            enemy_tile = _current_tile(enemy)
+            if mode == "directional":
+                u_row, u_col = turn_offset(0, 1, source.spec.direction)
+            elif mode == "inward":
+                u_row = source_tile.row - enemy_tile.row
+                u_col = source_tile.col - enemy_tile.col
+            else:
+                u_row = enemy_tile.row - source_tile.row
+                u_col = enemy_tile.col - source_tile.col
+            if u_row == 0 and u_col == 0:
+                u_row, u_col = turn_offset(0, 1, source.spec.direction)
+            length = math.hypot(u_row, u_col)
+            if length <= 1e-9:
+                return 0.0
+            level = force - effective_weight(enemy)
+            if level <= -3:
+                return 0.0
+            distance = PUSH_TILES.get(min(3, level), 0.0)
+            moved = displace_enemy(
+                enemy,
+                distance,
+                u_row / length,
+                u_col / length,
+                time_s_state[0],
+                "push",
+            )
+            if moved > 0:
+                combat_events.add(f"displace:force:{level}")
+            return moved
+
+        def pull_enemy(
+            source: _OperatorState,
+            enemy: _EnemyState,
+            force: int,
+            mode: str,
+        ) -> float:
+            source_tile = source.spec.position
+            enemy_tile = _current_tile(enemy)
+            if mode == "front":
+                d_row, d_col = turn_offset(0, 1, source.spec.direction)
+                target_row = source_tile.row + d_row * PULL_ORIGIN
+                target_col = source_tile.col + d_col * PULL_ORIGIN
+            else:
+                target_row = float(source_tile.row)
+                target_col = float(source_tile.col)
+            u_row = target_row - enemy_tile.row
+            u_col = target_col - enemy_tile.col
+            full = math.hypot(u_row, u_col)
+            length = full
+            if length <= 1e-9:
+                return 0.0
+            level = force - effective_weight(enemy)
+            if level >= 0:
+                distance = full
+            elif level == -1:
+                distance = full * PULL_WEAK_SHARE
+            elif level == -2:
+                distance = min(full, PULL_CRAWL)
+            else:
+                return 0.0
+            moved = displace_enemy(
+                enemy,
+                distance,
+                u_row / length,
+                u_col / length,
+                time_s_state[0],
+                "pull",
+            )
+            if moved > 0:
+                combat_events.add("displace:pull")
+            return moved
+
         def kill(enemy: _EnemyState) -> None:
             release(enemy)
             if enemy in enemies:
@@ -1753,6 +1890,10 @@ class DeterministicBattleSimulator:
                 )
                 amount *= victim.damage_taken_mult
                 damage_enemy(source, victim, amount, damage_type, time_s)
+                if skill_kit.push_force is not None:
+                    push_enemy(source, victim, skill_kit.push_force, skill_kit.push_mode)
+                if skill_kit.pull_force is not None:
+                    pull_enemy(source, victim, skill_kit.pull_force, skill_kit.pull_mode)
             if burst.def_flat < 0 and burst.def_duration > 0:
                 for victim in victims:
                     if victim in enemies:
@@ -2548,6 +2689,8 @@ class DeterministicBattleSimulator:
                     others.sort(key=lambda enemy: (not enemy.spec.flying, -enemy.progress))
                 elif operator.spec.target_priority == "low_def":
                     others.sort(key=lambda enemy: (_enemy_defense(enemy, time_s), -enemy.progress))
+                elif operator.spec.target_priority == "heaviest":
+                    others.sort(key=lambda enemy: (-enemy.spec.weight, -enemy.progress))
                 else:
                     others.sort(key=lambda enemy: enemy.progress, reverse=True)
                 if operator.spec.hit_all_blocked or (
@@ -2769,6 +2912,21 @@ class DeterministicBattleSimulator:
                                 operator.spec.slow_mult,
                             )
                             combat_events.add("status:slow")
+                        if active and skill_kit is not None:
+                            if skill_kit.push_force is not None:
+                                push_enemy(
+                                    operator,
+                                    target,
+                                    skill_kit.push_force,
+                                    skill_kit.push_mode,
+                                )
+                            if skill_kit.pull_force is not None:
+                                pull_enemy(
+                                    operator,
+                                    target,
+                                    skill_kit.pull_force,
+                                    skill_kit.pull_mode,
+                                )
                         if (
                             skill_kit is not None
                             and skill_kit.drone_scale > 0
