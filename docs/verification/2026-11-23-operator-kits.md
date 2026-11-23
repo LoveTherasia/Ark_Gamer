@@ -41,7 +41,9 @@ SIM-21 要求复刻上游 270 个干员的专属 kit。本轮把 act3 v3_1 的
 - 定时攻速层数（星极、星源）与击杀攻速层数（铸铁）；
 - 阻挡敌人的法术脆弱（星极）；
 - 技能开始时的首次目标伤害与状态（雪猎）；
-- 治疗时给目标附加护盾（莎草）。
+- 治疗时给目标附加护盾（莎草）；
+- 固定区域：技能开始时在首个目标处留下持续伤害/治疗/减速/沉默区域
+  （波登可、承曦格雷伊、Miss.Christine、锡人、旅骨、歌蕾蒂娅、异客）。
 
 `SkillKit` 新增：
 
@@ -126,7 +128,7 @@ SIM-21 要求复刻上游 270 个干员的专属 kit。本轮把 act3 v3_1 的
 ## 5. 测试
 
 ```text
-pytest: 195 passed
+pytest: 196 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy: Success

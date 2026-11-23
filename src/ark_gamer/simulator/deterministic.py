@@ -136,6 +136,21 @@ class _OperatorState:
 
 
 @dataclass
+class _ZoneState:
+    source: _OperatorState
+    row: int
+    col: int
+    radius: float
+    until: float
+    next_pulse: float
+    interval: float
+    scale: float
+    damage_type: str
+    statuses: tuple[OnHitStatus, ...] = ()
+    regen_ratio: float = 0.0
+
+
+@dataclass
 class _EnemyState:
     spec: SimEnemy
     spawn_at: float
@@ -1041,6 +1056,7 @@ class DeterministicBattleSimulator:
         bus = hooks or HookBus()
         all_states = [_make_operator_state(spec) for spec in scenario.operators]
         operators = list(all_states)
+        zones: list[_ZoneState] = []
         enemies: list[_EnemyState] = []
         for enemy_spec in scenario.enemies:
             for index in range(enemy_spec.count):
@@ -1792,6 +1808,47 @@ class DeterministicBattleSimulator:
                         )
             if skill_kit is not None and skill_kit.immediate and skill_kit.burst is not None:
                 cast_burst(source, skill, skill_kit, time_s_state[0])
+            if (
+                skill_kit is not None
+                and skill_kit.zone_duration > 0
+                and (
+                    skill_kit.zone_scale > 0
+                    or skill_kit.zone_ally_regen_ratio > 0
+                    or skill_kit.zone_statuses
+                )
+            ):
+                in_range = [
+                    enemy
+                    for enemy in enemies
+                    if enemy.spawn_at <= time_s_state[0] + 1e-9
+                    and enemy.hp > 0
+                    and _current_tile(enemy).key()
+                    in {tile.key() for tile in _operator_range(source, time_s_state[0])}
+                ]
+                if in_range:
+                    tile = _current_tile(max(in_range, key=lambda enemy: enemy.progress))
+                else:
+                    d_row, d_col = turn_offset(0, 1, source.spec.direction)
+                    tile = GridPosition(
+                        row=source.spec.position.row + d_row,
+                        col=source.spec.position.col + d_col,
+                    )
+                zones.append(
+                    _ZoneState(
+                        source=source,
+                        row=tile.row,
+                        col=tile.col,
+                        radius=skill_kit.zone_radius,
+                        until=time_s_state[0] + frame_seconds(skill_kit.zone_duration),
+                        next_pulse=time_s_state[0],
+                        interval=max(0.05, skill_kit.zone_interval),
+                        scale=skill_kit.zone_scale,
+                        damage_type=skill_kit.zone_damage_type,
+                        statuses=skill_kit.zone_statuses,
+                        regen_ratio=skill_kit.zone_ally_regen_ratio,
+                    )
+                )
+                combat_events.add("kit:zone")
 
         time_s_state = [0.0]
 
@@ -2148,6 +2205,54 @@ class DeterministicBattleSimulator:
                                 enemy.arts_fragile_until,
                                 time_s + 0.4,
                             )
+            for zone in list(zones):
+                if time_s + 1e-9 >= zone.until:
+                    zones.remove(zone)
+                    continue
+                guard = 0
+                while time_s + 1e-9 >= zone.next_pulse and guard < 16:
+                    guard += 1
+                    zone.next_pulse += zone.interval
+                    for enemy in list(enemies):
+                        if enemy.spawn_at > time_s + 1e-9 or enemy.hp <= 0:
+                            continue
+                        tile = _current_tile(enemy)
+                        if (
+                            math.hypot(tile.row - zone.row, tile.col - zone.col)
+                            > zone.radius + 1e-9
+                        ):
+                            continue
+                        if zone.scale > 0:
+                            damage_enemy(
+                                zone.source,
+                                enemy,
+                                zone.source.atk * zone.scale,
+                                zone.damage_type,
+                                time_s,
+                            )
+                        for status in zone.statuses:
+                            _apply_status(
+                                enemy,
+                                status,
+                                time_s,
+                                rng,
+                                combat_events,
+                            )
+                    if zone.regen_ratio > 0:
+                        for ally in operators:
+                            if ally.hp <= 0:
+                                continue
+                            distance = math.hypot(
+                                ally.spec.position.row - zone.row,
+                                ally.spec.position.col - zone.col,
+                            )
+                            if distance <= zone.radius + 1e-9:
+                                ally.hp = min(
+                                    ally.max_hp,
+                                    ally.hp + zone.source.atk * zone.regen_ratio,
+                                )
+                                combat_events.add("kit:zone-heal")
+                    combat_events.add("kit:zone-pulse")
             for operator in list(operators):
                 if operator.hp <= 0:
                     continue

@@ -116,6 +116,14 @@ class SkillKit:
     damage_type: str | None = None
     drone_scale: float = 0.0
     atk_scale_stationary: float = 1.0
+    # A fixed area left on the field when the skill starts.
+    zone_scale: float = 0.0
+    zone_radius: float = 0.0
+    zone_interval: float = 1.0
+    zone_duration: float = 0.0
+    zone_damage_type: str = "arts"
+    zone_statuses: tuple[OnHitStatus, ...] = ()
+    zone_ally_regen_ratio: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -692,18 +700,33 @@ def _utage(operator: SimOperator) -> Kit:
 
 
 def _podego(operator: SimOperator) -> Kit:
-    """波登可: SUPPORT ATK aura; S1 heals instead of attacking."""
+    """波登可: SUPPORT ATK aura, S2 spore zone and S1 heal replacement."""
 
     talent = _talent_bb(operator)
+    s2 = _skill(operator, "skchr_podego_2")
+    skills: dict[str, SkillKit] = {}
+    if s2 is not None:
+        skills["skchr_podego_2"] = SkillKit(
+            zone_scale=_number(s2.bb.get("atk_scale")),
+            zone_radius=0.9,
+            zone_interval=1.0,
+            zone_duration=_number(s2.bb.get("projectile_delay_time"), 5.0),
+            zone_damage_type="arts",
+            zone_statuses=(
+                OnHitStatus(key="slow", duration=1.05, value=0.2),
+                OnHitStatus(key="silence", duration=1.05),
+            ),
+        )
     return Kit(
         char_id=operator.char_id,
         name=operator.name,
         talent=Talent(
             aura_atk_pct=_number(talent.get("atk")),
-            aura_professions=("SUPPORT",),
+            aura_professions=("slower",),
             aura_radius=99.0,
         ),
-        notes=("the S2 spore zone and S1 heal replacement are not modeled",),
+        skills=skills,
+        notes=("the S1 healing attack is not modeled",),
     )
 
 
@@ -713,6 +736,24 @@ def _greyy2(operator: SimOperator) -> Kit:
     talent = _talent_bb(operator)
     trait = _trait_bb(operator)
     third = _number(trait.get("attack@enable_third_attack")) > 0
+    s2 = _skill(operator, "skchr_greyy2_2")
+    skills: dict[str, SkillKit] = {}
+    if s2 is not None:
+        skills["skchr_greyy2_2"] = SkillKit(
+            zone_scale=_number(s2.bb.get("atk_scale")),
+            zone_radius=1.0,
+            zone_interval=_number(s2.bb.get("interval"), 1.5),
+            zone_duration=_number(s2.bb.get("projectile_delay_time"), 8.0),
+            zone_damage_type="arts",
+            zone_statuses=(
+                OnHitStatus(
+                    key="slow",
+                    duration=_number(s2.bb.get("sluggish"), 1.4),
+                    chance=_number(s2.bb.get("prob"), 1.0),
+                    value=0.2,
+                ),
+            ),
+        )
     return Kit(
         char_id=operator.char_id,
         name=operator.name,
@@ -727,7 +768,8 @@ def _greyy2(operator: SimOperator) -> Kit:
             ),
             hits=3 if third else 1,
         ),
-        notes=("the S2 ballistic zone is not modeled; the third shockwave hits the same target",),
+        skills=skills,
+        notes=("the third shockwave hits the same target",),
     )
 
 
@@ -963,12 +1005,17 @@ def _christ(operator: SimOperator) -> Kit:
         skills["skchr_christ_2"] = SkillKit(
             no_attack=True,
             duration=_number(s2.bb.get("projectile_delay_time"), s2.duration),
+            zone_scale=_number(s2.bb.get("atk_scale")),
+            zone_radius=_number(s2.bb.get("projectile_range"), 1.5),
+            zone_interval=_number(s2.bb.get("interval"), 1.0),
+            zone_duration=_number(s2.bb.get("projectile_delay_time"), s2.duration),
+            zone_damage_type="arts",
         )
     return Kit(
         char_id=operator.char_id,
         name=operator.name,
         skills=skills,
-        notes=("the S2 spirit pulses and nervous-burst riders are not modeled",),
+        notes=("the nervous-burst rider is not modeled",),
     )
 
 
@@ -1087,9 +1134,24 @@ def _tier3_highmo(operator: SimOperator) -> Kit:
 
 
 def _tier3_hbound(operator: SimOperator) -> Kit:
+    skills: dict[str, SkillKit] = {}
+    for skill_id in ("skchr_hbound_1", "skchr_hbound_2"):
+        skill = _skill(operator, skill_id)
+        if skill is None:
+            continue
+        slow = abs(_number(skill.bb.get("move_speed")))
+        skills[skill_id] = SkillKit(
+            zone_scale=_number(skill.bb.get("atk_scale")),
+            zone_radius=_number(skill.bb.get("projectile_range"), 1.5),
+            zone_interval=1.0,
+            zone_duration=_number(skill.bb.get("projectile_delay_time"), 8.0),
+            zone_damage_type="arts",
+            zone_statuses=(OnHitStatus(key="slow", duration=1.25, value=slow),) if slow > 0 else (),
+        )
     return _notes_kit(
         operator,
-        notes=("alchemy zones, hit-rate reduction and weight-gated bonuses are not modeled",),
+        skills=skills,
+        notes=("hit-rate reduction and weight-gated heavy bonuses are not modeled",),
     )
 
 
@@ -1571,9 +1633,27 @@ def _tier4_qiubai(operator: SimOperator) -> Kit:
 
 
 def _tier4_pasngr(operator: SimOperator) -> Kit:
+    s3 = _skill(operator, "skchr_pasngr_3")
+    skills: dict[str, SkillKit] = {}
+    if s3 is not None:
+        skills["skchr_pasngr_3"] = SkillKit(
+            zone_scale=_number(s3.bb.get("atk_scale"), 2.0),
+            zone_radius=1.0,
+            zone_interval=_number(s3.bb.get("interval"), 0.5),
+            zone_duration=_number(s3.bb.get("duration"), 4.0),
+            zone_damage_type="arts",
+            zone_statuses=(
+                OnHitStatus(
+                    key="slow",
+                    duration=0.5,
+                    value=abs(_number(s3.bb.get("attack@sluggish"), 0.5)),
+                ),
+            ),
+        )
     return _notes_kit(
         operator,
-        notes=("the high-HP mark, adjacent-enemy ATK check and storm zones are not modeled",),
+        skills=skills,
+        notes=("the high-HP mark, adjacent-enemy ATK check and chain jumps are not modeled",),
     )
 
 
@@ -1714,9 +1794,21 @@ def _tier5_svash2(operator: SimOperator) -> Kit:
 
 
 def _tier5_glady(operator: SimOperator) -> Kit:
+    s3 = _skill(operator, "skchr_glady_3")
+    skills: dict[str, SkillKit] = {}
+    if s3 is not None:
+        skills["skchr_glady_3"] = SkillKit(
+            zone_scale=_number(s3.bb.get("attack@atk_scale"), 0.85),
+            zone_radius=1.5,
+            zone_interval=1.5,
+            zone_duration=_number(s3.bb.get("duration"), s3.duration or 8.0),
+            zone_damage_type="arts",
+            zone_statuses=(OnHitStatus(key="slow", duration=1.5, value=0.5),),
+        )
     return _notes_kit(
         operator,
-        notes=("pull physics, the tornado zone and the Abyssal aura are not modeled",),
+        skills=skills,
+        notes=("pull physics, the moving tornado centre and the Abyssal aura are not modeled",),
     )
 
 
@@ -2006,12 +2098,26 @@ def _tier6_pallas(operator: SimOperator) -> Kit:
 
 
 def _tinman(operator: SimOperator) -> Kit:
-    """锡人: alchemy zones, wither and regen are not modeled."""
+    """锡人: alchemy zones with ally regeneration."""
 
+    skills: dict[str, SkillKit] = {}
+    for skill_id in ("skchr_tinman_1", "skchr_tinman_2"):
+        skill = _skill(operator, skill_id)
+        if skill is None:
+            continue
+        skills[skill_id] = SkillKit(
+            zone_scale=_number(skill.bb.get("atk_scale")),
+            zone_radius=_number(skill.bb.get("projectile_range"), 1.0),
+            zone_interval=1.0,
+            zone_duration=_number(skill.bb.get("projectile_delay_time"), 8.0),
+            zone_damage_type="arts",
+            zone_ally_regen_ratio=_number(skill.bb.get("hp_recovery_per_sec_ratio")),
+        )
     return Kit(
         char_id=operator.char_id,
         name=operator.name,
-        notes=("the alchemy zone, wither amplification and ally regeneration are not modeled",),
+        skills=skills,
+        notes=("the wither amplification and S1 weaken are not modeled",),
     )
 
 

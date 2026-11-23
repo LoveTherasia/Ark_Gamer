@@ -548,7 +548,7 @@ def test_podego_aura_buffs_support_ally() -> None:
         atk=0,
         block=0,
         talents=[SimEffect(name="园丁", kind="talent", bb={"atk": 0.07})],
-        sub_profession="SUPPORT",
+        sub_profession="slower",
     )
     ally = _operator(
         "char_test_support",
@@ -558,7 +558,7 @@ def test_podego_aura_buffs_support_ally() -> None:
         interval=0.1,
         col=2,
         range_cols=(1,),
-        sub_profession="SUPPORT",
+        sub_profession="slower",
     )
     enemy = _enemy(hp=1000, path=[GridPosition(row=0, col=3), GridPosition(row=0, col=4)])
     scenario = SimScenario(
@@ -633,6 +633,34 @@ def test_snhunt_skill_start_cold_and_beast_hit() -> None:
     result, _ = _run(operator, _enemy(hp=10000), seconds=0.1)
     assert "status:cold" in result.applied_effects
     assert result.damage_by_type["phys"] >= 155.0
+
+
+def test_podego_s2_spore_zone_pulses() -> None:
+    operator = _operator(
+        "char_258_podego",
+        atk=100,
+        interval=1000,
+        sub_profession="slower",
+        skills=[
+            SimSkill(
+                skill_id="skchr_podego_2",
+                name="孢子扩散",
+                duration=0,
+                sp_cost=0,
+                init_sp=0,
+                sp_type="INCREASE_WITH_TIME",
+                runtime_kind="instant",
+                bb={"atk_scale": 0.5, "projectile_delay_time": 5},
+                active=True,
+            )
+        ],
+    )
+    result, _ = _run(operator, _enemy(hp=1000), seconds=0.05)
+    assert "kit:zone" in result.applied_effects
+    assert "kit:zone-pulse" in result.applied_effects
+    assert result.damage_by_type["arts"] == pytest.approx(50.0)
+    assert "status:slow" in result.applied_effects
+    assert "status:silence" in result.applied_effects
 
 
 def test_cammou_drone_adds_arts_damage() -> None:
