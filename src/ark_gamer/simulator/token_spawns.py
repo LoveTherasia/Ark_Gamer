@@ -104,5 +104,62 @@ def build_token_spawns(
             ],
             can_hit_fly=bool(raw.get("canHitFly")),
             damage_type=str(raw.get("dmgType") or "phys"),
+            deploy_limit=int(raw.get("deployLimit") or 0),
+            placeable=bool(raw.get("placeable")),
+            owner_range=bool(raw.get("ownerRange")),
+            remove_with_owner=True,
         )
     ]
+
+
+def build_start_tokens(
+    tokens_data: dict[str, Any],
+    chess_record: dict[str, Any],
+) -> list[SimTokenSpawn]:
+    """Pre-deployed placeable summons for one operator record.
+
+    The real mode lets the player place these tokens before combat.  The
+    deterministic core has no deployment UI, so the first version places them
+    next to the owner (or in the owner range) when the battle starts.
+    """
+
+    result: list[SimTokenSpawn] = []
+    for token_id in chess_record.get("tokens") or []:
+        if not isinstance(token_id, str):
+            continue
+        raw = tokens_data.get(token_id)
+        if not isinstance(raw, dict) or not raw.get("placeable"):
+            continue
+        stats = raw.get("stats") or {}
+        range_grid = raw.get("rangeGrid") or [[0, 0]]
+        count = raw.get("count")
+        count_value = int(count) if isinstance(count, (int, float)) and count > 0 else 1
+        result.append(
+            SimTokenSpawn(
+                token_id=token_id,
+                name=str(raw.get("name") or token_id),
+                trigger="battle_start",
+                skill_id="",
+                count=count_value,
+                duration=0.0,
+                spawn_mode="range" if raw.get("ownerRange") else "adjacent",
+                hp=float(stats.get("maxHp") or 1),
+                atk=float(stats.get("atk") or 0),
+                defense=float(stats.get("def") or 0),
+                res=float(stats.get("res") or 0),
+                block=int(stats.get("blockCnt") or 0),
+                attack_interval=float(stats.get("bat") or 1.0),
+                range_offsets=[
+                    (int(point[0]), int(point[1]))
+                    for point in range_grid
+                    if isinstance(point, (list, tuple)) and len(point) >= 2
+                ],
+                can_hit_fly=bool(raw.get("canHitFly")),
+                damage_type=str(raw.get("dmgType") or "phys"),
+                deploy_limit=int(raw.get("deployLimit") or 0),
+                placeable=True,
+                owner_range=bool(raw.get("ownerRange")),
+                remove_with_owner=True,
+            )
+        )
+    return result

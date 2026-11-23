@@ -38,6 +38,7 @@ from .scenario import (
     SimOperator,
     SimScenario,
     SimSkill,
+    SimTokenSpawn,
     turn_offset,
 )
 from .timing import frame_seconds
@@ -103,6 +104,7 @@ class _OperatorState:
     doll_active: bool = False
     doll_until: float = -1.0
     doll_used: bool = False
+    start_tokens_spawned: bool = False
     counter_ready_at: float = 0.0
     stun_until: float = -1.0
     freeze_until: float = -1.0
@@ -996,6 +998,13 @@ class DeterministicBattleSimulator:
                         f"operator revived: {operator.spec.name or operator.spec.operator_id}"
                     )
                     return
+            for token in list(operators):
+                if (
+                    token.spec.is_token
+                    and token.spec.remove_with_owner
+                    and token.spec.owner_operator_id == operator.spec.operator_id
+                ):
+                    remove_operator(token)
             warnings.append(f"operator lost: {operator.spec.name or operator.spec.operator_id}")
             for held in list(operator.blocked):
                 held.blocked_by = None
@@ -1038,9 +1047,10 @@ class DeterministicBattleSimulator:
             skill_id: str,
             time_s: float,
             target: _EnemyState | None = None,
+            spawns: list[SimTokenSpawn] | None = None,
         ) -> None:
             nonlocal token_serial
-            for spawn in owner.spec.token_spawns:
+            for spawn in spawns if spawns is not None else owner.spec.token_spawns:
                 if spawn.trigger != trigger or spawn.skill_id != skill_id:
                     continue
                 occupied = {state.spec.position.key() for state in operators}
@@ -1063,6 +1073,13 @@ class DeterministicBattleSimulator:
                     positions = [tile for tile in candidates if tile.key() not in occupied]
                 if not positions:
                     positions = [owner.spec.position]
+                existing_count = sum(
+                    1
+                    for state in operators
+                    if state.spec.is_token
+                    and state.spec.token_id == spawn.token_id
+                    and state.spec.owner_operator_id == owner.spec.operator_id
+                )
                 for index in range(spawn.count):
                     tile = positions[index % len(positions)]
                     existing = next(
@@ -1080,6 +1097,8 @@ class DeterministicBattleSimulator:
                             existing.spec.expire_at = time_s + frame_seconds(spawn.duration)
                         existing.hp = existing.max_hp
                         continue
+                    if spawn.deploy_limit > 0 and existing_count >= spawn.deploy_limit:
+                        break
                     token_serial += 1
                     spec = SimOperator(
                         operator_id=f"{spawn.token_id}@{owner.spec.operator_id}#{token_serial}",
@@ -1087,6 +1106,7 @@ class DeterministicBattleSimulator:
                         is_token=True,
                         token_id=spawn.token_id,
                         owner_operator_id=owner.spec.operator_id,
+                        remove_with_owner=spawn.remove_with_owner,
                         expire_at=(
                             time_s + frame_seconds(spawn.duration) if spawn.duration > 0 else -1.0
                         ),
@@ -1109,6 +1129,7 @@ class DeterministicBattleSimulator:
                     bus.emit("spawn", side="operator", unit=state)
                     bus.emit("deploy", source=state, time=time_s)
                     combat_events.add(f"token:spawn:{spawn.token_id}")
+                    existing_count += 1
 
         def gain_sp_on_damage(operator: _OperatorState) -> None:
             if _skill_is_active(operator, time_s):
@@ -1606,6 +1627,18 @@ class DeterministicBattleSimulator:
                     and time_s + 1e-9 >= token.spec.expire_at
                 ):
                     remove_operator(token)
+            for operator in list(operators):
+                if operator.spec.is_token or operator.start_tokens_spawned:
+                    continue
+                operator.start_tokens_spawned = True
+                if operator.spec.start_tokens:
+                    spawn_tokens(
+                        operator,
+                        "battle_start",
+                        "",
+                        time_s,
+                        spawns=operator.spec.start_tokens,
+                    )
             for operator in list(operators):
                 if operator.hp <= 0:
                     continue

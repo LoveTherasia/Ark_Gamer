@@ -25,7 +25,7 @@ from .effects import (
 )
 from .professions import profile_for_traits
 from .scenario import SimEnemy, SimOperator, SimScenario
-from .token_spawns import build_token_spawns
+from .token_spawns import build_start_tokens, build_token_spawns
 
 
 def _read_json(path: Path) -> Any:
@@ -238,6 +238,7 @@ def build_scenario_from_observation(
             if apply_effects and skill is not None
             else []
         )
+        start_tokens = build_start_tokens(tokens_data, chess_record) if apply_effects else []
         operators.append(
             SimOperator(
                 uid=piece.get("uid"),
@@ -311,6 +312,7 @@ def build_scenario_from_observation(
                 skills=[skill] if skill is not None else [],
                 talents=talents,
                 token_spawns=token_spawns,
+                start_tokens=start_tokens,
                 equipment=_piece_equipment(piece, items_data) if apply_effects else [],
                 bonds=(
                     _piece_bonds(

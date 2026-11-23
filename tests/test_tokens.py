@@ -14,7 +14,7 @@ from ark_gamer.simulator.scenario import (
     SimSkill,
     SimTokenSpawn,
 )
-from ark_gamer.simulator.token_spawns import build_token_spawns
+from ark_gamer.simulator.token_spawns import build_start_tokens, build_token_spawns
 
 ROOT = Path(__file__).resolve().parents[1]
 ACT3_DATA = ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1"
@@ -150,3 +150,79 @@ def test_act3_token_spawn_rules() -> None:
         assert spawns[0].token_id == token_id
         assert spawns[0].trigger == trigger
         assert spawns[0].hp > 0
+
+
+@pytest.mark.skipif(not _has_data(), reason="Stronghold 0.4.0 data is not installed")
+def test_act3_predeployed_placeable_tokens() -> None:
+    data = load_stronghold_data(ACT3_DATA)
+    cases = {
+        "chess_char_4_22_a": "token_10003_cgbird_bird",
+        "chess_char_4_15_a": "token_10027_ironmn_pile1",
+        "chess_char_6_03_a": "token_10017_skadi2_dedant",
+        "chess_char_3_14_a": "token_10028_vigil_wolf",
+        "chess_char_6_19_a": "token_10030_mlyss_wtrman",
+        "chess_char_4_14_a": "token_10032_jesca2_jckshd",
+        "chess_char_3_19_a": "token_10018_robrta_mach",
+        "chess_char_6_15_a": "token_10069_mcnist_mcgraf",
+    }
+    for chess_id, token_id in cases.items():
+        spawns = build_start_tokens(data.tokens, data.chess[chess_id])
+        assert any(spawn.token_id == token_id for spawn in spawns), chess_id
+        assert all(spawn.trigger == "battle_start" for spawn in spawns)
+        assert all(spawn.placeable for spawn in spawns)
+
+
+def test_start_tokens_respect_deploy_limit_and_owner_death() -> None:
+    operator = SimOperator(
+        operator_id="owner",
+        name="owner",
+        hp=100,
+        atk=0,
+        block=1,
+        attack_interval=100,
+        position=GridPosition(row=0, col=1),
+        range_offsets=[(0, 1), (0, 2)],
+        start_tokens=[
+            SimTokenSpawn(
+                token_id="token_start",
+                name="start",
+                trigger="battle_start",
+                count=3,
+                deploy_limit=2,
+                spawn_mode="adjacent",
+                hp=100,
+                atk=0,
+                block=0,
+                attack_interval=1,
+            )
+        ],
+    )
+    enemy = SimEnemy(
+        enemy_id="enemy",
+        hp=10000,
+        atk=1000,
+        speed=0,
+        count=1,
+        path=[GridPosition(row=0, col=1), GridPosition(row=0, col=2)],
+    )
+    scenario = SimScenario(
+        scenario_id="start-tokens",
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=0.1,
+    )
+    from ark_gamer.simulator.hooks import HookBus
+
+    bus = HookBus()
+    spawned: list[str] = []
+    bus.on(
+        "spawn",
+        lambda event: (
+            spawned.append(event["unit"].spec.token_id)
+            if getattr(getattr(event.get("unit"), "spec", None), "is_token", False)
+            else None
+        ),
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert spawned.count("token_start") == 2
+    assert "token:expire:token_start" in result.applied_effects

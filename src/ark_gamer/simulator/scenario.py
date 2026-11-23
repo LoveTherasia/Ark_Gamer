@@ -158,6 +158,10 @@ class SimTokenSpawn(SchemaModel):
     range_offsets: list[tuple[int, int]] = Field(default_factory=list)
     can_hit_fly: bool = False
     damage_type: str = "phys"
+    deploy_limit: int = Field(default=0, ge=0)
+    placeable: bool = False
+    owner_range: bool = False
+    remove_with_owner: bool = True
 
 
 class SimOperator(SchemaModel):
@@ -168,8 +172,10 @@ class SimOperator(SchemaModel):
     is_token: bool = False
     token_id: str = ""
     owner_operator_id: str = ""
+    remove_with_owner: bool = True
     expire_at: float = Field(default=-1.0)
     token_spawns: list[SimTokenSpawn] = Field(default_factory=list)
+    start_tokens: list[SimTokenSpawn] = Field(default_factory=list)
     hp: float = Field(gt=0)
     atk: float = Field(ge=0)
     defense: float = Field(default=0, ge=0)
