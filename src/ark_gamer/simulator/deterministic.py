@@ -192,6 +192,7 @@ class _EnemyState:
     sleep_until: float = -1.0
     fear_until: float = -1.0
     silence_until: float = -1.0
+    disarm_until: float = -1.0
     slow_until: float = -1.0
     slow_mult: float = 1.0
     cold_until: float = -1.0
@@ -765,6 +766,14 @@ def _apply_status(
         target.silence_until = max(target.silence_until, time_s + duration)
     elif key == "stun":
         target.stun_until = max(target.stun_until, time_s + duration)
+    elif key == "freeze":
+        target.freeze_until = max(target.freeze_until, time_s + duration)
+    elif key == "sleep":
+        target.sleep_until = max(target.sleep_until, time_s + duration)
+    elif key == "fear":
+        target.fear_until = max(target.fear_until, time_s + duration)
+    elif key == "disarm":
+        target.disarm_until = max(target.disarm_until, time_s + duration)
     elif key == "cold":
         target.cold_until = max(target.cold_until, time_s + duration)
     elif key == "levitate":
@@ -3442,6 +3451,9 @@ class DeterministicBattleSimulator:
                 if enemy.spawn_at > time_s + 1e-9:
                     continue
                 if _enemy_disabled(enemy, time_s):
+                    continue
+                if time_s + 1e-9 < enemy.disarm_until:
+                    enemy.next_attack = time_s
                     continue
                 enemy_target = enemy.pending_target
                 if enemy_target is not None:

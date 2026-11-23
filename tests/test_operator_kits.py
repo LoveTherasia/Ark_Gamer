@@ -8,7 +8,14 @@ from ark_gamer.data import load_stronghold_data
 from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
 from ark_gamer.simulator.hooks import HookBus
-from ark_gamer.simulator.kits import Kit, SkillKit, build_kit, kitted_char_ids
+from ark_gamer.simulator.kits import (
+    Kit,
+    OnHitStatus,
+    SkillKit,
+    Talent,
+    build_kit,
+    kitted_char_ids,
+)
 from ark_gamer.simulator.scenario import SimEffect, SimEnemy, SimOperator, SimScenario, SimSkill
 from ark_gamer.simulator.wave_scenario import build_wave_scenario, make_operator
 
@@ -1052,6 +1059,31 @@ def test_displacement_damage_scales_with_tiles_moved(monkeypatch) -> None:
     result, _ = _run(operator, enemy, seconds=0.05)
     assert "displace:damage" in result.applied_effects
     assert result.damage_by_type["arts"] == pytest.approx(85.0)
+
+
+def test_status_catalog_applies_freeze_sleep_fear_disarm(monkeypatch) -> None:
+    custom = Kit(
+        char_id="char_test_status",
+        name="status-test",
+        talent=Talent(
+            on_hit=(
+                OnHitStatus(key="freeze", duration=1.0),
+                OnHitStatus(key="sleep", duration=1.0),
+                OnHitStatus(key="fear", duration=1.0),
+                OnHitStatus(key="disarm", duration=1.0),
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        "ark_gamer.simulator.deterministic.build_kit",
+        lambda operator: custom,
+    )
+    operator = _operator("char_test_status", atk=100, interval=0.1)
+    result, _ = _run(operator, _enemy(hp=10000), seconds=0.05)
+    assert "status:freeze" in result.applied_effects
+    assert "status:sleep" in result.applied_effects
+    assert "status:fear" in result.applied_effects
+    assert "status:disarm" in result.applied_effects
 
 
 def test_stack_aspd_kit_fields() -> None:

@@ -132,7 +132,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-02`
   - 上游依据：SIM.md §3 状态表
-  - 当前状态：已支持 stun/freeze/sleep/fear，以及 sluggish/slow、cold、levitate 的基础状态；silence/disarm/bind/stealth/camouflage/resist/taunt 等仍未完整接入。
+  - 当前状态：已支持 stun/freeze/sleep/fear/disarm，以及 sluggish/slow、cold、levitate、silence、bind 的基础状态；stealth/camouflage/resist/taunt/groundbind/attract/weaken/fragile/palsy/tremble 仍未完整接入。
   - 验收：
     - [ ] 支持 cold、slow、sluggish、bind、silence、disarm、stealth、camou、invulnerable、levitate、groundbind、attract、resist、taunt、weaken、fragile、palsy、tremble
     - [ ] 每种状态有最小行为测试

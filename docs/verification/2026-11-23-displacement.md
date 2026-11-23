@@ -244,7 +244,7 @@ status:unbalance
 ## 6. 测试
 
 ```text
-pytest: 207 passed
+pytest: 208 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy: Success
