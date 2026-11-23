@@ -129,6 +129,9 @@ class SkillKit:
     push_mode: str = "radial"
     pull_force: int | None = None
     pull_mode: str = "front"
+    push_damage_scale: float = 0.0
+    pull_damage_scale: float = 0.0
+    displacement_damage_type: str = "phys"
 
 
 @dataclass(frozen=True)

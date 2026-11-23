@@ -131,7 +131,7 @@ SIM-21 要求复刻上游 270 个干员的专属 kit。本轮把 act3 v3_1 的
 ## 5. 测试
 
 ```text
-pytest: 200 passed
+pytest: 204 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy: Success

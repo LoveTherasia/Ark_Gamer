@@ -57,6 +57,11 @@ PULL_WEAK_SHARE = 0.35
 PULL_CRAWL = 0.03
 PULL_ORIGIN = 0.5
 PULL_STOP_RADIUS = 0.6708
+PUSH_UNBALANCE: dict[int, float] = {-2: 0.2, -1: 0.4, 0: 0.8, 1: 0.9, 2: 32 / 30, 3: 35 / 30}
+PULL_UNBALANCE = 1.0
+PULL_UNBALANCE_WEAK = 0.5
+UNBALANCE_MIN = 0.1
+DISPLACE_COLLISION_STUN = 0.5
 
 
 @dataclass
@@ -176,6 +181,10 @@ class _EnemyState:
     interval: float
     max_hp: float
     progress: float = 0.0
+    row: float = 0.0
+    col: float = 0.0
+    off_path: bool = False
+    unbalance_until: float = -1.0
     next_attack: float = 0.0
     damage_taken_mult: float = 1.0
     stun_until: float = -1.0
@@ -239,6 +248,11 @@ def _damage(
 
 
 def _current_tile(enemy: _EnemyState):
+    if enemy.off_path:
+        return GridPosition(
+            row=round(enemy.row),
+            col=round(enemy.col),
+        )
     index = min(int(enemy.progress), len(enemy.spec.path) - 1)
     return enemy.spec.path[index]
 
@@ -530,6 +544,8 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         base_interval=max(0.05, interval),
         base_max_hp=max_hp,
         base_damage_taken_mult=max(0.0, damage_taken_mult),
+        row=float(spec.path[0].row),
+        col=float(spec.path[0].col),
         skill_sp=[0.0 for _ in spec.skills],
         skill_next=[spawn_at + skill.init_cooldown for skill in spec.skills],
     )
@@ -598,6 +614,7 @@ def _enemy_disabled(state: _EnemyState, time_s: float) -> bool:
         or time_s + 1e-9 < state.sleep_until
         or time_s + 1e-9 < state.fear_until
         or time_s + 1e-9 < state.levitate_until
+        or time_s + 1e-9 < state.unbalance_until
     )
 
 
@@ -1136,18 +1153,52 @@ class DeterministicBattleSimulator:
                 blocker.blocked.remove(enemy)
             enemy.blocked_by = None
 
-        def path_direction(enemy: _EnemyState) -> tuple[int, int]:
-            index = min(int(enemy.progress), len(enemy.spec.path) - 2)
-            a = enemy.spec.path[max(0, index)]
-            b = enemy.spec.path[min(len(enemy.spec.path) - 1, index + 1)]
-            d_row = b.row - a.row
-            d_col = b.col - a.col
-            length = abs(d_row) + abs(d_col)
-            if length <= 0:
-                return 0, 0
-            return (1 if d_row > 0 else -1 if d_row < 0 else 0), (
-                1 if d_col > 0 else -1 if d_col < 0 else 0
+        def terrain_passable(row: int, col: int, flying: bool) -> bool:
+            terrain = scenario.terrain
+            if not terrain:
+                return True
+            if row < 0 or col < 0 or row >= len(terrain) or col >= len(terrain[row]):
+                return False
+            return True if flying else terrain[row][col] != "#"
+
+        def sync_body_from_progress(enemy: _EnemyState) -> None:
+            if enemy.off_path:
+                return
+            path = enemy.spec.path
+            index = min(int(enemy.progress), len(path) - 1)
+            if index >= len(path) - 1:
+                enemy.row = float(path[-1].row)
+                enemy.col = float(path[-1].col)
+                return
+            fraction = enemy.progress - index
+            a = path[index]
+            b = path[index + 1]
+            enemy.row = a.row + (b.row - a.row) * fraction
+            enemy.col = a.col + (b.col - a.col) * fraction
+
+        def nearest_path_index(enemy: _EnemyState) -> int:
+            return min(
+                range(len(enemy.spec.path)),
+                key=lambda index: math.hypot(
+                    enemy.spec.path[index].row - enemy.row,
+                    enemy.spec.path[index].col - enemy.col,
+                ),
             )
+
+        def body_blocked(
+            enemy: _EnemyState,
+            row: float,
+            col: float,
+            time_s: float,
+        ) -> bool:
+            for other in enemies:
+                if other is enemy or other.hp <= 0:
+                    continue
+                if other.spawn_at > time_s + 1e-9:
+                    continue
+                if math.hypot(other.row - row, other.col - col) < 0.5:
+                    return True
+            return False
 
         def displace_enemy(
             enemy: _EnemyState,
@@ -1156,29 +1207,120 @@ class DeterministicBattleSimulator:
             u_col: float,
             time_s: float,
             reason: str,
+            unbalance: float,
         ) -> float:
-            if distance <= 0 or enemy.spec.static_body or enemy not in enemies or enemy.hp <= 0:
+            if enemy.spec.static_body or enemy not in enemies or enemy.hp <= 0:
                 if enemy.spec.static_body:
                     combat_events.add("displace:static")
                 return 0.0
-            release(enemy)
-            d_row, d_col = path_direction(enemy)
-            projection = u_row * d_row + u_col * d_col
-            if abs(projection) < 1e-9:
+            if distance <= 0:
                 return 0.0
-            path_end = len(enemy.spec.path) - 1
-            before = enemy.progress
-            enemy.progress = max(
-                0.0,
-                min(float(path_end), enemy.progress + distance * projection),
-            )
-            moved = abs(enemy.progress - before)
+            release(enemy)
+            sync_body_from_progress(enemy)
+            start_row, start_col = enemy.row, enemy.col
+            moved = 0.0
+            blocked: str | None = None
+            step = 0.1
+            while moved + 1e-9 < distance:
+                amount = min(step, distance - moved)
+                next_row = enemy.row + u_row * amount
+                next_col = enemy.col + u_col * amount
+                tile_row = round(next_row)
+                tile_col = round(next_col)
+                if not terrain_passable(tile_row, tile_col, enemy.spec.flying):
+                    blocked = "wall"
+                elif body_blocked(enemy, next_row, next_col, time_s):
+                    blocked = "body"
+                else:
+                    blocked = None
+                if blocked is None:
+                    enemy.row = next_row
+                    enemy.col = next_col
+                    moved += amount
+                    continue
+                slid = False
+                if abs(u_row) > 1e-9 and abs(u_col) > 1e-9:
+                    for slide_row, slide_col in (
+                        (u_col, -u_row),
+                        (-u_col, u_row),
+                    ):
+                        slide_next_row = enemy.row + slide_row * amount
+                        slide_next_col = enemy.col + slide_col * amount
+                        slide_tile_row = round(slide_next_row)
+                        slide_tile_col = round(slide_next_col)
+                        if not terrain_passable(
+                            slide_tile_row,
+                            slide_tile_col,
+                            enemy.spec.flying,
+                        ):
+                            continue
+                        if body_blocked(
+                            enemy,
+                            slide_next_row,
+                            slide_next_col,
+                            time_s,
+                        ):
+                            continue
+                        enemy.row = slide_next_row
+                        enemy.col = slide_next_col
+                        moved += amount
+                        blocked = None
+                        slid = True
+                        combat_events.add("displace:slide")
+                        break
+                if slid:
+                    continue
+                break
             if moved > 1e-9:
+                enemy.off_path = True
+                enemy.progress = float(nearest_path_index(enemy))
                 combat_events.add(f"displace:{reason}")
+                combat_events.add("displace:repath")
+            if blocked is not None:
+                enemy.stun_until = max(
+                    enemy.stun_until,
+                    time_s + DISPLACE_COLLISION_STUN,
+                )
+                combat_events.add(f"displace:blocked:{blocked}")
+            if unbalance > 0:
+                apply_unbalance(enemy, unbalance, time_s)
+            if moved <= 1e-9 and blocked is None:
+                enemy.row, enemy.col = start_row, start_col
             return moved
 
         def effective_weight(enemy: _EnemyState) -> int:
-            return max(0, min(6, int(enemy.spec.weight)))
+            return max(0, int(enemy.spec.weight))
+
+        def apply_unbalance(enemy: _EnemyState, duration: float, time_s: float) -> None:
+            if duration <= 0:
+                return
+            enemy.unbalance_until = max(
+                enemy.unbalance_until,
+                time_s + max(UNBALANCE_MIN, duration),
+            )
+            enemy.pending_target = None
+            enemy.pending_strike_at = 0.0
+            enemy.next_attack = max(enemy.next_attack, time_s + duration)
+            combat_events.add("status:unbalance")
+
+        def deal_displacement_damage(
+            source: _OperatorState,
+            enemy: _EnemyState,
+            moved: float,
+            scale: float,
+            damage_type: str,
+            time_s: float,
+        ) -> None:
+            if moved <= 0 or scale <= 0 or enemy not in enemies or enemy.hp <= 0:
+                return
+            damage_enemy(
+                source,
+                enemy,
+                source.atk * scale * moved,
+                damage_type,
+                time_s,
+            )
+            combat_events.add("displace:damage")
 
         def push_enemy(
             source: _OperatorState,
@@ -1186,32 +1328,47 @@ class DeterministicBattleSimulator:
             force: int,
             mode: str,
         ) -> float:
+            time_s = time_s_state[0]
             source_tile = source.spec.position
             enemy_tile = _current_tile(enemy)
-            if mode == "directional":
-                u_row, u_col = turn_offset(0, 1, source.spec.direction)
-            elif mode == "inward":
-                u_row = source_tile.row - enemy_tile.row
-                u_col = source_tile.col - enemy_tile.col
-            else:
-                u_row = enemy_tile.row - source_tile.row
-                u_col = enemy_tile.col - source_tile.col
-            if u_row == 0 and u_col == 0:
-                u_row, u_col = turn_offset(0, 1, source.spec.direction)
-            length = math.hypot(u_row, u_col)
-            if length <= 1e-9:
-                return 0.0
+            facing_row, facing_col = turn_offset(0, 1, source.spec.direction)
+            radial_row = enemy_tile.row - source_tile.row
+            radial_col = enemy_tile.col - source_tile.col
+            distance_to_source = math.hypot(radial_row, radial_col)
             level = force - effective_weight(enemy)
-            if level <= -3:
+            if mode == "directional":
+                u_row, u_col = facing_row, facing_col
+                if distance_to_source > 1e-6:
+                    dot = (
+                        radial_row / distance_to_source * facing_row
+                        + radial_col / distance_to_source * facing_col
+                    )
+                    if distance_to_source < 0.25 or dot < math.sqrt(0.5):
+                        level -= 2
+                        u_row, u_col = radial_row, radial_col
+            elif mode == "inward":
+                u_row, u_col = -radial_row, -radial_col
+            else:
+                u_row, u_col = radial_row, radial_col
+            if u_row == 0 and u_col == 0:
+                u_row, u_col = facing_row, facing_col
+            length = math.hypot(u_row, u_col)
+            if length <= 1e-9 or level <= -3:
                 return 0.0
             distance = PUSH_TILES.get(min(3, level), 0.0)
+            unbalance = PUSH_UNBALANCE.get(
+                max(-2, min(3, level)),
+                0.0,
+            )
+            apply_unbalance(enemy, unbalance, time_s)
             moved = displace_enemy(
                 enemy,
                 distance,
                 u_row / length,
                 u_col / length,
-                time_s_state[0],
+                time_s,
                 "push",
+                0.0,
             )
             if moved > 0:
                 combat_events.add(f"displace:force:{level}")
@@ -1223,8 +1380,11 @@ class DeterministicBattleSimulator:
             force: int,
             mode: str,
         ) -> float:
+            time_s = time_s_state[0]
+            if enemy.blocked_by is source:
+                return 0.0
             source_tile = source.spec.position
-            enemy_tile = _current_tile(enemy)
+            sync_body_from_progress(enemy)
             if mode == "front":
                 d_row, d_col = turn_offset(0, 1, source.spec.direction)
                 target_row = source_tile.row + d_row * PULL_ORIGIN
@@ -1232,28 +1392,35 @@ class DeterministicBattleSimulator:
             else:
                 target_row = float(source_tile.row)
                 target_col = float(source_tile.col)
-            u_row = target_row - enemy_tile.row
-            u_col = target_col - enemy_tile.col
+            u_row = target_row - enemy.row
+            u_col = target_col - enemy.col
             full = math.hypot(u_row, u_col)
-            length = full
-            if length <= 1e-9:
+            if full <= 1e-9:
                 return 0.0
             level = force - effective_weight(enemy)
             if level >= 0:
-                distance = full
+                distance = max(0.0, full - PULL_STOP_RADIUS)
             elif level == -1:
-                distance = full * PULL_WEAK_SHARE
+                distance = min(
+                    max(0.0, full - PULL_STOP_RADIUS),
+                    full * PULL_WEAK_SHARE,
+                )
             elif level == -2:
                 distance = min(full, PULL_CRAWL)
             else:
                 return 0.0
+            unbalance = PULL_UNBALANCE_WEAK if level < -1 else PULL_UNBALANCE
+            apply_unbalance(enemy, unbalance, time_s)
+            if distance <= 1e-9:
+                return 0.0
             moved = displace_enemy(
                 enemy,
                 distance,
-                u_row / length,
-                u_col / length,
-                time_s_state[0],
+                u_row / full,
+                u_col / full,
+                time_s,
                 "pull",
+                0.0,
             )
             if moved > 0:
                 combat_events.add("displace:pull")
@@ -1595,6 +1762,9 @@ class DeterministicBattleSimulator:
                     for _ in range(skill.summon_count):
                         child = _make_enemy_state(summon_spec, time_s)
                         child.progress = enemy.progress
+                        child.row = enemy.row
+                        child.col = enemy.col
+                        child.off_path = enemy.off_path
                         enemies.append(child)
                     summoned = True
                     combat_events.add(f"enemy-summon:{skill.summon_key}")
@@ -1891,9 +2061,35 @@ class DeterministicBattleSimulator:
                 amount *= victim.damage_taken_mult
                 damage_enemy(source, victim, amount, damage_type, time_s)
                 if skill_kit.push_force is not None:
-                    push_enemy(source, victim, skill_kit.push_force, skill_kit.push_mode)
+                    pushed = push_enemy(
+                        source,
+                        victim,
+                        skill_kit.push_force,
+                        skill_kit.push_mode,
+                    )
+                    deal_displacement_damage(
+                        source,
+                        victim,
+                        pushed,
+                        skill_kit.push_damage_scale,
+                        skill_kit.displacement_damage_type,
+                        time_s,
+                    )
                 if skill_kit.pull_force is not None:
-                    pull_enemy(source, victim, skill_kit.pull_force, skill_kit.pull_mode)
+                    pulled = pull_enemy(
+                        source,
+                        victim,
+                        skill_kit.pull_force,
+                        skill_kit.pull_mode,
+                    )
+                    deal_displacement_damage(
+                        source,
+                        victim,
+                        pulled,
+                        skill_kit.pull_damage_scale,
+                        skill_kit.displacement_damage_type,
+                        time_s,
+                    )
             if burst.def_flat < 0 and burst.def_duration > 0:
                 for victim in victims:
                     if victim in enemies:
@@ -2914,18 +3110,34 @@ class DeterministicBattleSimulator:
                             combat_events.add("status:slow")
                         if active and skill_kit is not None:
                             if skill_kit.push_force is not None:
-                                push_enemy(
+                                pushed = push_enemy(
                                     operator,
                                     target,
                                     skill_kit.push_force,
                                     skill_kit.push_mode,
                                 )
+                                deal_displacement_damage(
+                                    operator,
+                                    target,
+                                    pushed,
+                                    skill_kit.push_damage_scale,
+                                    skill_kit.displacement_damage_type,
+                                    time_s,
+                                )
                             if skill_kit.pull_force is not None:
-                                pull_enemy(
+                                pulled = pull_enemy(
                                     operator,
                                     target,
                                     skill_kit.pull_force,
                                     skill_kit.pull_mode,
+                                )
+                                deal_displacement_damage(
+                                    operator,
+                                    target,
+                                    pulled,
+                                    skill_kit.pull_damage_scale,
+                                    skill_kit.displacement_damage_type,
+                                    time_s,
                                 )
                         if (
                             skill_kit is not None
@@ -3158,9 +3370,27 @@ class DeterministicBattleSimulator:
                     and _enemy_target(enemy, operators) is not None
                 ):
                     continue
-                enemy.progress += enemy.speed * _enemy_move_multiplier(enemy, time_s) * dt
                 path_end = len(enemy.spec.path) - 1
-                if enemy.progress >= path_end - 1e-9:
+                if enemy.off_path:
+                    target_index = min(int(enemy.progress) + 1, path_end)
+                    path_target = enemy.spec.path[target_index]
+                    delta_row = path_target.row - enemy.row
+                    delta_col = path_target.col - enemy.col
+                    distance = math.hypot(delta_row, delta_col)
+                    step = enemy.speed * _enemy_move_multiplier(enemy, time_s) * dt
+                    if distance <= max(step, 1e-6):
+                        enemy.row = float(path_target.row)
+                        enemy.col = float(path_target.col)
+                        enemy.progress = float(target_index)
+                        enemy.off_path = False
+                        combat_events.add("displace:repath-complete")
+                    else:
+                        enemy.row += delta_row / distance * step
+                        enemy.col += delta_col / distance * step
+                else:
+                    enemy.progress += enemy.speed * _enemy_move_multiplier(enemy, time_s) * dt
+                    sync_body_from_progress(enemy)
+                if not enemy.off_path and enemy.progress >= path_end - 1e-9:
                     enemies.remove(enemy)
                     count, damage_sum = leaks.get(enemy.spec.enemy_id, (0, 0))
                     leaks[enemy.spec.enemy_id] = (

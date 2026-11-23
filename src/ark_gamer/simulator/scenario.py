@@ -345,7 +345,7 @@ class SimEnemy(SchemaModel):
     defense: float = Field(default=0, ge=0)
     res: float = Field(default=0, ge=0, le=100)
     element_res: float = Field(default=0, ge=0, le=100)
-    weight: int = Field(default=0, ge=0, le=6)
+    weight: int = Field(default=0, ge=0)
     static_body: bool = False
     speed: float = Field(default=1.0, ge=0)
     attack_interval: float = Field(default=1.5, gt=0)
@@ -378,6 +378,8 @@ class SimScenario(SchemaModel):
     tick_s: float = Field(default=1.0 / 30.0, gt=0)
     operators: list[SimOperator] = Field(default_factory=list)
     enemies: list[SimEnemy] = Field(default_factory=list)
+    # Optional ground-passability map: rows of "." (passable) / "#" (blocked).
+    terrain: list[str] = Field(default_factory=list)
     summon_placements: list[SimTokenPlacement] = Field(default_factory=list)
     auto_deploy_summons: bool = False
     notes: list[str] = Field(default_factory=list)

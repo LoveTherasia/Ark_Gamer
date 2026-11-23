@@ -2,7 +2,7 @@
 
 ## 1. 目标与边界
 
-本轮先完成重量体系，再实现推/拉位移。
+本轮先完成重量体系，再完成推/拉位移及其后续机制。
 
 明确不实现：
 
@@ -22,10 +22,10 @@ stats.massLevel
 staticBody
 ```
 
-`SimEnemy` 新增：
+`SimEnemy`：
 
 ```text
-weight: int       # massLevel，0–6
+weight: int       # massLevel（当前 act3 数据观测到 0–10）
 static_body: bool # staticBody
 ```
 
@@ -38,29 +38,25 @@ stronghold_scenario.py
 
 ### 目标选择
 
-攻城手 `siegesniper` 新增：
+攻城手 `siegesniper`：
 
-```python
+```text
 target_priority = "heaviest"
 ```
 
-候选敌人按：
+排序：
 
 ```text
 1. 重量等级从高到低
 2. 路径进度从高到低
 ```
 
-排序。
+### 阻挡
 
-### 防守/阻挡
-
-当前仍只使用 `block` 数量阻挡，没有引入 blockWeight 扣减；
-`staticBody` 只影响位移，不影响阻挡。
+仍使用 `block` 数量阻挡，没有 blockWeight 扣减；
+`staticBody` 只影响位移。
 
 ## 3. 推/拉公式
-
-使用上游真实规则：
 
 ```text
 受力等级 = 力度 − 重量等级
@@ -80,32 +76,103 @@ target_priority = "heaviest"
 
 拉力：
 
-- 受力等级 ≥ 0：拉到目标点；
-- −1：起始距离的 35%；
+- ≥ 0：拉到目标点，并停在施力者中心 0.6708 格外；
+- −1：起始距离 35%；
 - −2：0.03 格；
 - ≤ −3：不移动。
 
 `staticBody` 单位不产生位移，但仍记录 `displace:static`。
 
-## 4. 方向
+## 4. 位移后的完整行为
 
-支持：
+### 2D 身体位置
+
+敌人新增：
 
 ```text
-radial       从施力者指向敌人，向外推
-directional  沿施力者部署方向
-inward       反向推开（向施力者）
-front        拉向施力者面前 0.5 格，停止半径 0.6708
+row / col     连续身体位置
+off_path      是否离开路径
+unbalance_until
 ```
 
-实际移动按当前路径段投影：
+正常移动仍沿路径进度；被推/拉后进入 `off_path`：
 
-- 推力/拉力向量与路径段同向 → `progress` 增加；
-- 反向 → `progress` 减少；
-- 垂直 → 本次不移动。
+- `row/col` 是真实身体位置；
+- 攻击、阻挡、范围判断使用身体所在格；
+- 移动阶段会重新计算最近路径点并走回路径；
+- 回到路径后记录 `displace:repath-complete`。
 
-这是当前 1D 路径模型的限制。没有实现离开路径、墙体/空洞阻挡、
-碰撞体滑动和真正的 2D 位移。
+### 地形
+
+`SimScenario.terrain`：
+
+```text
+"." 可通行
+"#" 不可通行
+```
+
+`build_wave_scenario` 在拿到真实 stage 时从 `BattleGrid.groundPassable`
+生成。没有 terrain 的场景按“边界内均可通行”处理。
+
+位移逐 0.1 格推进：
+
+- 撞到 `#` → 尝试沿墙面垂直方向滑动；
+- 无法滑动则停止，记录 `displace:blocked:wall`；
+- 撞到其他敌人身体（< 0.5 格）→ 尝试绕开，无法绕开则停止并记录 `displace:blocked:body`；
+- 滑动成功记录 `displace:slide`；
+- 撞墙/撞人后施加 0.5 秒眩晕；
+- 飞行敌人只检查边界。
+
+### 失衡
+
+推/拉后进入失衡：
+
+| 受力等级 | 推力失衡 |
+|---:|---:|
+| −2 | 0.2 s |
+| −1 | 0.4 s |
+| 0 | 0.8 s |
+| 1 | 0.9 s |
+| 2 | 32/30 s |
+| 3 | 35/30 s |
+
+拉力失衡 1.0 秒，弱拉力 0.5 秒。
+
+失衡期间：
+
+- 不移动；
+- 不开始普通攻击；
+- 已预定的攻击前摇取消；
+- 记录 `status:unbalance`。
+
+### 位移伤害
+
+`SkillKit` 新增：
+
+```text
+push_damage_scale
+pull_damage_scale
+displacement_damage_type
+```
+
+实际伤害：
+
+```text
+ATK × scale × 实际移动格数
+```
+
+记录 `displace:damage`。当前引擎已支持；默认没有 kit 配置非零值。
+
+### 方向修正
+
+方向推在以下情况改为径向推并降低 2 级受力等级：
+
+- 目标与施力方向夹角 > 45°；
+- 目标距离施力者 < 0.25 格。
+
+### 拉拽停止半径
+
+正面拉拽在施力者中心 0.6708 格处停止，不会把目标拉到重叠。
 
 ## 5. 技能接入
 
@@ -127,12 +194,19 @@ displace:push
 displace:pull
 displace:force:<level>
 displace:static
+displace:repath
+displace:repath-complete
+displace:blocked:wall
+displace:blocked:body
+displace:slide
+displace:damage
+status:unbalance
 ```
 
 ## 6. 测试
 
 ```text
-pytest: 200 passed
+pytest: 204 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy: Success
@@ -142,15 +216,18 @@ mypy: Success
 
 - 0 重量敌人被推动；
 - 4 重量敌人抵抗推力；
-- 歌蕾蒂娅拉拽事件；
+- 歌蕾蒂娅拉拽；
 - 攻城手优先攻击最重敌人；
-- 真实 act3 波次解析出 `massLevel` 与 `staticBody`。
+- 推入墙、撞人停止并眩晕；
+- 位移后路径重算并回到路径；
+- 失衡与攻击打断；
+- 位移伤害；
+- 真实 act3 波次解析 `massLevel` 与 `staticBody`。
 
 ## 7. 仍缺
 
-- 2D 碰撞/墙体/空洞阻挡；
-- 推拉过程中的路径重算；
-- 失衡状态与攻击打断；
-- 撞墙/撞人眩晕；
-- 位移伤害；
+- 位移免疫 `noDisplace` / 失衡免疫；
+- 撞墙/撞人的数据驱动眩晕时长与撞人连锁；
+- 位移途中的动态障碍；
+- 温蒂 S3 的“移动创伤”持续按移动距离结算；
 - 传送、路径改写（明确不实现）。

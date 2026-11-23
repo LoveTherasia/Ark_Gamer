@@ -349,12 +349,21 @@ def build_wave_scenario(
         if generated is not None
         else ""
     )
+    terrain = (
+        [
+            "".join("." if grid.passable(row, col) else "#" for col in range(grid.width))
+            for row in range(grid.height)
+        ]
+        if grid is not None
+        else []
+    )
     return SimScenario(
         scenario_id=f"{wave_id}-{resolved_mode}-r{round_number}{seed_id}",
         life=life,
         max_time_s=float(wave.get("maxPlayTime") or 60),
         operators=operators,
         enemies=enemies,
+        terrain=terrain,
         notes=[
             f"wave={wave_id} mode={resolved_mode} round={round_number} "
             f"version={data.version.version_id}{seed_note}{pick_note}"
