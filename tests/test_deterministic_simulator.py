@@ -199,6 +199,95 @@ def test_operator_skill_applies_slow_cold_and_levitate_statuses() -> None:
         assert event in result.applied_effects
 
 
+def test_charged_skill_uses_multiple_charges() -> None:
+    from ark_gamer.simulator.hooks import HookBus
+    from ark_gamer.simulator.scenario import SimSkill
+
+    operator = _operator(atk=0, interval=100)
+    operator.sp_recovery = 1
+    operator.skills = [
+        SimSkill(
+            skill_id="charged",
+            name="charged",
+            duration=1.0,
+            sp_cost=1,
+            init_sp=2,
+            max_charges=2,
+            sp_type="INCREASE_WITH_TIME",
+            active=True,
+        )
+    ]
+    scenario = SimScenario(
+        scenario_id="charged",
+        life=5,
+        max_time_s=1.5,
+        operators=[operator],
+        enemies=[_enemy(hp=1000, speed=0)],
+    )
+    bus = HookBus()
+    starts: list[float] = []
+    bus.on("skill_start", lambda event: starts.append(event["time"]))
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert starts[0] == 0.0
+    assert len(starts) == 2
+
+
+def test_on_deploy_skill_casts_once_at_battle_start() -> None:
+    from ark_gamer.simulator.hooks import HookBus
+    from ark_gamer.simulator.scenario import SimSkill
+
+    operator = _operator(atk=0, interval=100)
+    operator.skills = [
+        SimSkill(
+            skill_id="deploy",
+            name="deploy",
+            duration=1.0,
+            sp_cost=0,
+            sp_type="ON_DEPLOY",
+            active=True,
+        )
+    ]
+    scenario = SimScenario(
+        scenario_id="on-deploy",
+        life=5,
+        max_time_s=3.0,
+        operators=[operator],
+        enemies=[_enemy(hp=1000, speed=0)],
+    )
+    bus = HookBus()
+    starts: list[float] = []
+    bus.on("skill_start", lambda event: starts.append(event["time"]))
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert starts == [0.0]
+
+
+def test_skill_range_grid_is_used_while_active() -> None:
+    from ark_gamer.simulator.scenario import SimSkill
+
+    operator = _operator(atk=100, interval=0.5)
+    operator.range_tiles = [GridPosition(row=0, col=1)]
+    operator.range_offsets = []
+    operator.skills = [
+        SimSkill(
+            skill_id="range",
+            name="range",
+            duration=10.0,
+            sp_cost=0,
+            range_grid=[(0, 2)],
+            active=True,
+        )
+    ]
+    scenario = SimScenario(
+        scenario_id="skill-range",
+        life=5,
+        max_time_s=0.1,
+        operators=[operator],
+        enemies=[_enemy(hp=1000, speed=0)],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.damage_by_type.get("phys", 0) > 0
+
+
 def test_deterministic_repeat() -> None:
     simulator = DeterministicBattleSimulator()
     scenario = SimScenario(

@@ -143,7 +143,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-01`, `SIM-02`
   - 上游依据：SIM.md §7.1；skills.js
-  - 当前状态：支持部分 INCREASE_WITH_TIME / INCREASE_WHEN_ATTACK / INCREASE_WHEN_TAKEN_DAMAGE；没有阻回、充能、自动操作冷却。
+  - 当前状态：支持 time/attack/hurt SP、阻回基础、maxChargeTime 充能；ON_DEPLOY 已执行。仍缺完整充能/SP 边界与更多 SP 规则。
   - 验收：
     - [ ] 三种 SP 类型按官方规则回复
     - [ ] 技能激活期间/阻回时不获得 SP
@@ -154,7 +154,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-16`
   - 上游依据：SIM.md §7.1
-  - 当前状态：只有 duration 的简化版本；instant 用 burst_pending 近似；没有 ammo/passive/toggle/charges。
+  - 当前状态：duration/instant 已支持，新增 maxChargeTime 充能与 ON_DEPLOY；ammo/passive/toggle 仍未实现。
   - 验收：
     - [ ] 六种技能种类均可创建和结束
     - [ ] ammo 消耗/补充、passive 常驻、toggle 开关
@@ -165,7 +165,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
   - 依赖：`SIM-17`, `SIM-07`
   - 上游依据：SIM.md §7.1；data 的 trigger.rule
-  - 当前状态：只有自动施法/固定 cast_at_s；没有 DEFAULT/SKILL_RANGE/ACTIVE_RANGE/TAKE_DAMAGE/SP_FULL/SEARCH 等规则。
+  - 当前状态：已读取 trigger/rangeGrid，并在技能激活时使用 skill.range_grid；DEFAULT/SKILL_RANGE/TAKE_DAMAGE/SP_FULL/SEARCH 等触发规则仍未完整执行。
   - 验收：
     - [ ] 至少实现 DEFAULT、SKILL_RANGE、TAKE_DAMAGE、SP_FULL、SEARCH
     - [ ] 技能范围 grid 与永久 rangeExtend

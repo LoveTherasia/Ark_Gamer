@@ -62,6 +62,14 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     cold = _first_number(bb, "attack@cold", "cold")
     levitate = _first_number(bb, "attack@levitate", "levitate")
     stun_prob = _first_number(bb, "attack@buff_prob", "attack@prob", "prob")
+    range_grid_raw = raw.get("rangeGrid")
+    range_grid = None
+    if isinstance(range_grid_raw, list):
+        range_grid = [
+            (int(point[0]), int(point[1]))
+            for point in range_grid_raw
+            if isinstance(point, (list, tuple)) and len(point) >= 2
+        ]
     return SimSkill(
         skill_id=str(raw.get("skillId") or "skill"),
         name=str(raw.get("name") or ""),
@@ -70,6 +78,12 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         duration=max(0.0, float(raw.get("duration") or 0)),
         sp_cost=max(0.0, float(raw.get("spCost") or 0)),
         init_sp=max(0.0, float(raw.get("initSp") or 0)),
+        max_charges=max(1, int(raw.get("maxChargeTime") or 1)),
+        increment=max(0.01, float(raw.get("increment") or 1.0)),
+        duration_type=str(raw.get("durationType") or "NONE"),
+        prefab_id=str(raw.get("prefabId") or ""),
+        description=desc,
+        range_grid=range_grid,
         sp_type=sp_type,
         trigger=str(trigger.get("rawRule") or trigger.get("rule") or "DEFAULT"),
         bb=bb,

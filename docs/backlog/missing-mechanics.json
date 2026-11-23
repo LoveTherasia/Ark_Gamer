@@ -316,7 +316,7 @@
         "SIM-02"
       ],
       "upstream": "SIM.md §7.1；skills.js",
-      "current": "支持部分 INCREASE_WITH_TIME / INCREASE_WHEN_ATTACK / INCREASE_WHEN_TAKEN_DAMAGE；没有阻回、充能、自动操作冷却。",
+      "current": "支持 time/attack/hurt SP、阻回基础、maxChargeTime 充能；ON_DEPLOY 已执行。仍缺完整充能/SP 边界与更多 SP 规则。",
       "acceptance": [
         "三种 SP 类型按官方规则回复",
         "技能激活期间/阻回时不获得 SP",
@@ -335,7 +335,7 @@
         "SIM-16"
       ],
       "upstream": "SIM.md §7.1",
-      "current": "只有 duration 的简化版本；instant 用 burst_pending 近似；没有 ammo/passive/toggle/charges。",
+      "current": "duration/instant 已支持，新增 maxChargeTime 充能与 ON_DEPLOY；ammo/passive/toggle 仍未实现。",
       "acceptance": [
         "六种技能种类均可创建和结束",
         "ammo 消耗/补充、passive 常驻、toggle 开关",
@@ -355,7 +355,7 @@
         "SIM-07"
       ],
       "upstream": "SIM.md §7.1；data 的 trigger.rule",
-      "current": "只有自动施法/固定 cast_at_s；没有 DEFAULT/SKILL_RANGE/ACTIVE_RANGE/TAKE_DAMAGE/SP_FULL/SEARCH 等规则。",
+      "current": "已读取 trigger/rangeGrid，并在技能激活时使用 skill.range_grid；DEFAULT/SKILL_RANGE/TAKE_DAMAGE/SP_FULL/SEARCH 等触发规则仍未完整执行。",
       "acceptance": [
         "至少实现 DEFAULT、SKILL_RANGE、TAKE_DAMAGE、SP_FULL、SEARCH",
         "技能范围 grid 与永久 rangeExtend",

@@ -20,6 +20,7 @@ import math
 import random
 from dataclasses import dataclass, field
 
+from ..schemas.common import GridPosition
 from ..schemas.simulation import (
     Fidelity,
     KillEvent,
@@ -28,7 +29,15 @@ from ..schemas.simulation import (
     SimulationResult,
 )
 from .hooks import HookBus
-from .scenario import SimEffect, SimEnemy, SimEnemySkill, SimOperator, SimScenario, SimSkill
+from .scenario import (
+    SimEffect,
+    SimEnemy,
+    SimEnemySkill,
+    SimOperator,
+    SimScenario,
+    SimSkill,
+    turn_offset,
+)
 
 
 @dataclass
@@ -42,7 +51,8 @@ class _OperatorState:
     interval: float
     block: int
     sp: float
-    skill: SimSkill | None
+    charges: int = 0
+    skill: SimSkill | None = None
     next_attack: float = 0.0
     skill_until: float = -1.0
     burst_pending: bool = False
@@ -303,7 +313,12 @@ def _make_operator_state(spec: SimOperator) -> _OperatorState:
     )
     state.sp += state.bonus_initial_sp
     if state.skill is not None:
-        state.sp = min(state.sp, state.skill.sp_cost)
+        skill = state.skill
+        if skill.max_charges > 1 and skill.sp_cost > 0:
+            while state.sp + 1e-9 >= skill.sp_cost and state.charges < skill.max_charges:
+                state.sp -= skill.sp_cost
+                state.charges += 1
+        state.sp = min(state.sp, skill.sp_cost)
     state.hp = min(state.hp, state.max_hp)
     return state
 
@@ -436,6 +451,34 @@ def _skill_is_active(state: _OperatorState, time_s: float) -> bool:
     return state.skill is not None and (time_s + 1e-9 < state.skill_until or state.burst_pending)
 
 
+def _gain_sp(state: _OperatorState, amount: float) -> None:
+    skill = state.skill
+    if skill is None or skill.max_charges <= 1:
+        state.sp += amount
+        return
+    cost = max(1e-9, skill.sp_cost)
+    state.sp += amount
+    while state.sp + 1e-9 >= cost and state.charges < skill.max_charges:
+        state.sp -= cost
+        state.charges += 1
+    if state.charges >= skill.max_charges:
+        state.sp = min(state.sp, cost)
+
+
+def _consume_skill(state: _OperatorState) -> None:
+    skill = state.skill
+    if skill is None:
+        return
+    if skill.max_charges <= 1:
+        state.sp = 0.0
+        return
+    state.charges = max(0, state.charges - 1)
+    if state.charges < skill.max_charges:
+        state.sp = 0.0
+    else:
+        state.sp = skill.sp_cost
+
+
 def _try_activate_skill(
     state: _OperatorState,
     time_s: float,
@@ -448,6 +491,21 @@ def _try_activate_skill(
         return
     if time_s + 1e-9 < state.silence_until:
         return
+    if skill.sp_type == "ON_DEPLOY":
+        if state.cast_used or time_s > 1e-9:
+            return
+        state.cast_used = True
+        _consume_skill(state)
+        if skill.duration > 0:
+            state.skill_until = time_s + skill.duration
+        else:
+            state.burst_pending = True
+        state.applied.append(f"skill:{skill.name or skill.skill_id}")
+        if bus is not None:
+            bus.emit("skill_start", source=state, skill=skill, time=time_s)
+        return
+    if skill.max_charges > 1 and state.charges <= 0:
+        return
     if (
         skill.cast_at_s is not None
         and not state.cast_used
@@ -455,7 +513,7 @@ def _try_activate_skill(
         and not _skill_is_active(state, time_s)
     ):
         state.cast_used = True
-        state.sp = 0.0
+        _consume_skill(state)
         if skill.duration > 0:
             state.skill_until = time_s + skill.duration
         else:
@@ -470,14 +528,14 @@ def _try_activate_skill(
         return
     if skill.sp_cost <= 0 and skill.duration > 0 and time_s <= 1e-9:
         state.skill_until = time_s + skill.duration
-        state.sp = 0.0
+        _consume_skill(state)
         state.applied.append(f"skill:{skill.name or skill.skill_id}")
         if bus is not None:
             bus.emit("skill_start", source=state, skill=skill, time=time_s)
         return
-    if state.sp + 1e-9 < skill.sp_cost:
+    if skill.max_charges <= 1 and state.sp + 1e-9 < skill.sp_cost:
         return
-    state.sp = 0.0
+    _consume_skill(state)
     if skill.duration > 0:
         state.skill_until = time_s + skill.duration
     else:
@@ -567,7 +625,7 @@ class DeterministicBattleSimulator:
             skill = operator.skill
             if skill is not None and skill.sp_type == "INCREASE_WHEN_TAKEN_DAMAGE":
                 gain += 1.0
-            operator.sp += gain
+            _gain_sp(operator, gain)
 
         def choose_enemy_skill(
             enemy: _EnemyState,
@@ -744,7 +802,7 @@ class DeterministicBattleSimulator:
                     and skill.sp_type == "INCREASE_WITH_TIME"
                     and not _skill_is_active(operator, time_s)
                 ):
-                    operator.sp += operator.sp_recovery * dt
+                    _gain_sp(operator, operator.sp_recovery * dt)
 
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
@@ -777,14 +835,23 @@ class DeterministicBattleSimulator:
                     continue
                 if time_s + 1e-9 < operator.next_attack:
                     continue
+                active_for_range = _skill_is_active(operator, time_s)
+                attack_range = operator.spec.range_tiles
+                if active_for_range and operator.skill is not None and operator.skill.range_grid:
+                    attack_range = [
+                        GridPosition(
+                            row=operator.spec.position.row
+                            + turn_offset(d_row, d_col, operator.spec.direction)[0],
+                            col=operator.spec.position.col
+                            + turn_offset(d_row, d_col, operator.spec.direction)[1],
+                        )
+                        for d_row, d_col in operator.skill.range_grid
+                    ]
                 targets = [
                     enemy
                     for enemy in enemies
                     if enemy.spawn_at <= time_s + 1e-9
-                    and any(
-                        tile.key() == _current_tile(enemy).key()
-                        for tile in operator.spec.range_tiles
-                    )
+                    and any(tile.key() == _current_tile(enemy).key() for tile in attack_range)
                 ]
                 if not targets:
                     operator.next_attack += operator.interval
@@ -919,7 +986,7 @@ class DeterministicBattleSimulator:
                     )
 
                 if not active and skill is not None and skill.sp_type == "INCREASE_WHEN_ATTACK":
-                    operator.sp += 1.0
+                    _gain_sp(operator, 1.0)
                 if operator.burst_pending:
                     operator.burst_pending = False
                 interval = operator.interval

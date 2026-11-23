@@ -58,6 +58,12 @@ class SimSkill(SchemaModel):
     duration: float = Field(default=0.0, ge=0)
     sp_cost: float = Field(default=0.0, ge=0)
     init_sp: float = Field(default=0.0, ge=0)
+    max_charges: int = Field(default=1, ge=1)
+    increment: float = Field(default=1.0, gt=0)
+    duration_type: str = "NONE"
+    prefab_id: str = ""
+    description: str = ""
+    range_grid: list[tuple[int, int]] | None = None
     sp_type: str = "INCREASE_WITH_TIME"
     trigger: str = "DEFAULT"
     bb: dict[str, Any] = Field(default_factory=dict)
