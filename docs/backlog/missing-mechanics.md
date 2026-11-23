@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 39，partial 21，blocked 1，done 8
+- 状态：missing 37，partial 22，blocked 1，done 9
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -173,10 +173,10 @@ python scripts/backlog.py render
     - [ ] 自动操作 3 秒冷却与初始部署冷却
 
 - [ ] **SIM-20 — 子职业行为表**
-  - 状态：`missing` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
+  - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
   - 依赖：`SIM-07`, `SIM-09`
   - 上游依据：SIM.md §8；server/sim/professions.js
-  - 当前状态：所有干员走同一套攻击/索敌；没有速射、扩散、链术、医师、武者、解放者等分支行为。
+  - 当前状态：新增 professions.py 第一版：fastshot/longrange/splashcaster/aoesniper/bombarder/hammer/blastcaster/sword/swordmaster/artsfghter/centurion/crusher/pusher/lord/slower 等；已接入目标优先级、多击、溅射、range-AOE、hit-all-blocked、slow-on-hit。其余子职业仍走 generic。
   - 验收：
     - [ ] 当前卡池每个 subProfessionId 都能解析到行为
     - [ ] 先覆盖高频 15 个分支并通过 golden test
@@ -293,11 +293,11 @@ python scripts/backlog.py render
     - [ ] 差异有白名单/说明
     - [ ] CI 可运行
 
-- [ ] **TEST-02 — 30Hz 确定性/帧时序测试**
-  - 状态：`missing` · 优先级：`P0` · 规模：`M` · 领域：`test`
+- [x] **TEST-02 — 30Hz 确定性/帧时序测试**
+  - 状态：`done` · 优先级：`P0` · 规模：`M` · 领域：`test`
   - 依赖：`SIM-01`
   - 上游依据：SIM.md §1、§4
-  - 当前状态：没有帧对齐测试。
+  - 当前状态：新增 timing.py（30Hz、ceil 帧对齐）与 test_timing.py：1.2s=36 tick、1.25s=38 tick、攻击时刻/技能结束按帧对齐、同 seed 重复一致。
   - 验收：
     - [ ] 攻击间隔边界测试
     - [ ] 状态持续时间边界测试

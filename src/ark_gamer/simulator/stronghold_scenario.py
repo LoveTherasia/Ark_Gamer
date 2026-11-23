@@ -23,6 +23,7 @@ from .effects import (
     select_skill,
     talent_effects,
 )
+from .professions import profile_for
 from .scenario import SimEnemy, SimOperator, SimScenario
 
 
@@ -211,6 +212,13 @@ def build_scenario_from_observation(
         shown_skill = piece.get("skill") or {}
         skill_name = str(shown_skill.get("name") or "") if isinstance(shown_skill, dict) else ""
         skill = select_skill(chess_record, skill_name=skill_name or None) if apply_effects else None
+        sub_profession = str(chess_record.get("subProfessionId") or "")
+        profile = profile_for(sub_profession)
+        position_type = str(chess_record.get("position") or "MELEE").upper()
+        damage_type = profile.damage_type or str(piece.get("dmg") or "phys")
+        can_hit_fly = (
+            profile.can_hit_fly if profile.can_hit_fly is not None else position_type != "MELEE"
+        )
         operators.append(
             SimOperator(
                 uid=piece.get("uid"),
@@ -224,7 +232,17 @@ def build_scenario_from_observation(
                 block=int(piece.get("block") or stats.get("blockCnt") or 0),
                 attack_interval=float(stats.get("bat") or 1.0),
                 aggro_seq=int(piece.get("aggro_seq") or piece.get("deploy_seq") or board_index),
-                damage_type=str(piece.get("dmg") or "phys"),
+                sub_profession=sub_profession,
+                target_priority=profile.target_priority,
+                hit_times=profile.hit_times,
+                splash_radius=profile.splash_radius,
+                splash_ratio=profile.splash_ratio,
+                range_aoe=profile.range_aoe,
+                hit_all_blocked=profile.hit_all_blocked,
+                slow_duration=profile.slow_duration,
+                slow_mult=profile.slow_mult,
+                can_hit_fly=can_hit_fly,
+                damage_type=damage_type,
                 position=GridPosition(
                     row=int(piece["row"]),
                     col=int(piece["col"]),

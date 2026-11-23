@@ -38,6 +38,7 @@ from .scenario import (
     SimSkill,
     turn_offset,
 )
+from .timing import frame_seconds
 
 
 @dataclass
@@ -405,7 +406,7 @@ def _apply_enemy_buff(state: _EnemyState, skill: SimEnemySkill, time_s: float) -
         return False
     if state.buff_until >= 0:
         _expire_enemy_buff(state, time_s)
-    state.buff_until = time_s + max(0.05, skill.duration or 0.05)
+    state.buff_until = time_s + frame_seconds(max(0.05, skill.duration or 0.05))
     state.buff_atk_pct = skill.atk_pct
     state.buff_def_pct = skill.def_pct
     state.buff_attack_speed = skill.attack_speed
@@ -497,7 +498,7 @@ def _try_activate_skill(
         state.cast_used = True
         _consume_skill(state)
         if skill.duration > 0:
-            state.skill_until = time_s + skill.duration
+            state.skill_until = time_s + frame_seconds(skill.duration)
         else:
             state.burst_pending = True
         state.applied.append(f"skill:{skill.name or skill.skill_id}")
@@ -515,7 +516,7 @@ def _try_activate_skill(
         state.cast_used = True
         _consume_skill(state)
         if skill.duration > 0:
-            state.skill_until = time_s + skill.duration
+            state.skill_until = time_s + frame_seconds(skill.duration)
         else:
             state.burst_pending = True
         state.applied.append(f"skill:{skill.name or skill.skill_id}")
@@ -527,7 +528,7 @@ def _try_activate_skill(
     if _skill_is_active(state, time_s):
         return
     if skill.sp_cost <= 0 and skill.duration > 0 and time_s <= 1e-9:
-        state.skill_until = time_s + skill.duration
+        state.skill_until = time_s + frame_seconds(skill.duration)
         _consume_skill(state)
         state.applied.append(f"skill:{skill.name or skill.skill_id}")
         if bus is not None:
@@ -537,7 +538,7 @@ def _try_activate_skill(
         return
     _consume_skill(state)
     if skill.duration > 0:
-        state.skill_until = time_s + skill.duration
+        state.skill_until = time_s + frame_seconds(skill.duration)
     else:
         state.burst_pending = True
     state.applied.append(f"skill:{skill.name or skill.skill_id}")
@@ -831,9 +832,9 @@ class DeterministicBattleSimulator:
                 if _operator_disabled(operator, time_s):
                     continue
                 if time_s + 1e-9 < operator.disarm_until:
-                    operator.next_attack += operator.interval
+                    operator.next_attack += frame_seconds(operator.interval)
                     continue
-                if time_s + 1e-9 < operator.next_attack:
+                if time_s + 1e-6 < operator.next_attack:
                     continue
                 active_for_range = _skill_is_active(operator, time_s)
                 attack_range = operator.spec.range_tiles
@@ -851,10 +852,11 @@ class DeterministicBattleSimulator:
                     enemy
                     for enemy in enemies
                     if enemy.spawn_at <= time_s + 1e-9
+                    and (operator.spec.can_hit_fly is not False or not enemy.spec.flying)
                     and any(tile.key() == _current_tile(enemy).key() for tile in attack_range)
                 ]
                 if not targets:
-                    operator.next_attack += operator.interval
+                    operator.next_attack += frame_seconds(operator.interval)
                     continue
 
                 skill = operator.skill
@@ -862,7 +864,7 @@ class DeterministicBattleSimulator:
                 max_targets = skill.max_targets if active and skill else 1
                 attack = operator.atk * (1.0 + (skill.atk_pct if active and skill else 0.0))
                 atk_scale = skill.atk_scale if active and skill else 1.0
-                hit_times = skill.hit_times if active and skill else 1
+                hit_times = skill.hit_times if active and skill else max(1, operator.spec.hit_times)
                 damage_type = (
                     skill.damage_type
                     if active and skill and skill.damage_type
@@ -870,9 +872,18 @@ class DeterministicBattleSimulator:
                 )
                 blocked_targets = [enemy for enemy in targets if enemy.blocked_by is operator]
                 others = [enemy for enemy in targets if enemy not in blocked_targets]
-                selected = (
-                    blocked_targets + sorted(others, key=lambda enemy: enemy.progress, reverse=True)
-                )[:max_targets]
+                if operator.spec.target_priority == "fly":
+                    others.sort(key=lambda enemy: (not enemy.spec.flying, -enemy.progress))
+                elif operator.spec.target_priority == "low_def":
+                    others.sort(key=lambda enemy: (enemy.defense, -enemy.progress))
+                else:
+                    others.sort(key=lambda enemy: enemy.progress, reverse=True)
+                if operator.spec.hit_all_blocked:
+                    max_targets = max(max_targets, operator.spec.block)
+                if operator.spec.range_aoe:
+                    selected = list(targets)
+                else:
+                    selected = (blocked_targets + others)[:max_targets]
                 attack_event = bus.emit(
                     "before_attack",
                     source=operator,
@@ -977,6 +988,68 @@ class DeterministicBattleSimulator:
                                         time_s + skill.levitate_duration,
                                     )
                                     combat_events.add("status:levitate")
+                    for target in selected:
+                        if target not in enemies:
+                            continue
+                        if operator.spec.slow_duration > 0:
+                            target.slow_until = max(
+                                target.slow_until,
+                                time_s + operator.spec.slow_duration,
+                            )
+                            target.slow_mult = operator.spec.slow_mult
+                            combat_events.add("status:slow")
+                        if operator.spec.splash_radius <= 0:
+                            continue
+                        tile = _current_tile(target)
+                        for other in list(enemies):
+                            if other is target or other not in enemies or other.hp <= 0:
+                                continue
+                            if operator.spec.can_hit_fly is False and other.spec.flying:
+                                continue
+                            other_tile = _current_tile(other)
+                            distance = math.hypot(
+                                other_tile.row - tile.row,
+                                other_tile.col - tile.col,
+                            )
+                            if distance > operator.spec.splash_radius + 1e-9:
+                                continue
+                            splash = _damage(
+                                attack
+                                * atk_scale
+                                * operator.damage_mult
+                                * operator.spec.splash_ratio,
+                                other.defense,
+                                other.res,
+                                damage_type,
+                                other.spec.element_res,
+                            )
+                            splash *= other.damage_taken_mult
+                            splash_event = bus.emit(
+                                "before_damage",
+                                source=operator,
+                                target=other,
+                                amount=splash,
+                                damage_type=damage_type,
+                            )
+                            splash = (
+                                0.0
+                                if splash_event.cancelled
+                                else float(splash_event.get("amount", splash))
+                            )
+                            other.hp -= splash
+                            damage_by_type[damage_type] = (
+                                damage_by_type.get(damage_type, 0.0) + splash
+                            )
+                            bus.emit(
+                                "damaged",
+                                source=operator,
+                                target=other,
+                                amount=splash,
+                                damage_type=damage_type,
+                            )
+                            if other.hp <= 1e-9:
+                                kill(other)
+                                bus.emit("kill", source=operator, target=other)
                     bus.emit(
                         "after_attack",
                         source=operator,
@@ -992,7 +1065,7 @@ class DeterministicBattleSimulator:
                 interval = operator.interval
                 if active and skill is not None:
                     interval *= skill.attack_interval_mult
-                operator.next_attack += max(0.05, interval)
+                operator.next_attack += frame_seconds(max(0.05, interval))
 
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
@@ -1008,13 +1081,13 @@ class DeterministicBattleSimulator:
                     ):
                         enemy.pending_target = None
                         continue
-                    if time_s + 1e-9 < enemy.pending_strike_at:
+                    if time_s + 1e-6 < enemy.pending_strike_at:
                         continue
                     strike_enemy(enemy, enemy_target, time_s)
                     enemy.pending_target = None
-                    enemy.next_attack = time_s + enemy.interval
+                    enemy.next_attack = time_s + frame_seconds(enemy.interval)
                     continue
-                if time_s + 1e-9 < enemy.next_attack:
+                if time_s + 1e-6 < enemy.next_attack:
                     continue
                 enemy_target = _enemy_target(enemy, operators)
                 if enemy_target is None:
@@ -1024,7 +1097,7 @@ class DeterministicBattleSimulator:
                     enemy.pending_strike_at = time_s + enemy.spec.attack_windup
                     continue
                 strike_enemy(enemy, enemy_target, time_s)
-                enemy.next_attack = time_s + enemy.interval
+                enemy.next_attack = time_s + frame_seconds(enemy.interval)
 
             for operator in list(operators):
                 if operator.hp <= 0:

@@ -386,7 +386,7 @@
       "id": "SIM-20",
       "area": "sim",
       "title": "子职业行为表",
-      "status": "missing",
+      "status": "partial",
       "priority": "P0",
       "size": "XL",
       "deps": [
@@ -394,7 +394,7 @@
         "SIM-09"
       ],
       "upstream": "SIM.md §8；server/sim/professions.js",
-      "current": "所有干员走同一套攻击/索敌；没有速射、扩散、链术、医师、武者、解放者等分支行为。",
+      "current": "新增 professions.py 第一版：fastshot/longrange/splashcaster/aoesniper/bombarder/hammer/blastcaster/sword/swordmaster/artsfghter/centurion/crusher/pusher/lord/slower 等；已接入目标优先级、多击、溅射、range-AOE、hit-all-blocked、slow-on-hit。其余子职业仍走 generic。",
       "acceptance": [
         "当前卡池每个 subProfessionId 都能解析到行为",
         "先覆盖高频 15 个分支并通过 golden test",
@@ -1289,14 +1289,14 @@
       "id": "TEST-02",
       "area": "test",
       "title": "30Hz 确定性/帧时序测试",
-      "status": "missing",
+      "status": "done",
       "priority": "P0",
       "size": "M",
       "deps": [
         "SIM-01"
       ],
       "upstream": "SIM.md §1、§4",
-      "current": "没有帧对齐测试。",
+      "current": "新增 timing.py（30Hz、ceil 帧对齐）与 test_timing.py：1.2s=36 tick、1.25s=38 tick、攻击时刻/技能结束按帧对齐、同 seed 重复一致。",
       "acceptance": [
         "攻击间隔边界测试",
         "状态持续时间边界测试",

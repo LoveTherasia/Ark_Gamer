@@ -135,6 +135,16 @@ class SimOperator(SchemaModel):
     attack_interval: float = Field(default=1.0, gt=0)
     taunt: int = Field(default=0, ge=0)
     aggro_seq: int = Field(default=0, ge=0)
+    sub_profession: str = ""
+    target_priority: str = "progress"
+    hit_times: int = Field(default=1, ge=1)
+    splash_radius: float = Field(default=0.0, ge=0)
+    splash_ratio: float = Field(default=1.0, ge=0, le=1)
+    range_aoe: bool = False
+    hit_all_blocked: bool = False
+    slow_duration: float = Field(default=0.0, ge=0)
+    slow_mult: float = Field(default=0.2, gt=0, le=1)
+    can_hit_fly: bool | None = None
     damage_type: str = "phys"
     position: GridPosition
     range_tiles: list[GridPosition] = Field(default_factory=list)

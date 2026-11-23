@@ -22,6 +22,7 @@ from .enemy_stats import (
 from .engine import BattleSimulator, PlaceholderSimulator
 from .evaluation import evaluate_deployment_policy, result_reward
 from .hooks import HookBus, HookEvent
+from .professions import ProfessionProfile, profile_for
 from .reference import NodeReferenceSimulator
 from .scenario import SimEnemy, SimOperator, SimScenario
 from .stronghold_scenario import (
@@ -29,9 +30,11 @@ from .stronghold_scenario import (
     build_scenario_from_observation,
     melee_tiles_from_observation,
 )
+from .timing import TICKS_PER_SECOND, frame_seconds, ticks_for_seconds
 from .wave_scenario import build_wave_scenario
 
 __all__ = [
+    "TICKS_PER_SECOND",
     "BattleSimulator",
     "DeterministicBattleSimulator",
     "GeneratedSpawn",
@@ -41,6 +44,7 @@ __all__ = [
     "MatchWavesSetup",
     "NodeReferenceSimulator",
     "PlaceholderSimulator",
+    "ProfessionProfile",
     "Rng",
     "SimEnemy",
     "SimOperator",
@@ -53,10 +57,13 @@ __all__ = [
     "derive_seed",
     "effective_stats_as_rows",
     "evaluate_deployment_policy",
+    "frame_seconds",
     "load_enemy_catalog",
     "melee_tiles_from_observation",
+    "profile_for",
     "result_reward",
     "scaling_breakdown",
     "seed_from_battle_id",
     "setup_match_waves",
+    "ticks_for_seconds",
 ]

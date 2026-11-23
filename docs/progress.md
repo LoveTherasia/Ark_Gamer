@@ -33,7 +33,7 @@
 - ✅ PRTS 0.3.3 核对：同赛季存档 + 技能表 + 敌人表；638 条技能数值 0 差异，10/10 领袖血池一致，249 个敌人仅 2 项 `massLevel` 待确认。
 - ✅ 版本化数据读取：默认 `act3autochess@V3_1`（0.4.0 / 规程），保留 `act2autochess@V2_2`（0.3.3）历史基线；`data versions` / `data check-update` 可检查本地与官方赛季。
 - ✅ 官方出怪生成器：Python 实现 match seed → setup → schedule → pick → 占位符替换，act2/act3 各 15 回合与 JS 对拍一致。
-- 🟡 P0 战斗机制第一批：30Hz 默认 tick、elemental 伤害、地形/路线、敌人远程攻击/前摇、阻挡优先/taunt/aggro；Hook Bus、完整状态、技能运行时、子职业/kit 仍未完成。
+- 🟡 P0 战斗机制：30Hz 帧对齐、Hook Bus、elemental 伤害、地形/路线、敌人远程/前摇、阻挡优先/taunt/aggro、技能充能/ON_DEPLOY/range_grid、子职业第一版与慢/冷/浮空状态；完整状态、技能触发规则、全部子职业/270 kit 仍未完成。
 - 🟡 0.4.0 数据已接入读取与更新检查；技能/效果规则仍在按 0.3.3 引擎迁移，组队与真实规程房间流程未验证。
 
 验收：
@@ -109,9 +109,9 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 120 passed
+pytest: 126 passed
 ruff check: All checks passed
-ruff format --check: 122 files already formatted
+ruff format --check: 126 files already formatted
 mypy (simulator/data modules): Success
 远程 main: 2adfe04
 ```

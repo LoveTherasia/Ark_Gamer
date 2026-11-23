@@ -19,6 +19,7 @@ from .effects import (
     talent_effects,
 )
 from .enemy_generator import build_generated_wave, setup_match_waves
+from .professions import profile_for
 from .scenario import SimEnemy, SimOperator, SimScenario
 
 
@@ -100,6 +101,13 @@ def make_operator(
     stats = raw.get("stats") or {}
     range_grid = raw.get("rangeGrid") or [[0, 0]]
     skill = select_skill(raw) if apply_effects else None
+    sub_profession = str(raw.get("subProfessionId") or "")
+    profile = profile_for(sub_profession)
+    position_type = str(raw.get("position") or "MELEE").upper()
+    damage_type = profile.damage_type or str(raw.get("dmgType") or "phys")
+    can_hit_fly = (
+        profile.can_hit_fly if profile.can_hit_fly is not None else position_type != "MELEE"
+    )
     return SimOperator(
         operator_id=chess_id,
         name=str(raw.get("name") or chess_id),
@@ -109,7 +117,17 @@ def make_operator(
         res=float(stats.get("res") or 0),
         block=int(stats.get("blockCnt") or 0),
         attack_interval=float(stats.get("bat") or 1),
-        damage_type=str(raw.get("dmgType") or "phys"),
+        sub_profession=sub_profession,
+        target_priority=profile.target_priority,
+        hit_times=profile.hit_times,
+        splash_radius=profile.splash_radius,
+        splash_ratio=profile.splash_ratio,
+        range_aoe=profile.range_aoe,
+        hit_all_blocked=profile.hit_all_blocked,
+        slow_duration=profile.slow_duration,
+        slow_mult=profile.slow_mult,
+        can_hit_fly=can_hit_fly,
+        damage_type=damage_type,
         position=position,
         range_offsets=[(int(d_row), int(d_col)) for d_row, d_col in range_grid],
         direction=direction,
