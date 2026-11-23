@@ -366,6 +366,10 @@ def build_scenario_from_observation(
                 res=float(preview.get("res") or stats.get("res") or 0),
                 element_res=float(preview.get("element_res") or stats.get("elementDmgRes") or 0),
                 weight=max(0, int(stats.get("massLevel") or 0)),
+                block_weight=max(1, int(stats.get("blockCnt") or 1)),
+                unblockable=any(
+                    "unblockable" in name for name in _immunity_names(enemy_record, stats)
+                ),
                 static_body=bool(enemy_record.get("staticBody")),
                 no_displace=any(
                     "displace" in name for name in _immunity_names(enemy_record, stats)

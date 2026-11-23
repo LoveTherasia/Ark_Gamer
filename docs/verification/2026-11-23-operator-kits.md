@@ -133,7 +133,7 @@ SIM-21 要求复刻上游 270 个干员的专属 kit。本轮把 act3 v3_1 的
 ## 5. 测试
 
 ```text
-pytest: 206 passed
+pytest: 207 passed
 ruff check: All checks passed
 ruff format --check: 134 files already formatted
 mypy: Success
@@ -156,7 +156,7 @@ version=act3autochess@V3_1
 mode=mode_single_5
 match_seed=1
 rounds_played=14
-life_remaining=925
+life_remaining=921
 round14=act3autochess_h07_03_s
 ```
 

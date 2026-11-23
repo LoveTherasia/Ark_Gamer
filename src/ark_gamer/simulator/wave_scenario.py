@@ -303,6 +303,8 @@ def build_wave_scenario(
                 res=float(stats.get("res") or 0),
                 element_res=float(stats.get("elementDmgRes") or 0),
                 weight=max(0, int(stats.get("massLevel") or 0)),
+                block_weight=max(1, int(stats.get("blockCnt") or 1)),
+                unblockable=any("unblockable" in name for name in immunity_names),
                 static_body=bool(raw.get("staticBody")),
                 no_displace=no_displace,
                 unbalance_immune=unbalance_immune,

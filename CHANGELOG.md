@@ -51,7 +51,8 @@
 - 位移：按官方 `受力等级 = 力度 − 重量` 与推拉距离表实现方向推、径向推、反向推与拉到面前；接入温蒂 S1/S2/S3、野鬃 S2、歌蕾蒂娅 S1/S2、山 S3、圣聆初雪 S1、寒檀 S1。
 - 位移后续：2D 身体位置与地形 `terrain` 碰撞；撞墙/撞人停止并眩晕，斜向推拉会尝试贴墙/绕体滑动；位移后路径重算与回到路径；失衡状态打断移动/攻击；方向角修正；拉拽停止半径；位移伤害字段。
 - 温蒂 S3 移动创伤：按真实 `value × dist × 移动格数` 每 0.066 秒结算真实伤害，结束补最后一次；接入 `rupture:applied` / `rupture:tick`。
-- 位移免疫：`no_displace` / `noDisplace`、浮空、`staticBody`、`unbalance_immune`；免位移记录 `displace:immune`，静态刚体只获得 0.1 秒失衡下限。传送与路径改写明确不实现。
+- 位移免疫：`no_displace` / `noDisplace`、浮空、`staticBody`、`unbalance_immune`；免位移记录 `displace:immune`，静态刚体只获得 0.1 秒失衡下限。
+- 阻挡体系：使用真实 `blockCnt` 作为敌人 `block_weight`，按重量扣减干员阻挡容量；地面碰撞半径 0.7071、空中 0.8944；`unblockable`、眩晕/睡眠/恐惧/浮空会释放阻挡；阻挡者死亡/眩晕时释放。传送与路径改写明确不实现。
 
 ### Changed
 

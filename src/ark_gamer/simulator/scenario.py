@@ -346,6 +346,8 @@ class SimEnemy(SchemaModel):
     res: float = Field(default=0, ge=0, le=100)
     element_res: float = Field(default=0, ge=0, le=100)
     weight: int = Field(default=0, ge=0)
+    block_weight: int = Field(default=1, ge=0)
+    unblockable: bool = False
     static_body: bool = False
     no_displace: bool = False
     unbalance_immune: bool = False

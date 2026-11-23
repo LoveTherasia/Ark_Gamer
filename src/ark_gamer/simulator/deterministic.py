@@ -823,8 +823,10 @@ def _consume_skill(state: _OperatorState) -> None:
 
 
 def _release_excess_blocked(state: _OperatorState) -> None:
-    while state.blocked and len(state.blocked) > max(0, state.block):
+    used = sum(max(1, enemy.spec.block_weight) for enemy in state.blocked)
+    while state.blocked and used > max(0, state.block):
         enemy = state.blocked.pop()
+        used -= max(1, enemy.spec.block_weight)
         enemy.blocked_by = None
 
 
@@ -2822,19 +2824,37 @@ class DeterministicBattleSimulator:
                     continue
                 if _enemy_disabled(enemy, time_s):
                     continue
-                tile = _current_tile(enemy)
+                if enemy.spec.unblockable:
+                    continue
                 for operator in operators:
                     if operator.hp <= 0 or operator.block <= 0:
                         continue
                     if enemy.spec.flying and not operator.spec.block_fly:
                         continue
-                    if operator.spec.position.key() != tile.key():
+                    tile = _current_tile(enemy)
+                    radius = 0.8944 if enemy.spec.flying else 0.7071
+                    if (
+                        math.hypot(
+                            tile.row - operator.spec.position.row,
+                            tile.col - operator.spec.position.col,
+                        )
+                        > radius
+                    ):
                         continue
-                    if len(operator.blocked) >= operator.block:
+                    used = sum(max(1, held.spec.block_weight) for held in operator.blocked)
+                    if used + max(1, enemy.spec.block_weight) > operator.block:
                         continue
                     enemy.blocked_by = operator
                     operator.blocked.append(enemy)
                     break
+
+            for operator in operators:
+                for held in list(operator.blocked):
+                    if _enemy_disabled(held, time_s) or held.spec.unblockable:
+                        release(held)
+                if _operator_disabled(operator, time_s):
+                    for held in list(operator.blocked):
+                        release(held)
 
             for operator in list(operators):
                 if operator.hp <= 0:

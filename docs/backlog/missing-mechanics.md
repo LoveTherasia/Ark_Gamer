@@ -98,7 +98,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-01`, `SIM-03`
   - 上游依据：SIM.md §1.2；PRTS 阻挡半径/阻挡机制
-  - 当前状态：同格相遇 + block 数量；已解析真实 massLevel 重量等级与 staticBody，并用于攻城手目标排序和推拉位移；已接入 noDisplace/浮空位移免疫；仍没有碰撞半径、blockWeight、空中阻挡、不可阻挡、睡眠/恐惧释放。
+  - 当前状态：已实现地面 0.7071 / 空中 0.8944 碰撞半径、真实 blockWeight（敌人 blockCnt）按重量扣减、空中阻挡、unblockable/眩晕/睡眠/恐惧/浮空释放，以及阻挡者死亡/眩晕释放；已解析 massLevel/staticBody，并用于攻城手索敌、推拉位移和 noDisplace/浮空位移免疫。仍缺 blockRadiusScale 倍率、碰撞边界贴合和部分特殊不可阻挡数据。
   - 验收：
     - [ ] 地面阻挡半径 0.7071，空中 0.8944 × 倍率
     - [ ] blockWeight 与 blockCnt 正确扣减
