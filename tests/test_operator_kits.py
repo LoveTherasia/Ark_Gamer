@@ -17,6 +17,10 @@ ACT3_DATA = ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "
 ACT2_DATA = ROOT / ".external" / "Stronghold-Protocol" / "data"
 
 
+def _has_stronghold_data(path: Path) -> bool:
+    return (path / "config.json").is_file() and (path / "chess.json").is_file()
+
+
 def _operator(
     char_id: str,
     *,
@@ -324,10 +328,6 @@ def test_indigo_binds_and_frostl_slows() -> None:
     assert "status:slow" in result.applied_effects
 
 
-@pytest.mark.skipif(
-    not ACT3_DATA.exists(),
-    reason="Stronghold 0.4.0 data is not installed",
-)
 def test_gravel_hits_twice_for_half_damage() -> None:
     operator = _operator("char_237_gravel", atk=100)
     result, _ = _run(operator, _enemy(hp=1000), seconds=0.1)
@@ -482,6 +482,10 @@ def test_ghost_s2_keeps_one_hp_then_self_stuns() -> None:
     assert not any("operator lost" in warning for warning in result.warnings)
 
 
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_DATA),
+    reason="Stronghold 0.4.0 data is not installed",
+)
 def test_real_act3_data_keys_kits_by_char_id() -> None:
     data = load_stronghold_data(ACT3_DATA)
     branch = make_operator(data, "chess_char_1_01_a", GridPosition(row=9, col=5))
@@ -496,7 +500,7 @@ def test_real_act3_data_keys_kits_by_char_id() -> None:
 
 
 @pytest.mark.skipif(
-    not ACT2_DATA.exists(),
+    not _has_stronghold_data(ACT2_DATA),
     reason="Stronghold data is not installed",
 )
 def test_old_version_reusing_chess_id_does_not_get_a_kit() -> None:
@@ -507,7 +511,7 @@ def test_old_version_reusing_chess_id_does_not_get_a_kit() -> None:
 
 
 @pytest.mark.skipif(
-    not ACT3_DATA.exists(),
+    not _has_stronghold_data(ACT3_DATA),
     reason="Stronghold 0.4.0 data is not installed",
 )
 def test_every_registered_kit_runs_in_a_real_act3_scenario() -> None:
