@@ -252,9 +252,9 @@ status:unbalance
 ## 6. 测试
 
 ```text
-pytest: 268 passed
+pytest: 277 passed
 ruff check: All checks passed
-ruff format --check: 146 files already formatted
+ruff format --check: 147 files already formatted
 mypy deterministic.py/battle_grid.py: Success
 ```
 

@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 30，partial 5，blocked 1，done 33
+- 状态：missing 26，partial 5，blocked 1，done 37
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -331,11 +331,11 @@ python scripts/backlog.py render
     - [ ] 传送门处理 disappear → wait → appear / 3 秒隐藏
     - [ ] 至少一个装置地图的端到端测试
 
-- [ ] **SIM-08 — 空中/地面、隐匿、迷彩、无敌、沉睡、不可选中**
-  - 状态：`missing` · 优先级：`P1` · 规模：`M` · 领域：`sim`
+- [x] **SIM-08 — 空中/地面、隐匿、迷彩、无敌、沉睡、不可选中**
+  - 状态：`done` · 优先级：`P1` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-07`, `SIM-13`
   - 上游依据：SIM.md §2、§3；targeting.js areaSelectable / canTargetEnemy
-  - 当前状态：只有 SimEnemy.flying 字段，移动阶段直接跳过飞行敌人；没有隐匿/迷彩/无敌/不可选中。
+  - 当前状态：普通攻击目标选择排除 untargetable / sleep / stealth / hidden；camou 只阻止普通攻击，AOE 可命中 camou；invulnerable 伤害为 0；浮空/地面目标选择沿用既有 fly/ground 过滤，并有 camou、untargetable 测试。
   - 验收：
     - [ ] FLY / 近地悬浮 / 浮空 / 缚地正确影响可选中和阻挡
     - [ ] stealth 只在被阻挡时被该阻挡者选中；camou 只挡普通攻击
@@ -364,11 +364,11 @@ python scripts/backlog.py render
     - [ ] 伤判钩子按优先级与获取顺序执行
     - [ ] 护盾和伤判均有测试
 
-- [ ] **SIM-12 — 治疗、禁疗、孤立与治疗选择**
-  - 状态：`missing` · 优先级：`P1` · 规模：`M` · 领域：`sim`
+- [x] **SIM-12 — 治疗、禁疗、孤立与治疗选择**
+  - 状态：`done` · 优先级：`P1` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-09`
   - 上游依据：SIM.md §4；professions.js 医疗分支
-  - 当前状态：没有治疗入口；干员/敌人不会治疗，也没有 noHeal / healFree / isolated。
+  - 当前状态：技能治疗、光环再生、zone 治疗三类入口已统一走治疗统计；Heal 候选排除 no_heal、isolated（自身除外）；healFree token 继续走 no_heal；治疗输出与承伤进入 unit_stats。新增 isolated 治疗测试。
   - 验收：
     - [ ] 支持普通/再生/恢复三类治疗入口
     - [ ] 医师/群愈师/链愈师/行医的基本选择规则
@@ -397,11 +397,11 @@ python scripts/backlog.py render
     - [ ] 爆发效果、爆发冷却、全 gauge 清零
     - [ ] 元素治疗 reduceElement 生效
 
-- [ ] **SIM-19 — 技能结束/手动关闭/阻回与操作冷却**
-  - 状态：`missing` · 优先级：`P1` · 规模：`M` · 领域：`sim`
+- [x] **SIM-19 — 技能结束/手动关闭/阻回与操作冷却**
+  - 状态：`done` · 优先级：`P1` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-17`
   - 上游依据：SIM.md §7.1 end()/op cooling
-  - 当前状态：技能到期只是时间戳失效，没有 onEnd、手动关闭、阻回或 3 秒操作冷却。
+  - 当前状态：技能到期/手动关闭/toggle/死亡结束均会触发 skill_end；skill_end 在 _revert_skill_stats 之前触发，mods/range 仍生效；MANUAL 技能结束后重新进入 3 秒操作冷却。新增 SimSkillAction 和手动结束测试。
   - 验收：
     - [ ] onEnd 在技能 mods/range 仍生效时运行
     - [ ] 手动关闭、toggle 关闭、死亡结束
@@ -573,11 +573,11 @@ python scripts/backlog.py render
     - [ ] 机密商店重复卡
     - [ ] draft 选择/奖励
 
-- [ ] **TEST-04 — 覆盖回归阈值与 unsupported 防增长**
-  - 状态：`missing` · 优先级：`P1` · 规模：`S` · 领域：`test`
+- [x] **TEST-04 — 覆盖回归阈值与 unsupported 防增长**
+  - 状态：`done` · 优先级：`P1` · 规模：`S` · 领域：`test`
   - 依赖：`DATA-01`, `DATA-02`
   - 上游依据：effect-coverage 报告
-  - 当前状态：报告可生成，但 CI 不阻止 unsupported 增长。
+  - 当前状态：新增 docs/backlog/coverage-baseline.json 与 CI 阈值测试：act3 unsupported keys/entries 不得高于基线，supported 不得低于基线；任何新增 unsupported 会直接失败。
   - 验收：
     - [ ] CI 读取 coverage JSON
     - [ ] unsupported 键/记录数不得增加

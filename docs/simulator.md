@@ -251,7 +251,7 @@ planner_mean_leaks: 0
 ## 9. 测试
 
 ```text
-268 passed
+277 passed
 ```
 
 覆盖：基本阻挡/击杀、block 容量导致漏怪、每回合生命损失封顶 10、无干员全漏、确定性重复结果、路径连续性、spawn 帧、帧顺序（spawn → DP → buff → enemy → ally → projectile → tick/release）、前摇帧对齐与中断、敌人索敌顺序（阻挡→taunt→最后部署）、敌方投射物命中、位移后静态地形回路径与下一帧阻挡、多地图官方/ fallback 路径、技能多目标/法术伤害/SP 充能、天赋/装备/盟约层数、装备自伤、真实 observation → 场景构建、真实数据回合倍率。

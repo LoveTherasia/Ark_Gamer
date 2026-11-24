@@ -56,6 +56,20 @@ def test_effect_coverage_classifies_known_and_unknown_keys(tmp_path: Path) -> No
 
 
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_act3_coverage_does_not_regress() -> None:
+    import json
+
+    baseline = json.loads(
+        (ROOT / "docs" / "backlog" / "coverage-baseline.json").read_text(encoding="utf-8")
+    )
+    summary = effect_coverage(ACT3_DATA)["summary"]
+    assert summary["unsupported_keys"] <= baseline["unsupported_keys"]
+    assert summary["unsupported_entries"] <= baseline["unsupported_entries"]
+    assert summary["supported_keys"] >= baseline["supported_keys"]
+    assert summary["supported_entries"] >= baseline["supported_entries"]
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
 def test_act3_effect_coverage_keeps_every_key_visible() -> None:
     report = effect_coverage(ACT3_DATA)
     summary = report["summary"]

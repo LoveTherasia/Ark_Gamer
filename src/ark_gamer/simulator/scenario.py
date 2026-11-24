@@ -231,6 +231,12 @@ class SimRedeployAction(SchemaModel):
     position: GridPosition | None = None
 
 
+class SimSkillAction(SchemaModel):
+    at_s: float = Field(default=0.0, ge=0)
+    operator_id: str = Field(min_length=1)
+    action: str = "end"
+
+
 class SimOperator(SchemaModel):
     uid: int | None = Field(default=None, ge=0)
     operator_id: str = Field(min_length=1)
@@ -300,6 +306,7 @@ class SimOperator(SchemaModel):
     on_hit_duration: float = Field(default=0.0, ge=0)
     on_hit_value: float = Field(default=0.0, ge=0)
     no_heal: bool = False
+    isolated: bool = False
     heal_mode: str = ""
     heal_count: int = Field(default=1, ge=1)
     heal_falloff: float = Field(default=1.0, ge=0, le=1)
@@ -426,6 +433,7 @@ class SimEnemy(SchemaModel):
     weight: int = Field(default=0, ge=0)
     block_weight: int = Field(default=1, ge=0)
     unblockable: bool = False
+    untargetable: bool = False
     static_body: bool = False
     no_displace: bool = False
     unbalance_immune: bool = False
@@ -440,6 +448,7 @@ class SimEnemy(SchemaModel):
     status_immunities: list[str] = Field(default_factory=list)
     stealth_duration: float = Field(default=0.0, ge=0)
     stealth_restore: float = Field(default=3.0, ge=0)
+    camou_duration: float = Field(default=0.0, ge=0)
     flying: bool = False
     channel_duration: float = Field(default=0.0, ge=0)
     spawn_at_s: float = Field(default=0, ge=0)
@@ -487,6 +496,7 @@ class SimScenario(SchemaModel):
     retreat_refund_ratio: float = Field(default=0.5, ge=0, le=1)
     retreat_actions: list[SimRetreatAction] = Field(default_factory=list)
     redeploy_actions: list[SimRedeployAction] = Field(default_factory=list)
+    skill_actions: list[SimSkillAction] = Field(default_factory=list)
     summon_placements: list[SimTokenPlacement] = Field(default_factory=list)
     auto_deploy_summons: bool = False
     notes: list[str] = Field(default_factory=list)

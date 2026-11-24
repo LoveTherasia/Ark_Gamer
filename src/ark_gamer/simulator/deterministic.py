@@ -493,14 +493,17 @@ def _enemy_hidden_from_targeting(
     enemy: _EnemyState,
     operator: _OperatorState,
     time_s: float,
+    *,
+    aoe: bool = False,
 ) -> bool:
     if enemy.blocked_by is operator:
         return False
-    return (
-        time_s + 1e-9 < enemy.stealth_until
-        or time_s + 1e-9 < enemy.camou_until
-        or time_s + 1e-9 < enemy.hidden_until
-    )
+    if enemy.spec.untargetable or time_s + 1e-9 < enemy.sleep_until:
+        return True
+    hidden = time_s + 1e-9 < enemy.stealth_until or time_s + 1e-9 < enemy.hidden_until
+    if not aoe:
+        hidden = hidden or time_s + 1e-9 < enemy.camou_until
+    return hidden
 
 
 def _enemy_damage_scale(enemy: _EnemyState, time_s: float) -> float:
@@ -803,6 +806,9 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         ),
         stealth_until=(
             spawn_at + frame_seconds(spec.stealth_duration) if spec.stealth_duration > 0 else -1.0
+        ),
+        camou_until=(
+            spawn_at + frame_seconds(spec.camou_duration) if spec.camou_duration > 0 else -1.0
         ),
         aura_next=spawn_at if spec.aura is not None else 0.0,
         damage_taken_mult=max(0.0, damage_taken_mult),
@@ -1545,6 +1551,7 @@ class DeterministicBattleSimulator:
         next_aggro = max((state.spec.aggro_seq for state in all_states), default=0) + 1
         retreat_applied: set[int] = set()
         redeploy_applied: set[int] = set()
+        skill_actions_applied: set[int] = set()
         token_respawns: list[tuple[float, str, SimTokenSpawn]] = []
         pending_enemy_spawns: list[tuple[float, SimEnemy, float, float, float, bool]] = []
         removed_this_tick: list[tuple[str, object]] = []
@@ -2265,6 +2272,14 @@ class DeterministicBattleSimulator:
                 for held in list(operator.blocked):
                     held.blocked_by = None
                 operator.blocked.clear()
+                if _skill_is_active(operator, time_s_state[0]):
+                    bus.emit(
+                        "skill_end",
+                        source=operator,
+                        skill=operator.skill,
+                        time=time_s_state[0],
+                    )
+                    combat_events.add(f"skill_end:death:{operator.spec.token_id}")
                 operators.remove(operator)
                 removed_this_tick.append(("token", operator))
                 combat_events.add(f"token:expire:{operator.spec.token_id}")
@@ -2290,6 +2305,14 @@ class DeterministicBattleSimulator:
             for held in list(operator.blocked):
                 held.blocked_by = None
             operator.blocked.clear()
+            if _skill_is_active(operator, time_s_state[0]):
+                bus.emit(
+                    "skill_end",
+                    source=operator,
+                    skill=operator.skill,
+                    time=time_s_state[0],
+                )
+                combat_events.add(f"skill_end:death:{operator.spec.operator_id}")
             operators.remove(operator)
             removed_this_tick.append(("operator", operator))
 
@@ -3843,7 +3866,12 @@ class DeterministicBattleSimulator:
                     continue
                 keys = {tile.key() for tile in _operator_range(operator, time_s)}
                 for ally in operators:
-                    if ally.hp > 0 and ally.spec.position.key() in keys and ally.hp < ally.max_hp:
+                    if (
+                        ally.hp > 0
+                        and not (ally.spec.isolated and ally is not operator)
+                        and ally.spec.position.key() in keys
+                        and ally.hp < ally.max_hp
+                    ):
                         ally.hp = min(ally.max_hp, ally.hp + amount)
                         record_token_healing(ally, amount)
                         record_unit_healing(operator, amount)
@@ -3936,6 +3964,8 @@ class DeterministicBattleSimulator:
                     if zone.regen_ratio > 0:
                         for ally in operators:
                             if ally.hp <= 0:
+                                continue
+                            if ally.spec.isolated and ally is not zone.source:
                                 continue
                             distance = math.hypot(
                                 ally.spec.position.row - zone.row,
@@ -4185,6 +4215,31 @@ class DeterministicBattleSimulator:
                         release(held)
 
             # Enemy tile index: _current_tile resolves positions on demand.
+            for index, action in enumerate(scenario.skill_actions):
+                if index in skill_actions_applied or time_s + 1e-9 < action.at_s:
+                    continue
+                skill_actions_applied.add(index)
+                operator_state = next(
+                    (
+                        state
+                        for state in operators
+                        if not state.spec.is_token and state.spec.operator_id == action.operator_id
+                    ),
+                    None,
+                )
+                if operator_state is None or operator_state.skill is None:
+                    continue
+                active = _skill_is_active(operator_state, time_s)
+                if action.action == "toggle" and not active:
+                    operator_state.sp = max(operator_state.sp, operator_state.skill.sp_cost)
+                    operator_state.cast_ready_at = 0.0
+                    continue
+                if active:
+                    operator_state.skill_until = time_s - 1e-9
+                    operator_state.skill_unlimited = False
+                    operator_state.ammo_remaining = 0
+                    operator_state.burst_pending = False
+                    combat_events.add(f"skill_end:manual:{action.operator_id}")
             # Allies: skill tick (activation, expiry, drain) then attacks.
             for operator in list(operators):
                 if operator.hp <= 0:
@@ -4225,6 +4280,8 @@ class DeterministicBattleSimulator:
                         record_unit_healing(operator, amount)
                         combat_events.add("talent:skill-end-heal")
                     _revert_skill_stats(operator)
+                    if operator.skill is not None and operator.skill.skill_type.upper() == "MANUAL":
+                        operator.cast_ready_at = time_s + 3.0
                     operator.ammo_remaining = 0
                     operator.skill_unlimited = False
                     operator.burst_pending = False
@@ -4341,6 +4398,7 @@ class DeterministicBattleSimulator:
                         if ally.hp > 0
                         and ally.hp + 1e-9 < ally.max_hp
                         and not ally.spec.no_heal
+                        and not (ally.spec.isolated and ally is not operator)
                         and ally.spec.position.key() in keys
                     ]
                     candidates.sort(key=lambda ally: ally.hp / max(1.0, ally.max_hp))
@@ -4385,7 +4443,12 @@ class DeterministicBattleSimulator:
                     if enemy.spawn_at <= time_s + 1e-9
                     and not (operator.spec.ground_only and enemy.spec.flying)
                     and (operator.spec.can_hit_fly is not False or not enemy.spec.flying)
-                    and not _enemy_hidden_from_targeting(enemy, operator, time_s)
+                    and not _enemy_hidden_from_targeting(
+                        enemy,
+                        operator,
+                        time_s,
+                        aoe=operator.spec.range_aoe,
+                    )
                     and any(tile.key() == _current_tile(enemy).key() for tile in attack_range)
                 ]
                 if not targets:

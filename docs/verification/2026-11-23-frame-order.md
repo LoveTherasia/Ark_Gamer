@@ -94,9 +94,9 @@ displace:repath-blocked
 ## 4. 验证
 
 ```text
-pytest: 268 passed
+pytest: 277 passed
 ruff check: All checks passed
-ruff format --check: 146 files already formatted
+ruff format --check: 147 files already formatted
 mypy simulator/data: Success
 ```
 

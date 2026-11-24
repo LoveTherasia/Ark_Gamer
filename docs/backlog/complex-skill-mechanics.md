@@ -22,7 +22,7 @@
 版本：act3autochess@V3_1
 Kit 注册：141 / 143
 排除：酒神 char_1042_phatm2、可露希尔 char_4228_closur
-pytest：268 passed
+pytest：277 passed
 全流程：14 回合，life_remaining=951
 ```
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from ark_gamer.schemas.common import GridPosition
-from ark_gamer.schemas.simulation import SimulationOutcome
+from ark_gamer.schemas.simulation import SimulationOutcome, UnitStats
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
 from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.scenario import (
@@ -19,6 +19,7 @@ from ark_gamer.simulator.scenario import (
     SimRetreatAction,
     SimScenario,
     SimSkill,
+    SimSkillAction,
 )
 
 
@@ -1065,6 +1066,123 @@ def test_operator_projectile_fizzles_when_target_dies_in_flight() -> None:
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert "projectile:operator:arrow" in result.applied_effects
     assert "projectile:fizzle" in result.applied_effects
+
+
+def test_isolated_ally_is_not_healed_by_others() -> None:
+    healer = _operator(hp=1000, atk=100, block=0, col=1, interval=0.5)
+    healer.operator_id = "healer"
+    healer.heal_mode = "single"
+    ally = _operator(hp=1000, atk=0, block=0, col=2, interval=100)
+    ally.operator_id = "ally"
+    ally.taunt = 5
+    ally.isolated = True
+    enemy = _enemy(
+        hp=10000,
+        atk=100,
+        range_radius=3,
+        apply_way="RANGED",
+        speed=0,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)],
+    )
+    scenario = SimScenario(
+        scenario_id="isolated-heal",
+        life=5,
+        max_time_s=1.0,
+        operators=[healer, ally],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    stats = {stats.unit_id: stats for stats in result.unit_stats}
+    assert stats.get("operator:healer", UnitStats(unit_id="operator:healer")).healing == 0
+    assert stats["operator:ally"].damage_taken > 0
+
+
+def test_camouflage_blocks_normal_attack_but_not_aoe() -> None:
+    normal = _operator(hp=1000, atk=100, block=0, col=1, interval=100)
+    camou = _enemy(
+        hp=1000,
+        enemy_id="camou",
+        speed=0,
+        camou_duration=10,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    visible = _enemy(
+        hp=1000,
+        enemy_id="visible",
+        speed=0,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)],
+    )
+    scenario = SimScenario(
+        scenario_id="camou-normal",
+        life=5,
+        max_time_s=0.05,
+        operators=[normal],
+        enemies=[camou, visible],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.damage_by_type.get("phys", 0.0) > 0
+    assert result.unit_stats
+    stats = {item.unit_id: item for item in result.unit_stats}
+    assert stats.get("enemy:camou", UnitStats(unit_id="enemy:camou")).damage_taken == 0
+
+    aoe = _operator(hp=1000, atk=100, block=0, col=1, interval=100)
+    aoe.range_aoe = True
+    aoe_scenario = SimScenario(
+        scenario_id="camou-aoe",
+        life=5,
+        max_time_s=0.05,
+        operators=[aoe],
+        enemies=[camou.model_copy(deep=True), visible.model_copy(deep=True)],
+    )
+    aoe_result = DeterministicBattleSimulator().simulate_scenario(aoe_scenario)
+    aoe_stats = {item.unit_id: item for item in aoe_result.unit_stats}
+    assert aoe_stats["enemy:camou"].damage_taken > 0
+
+
+def test_untargetable_enemy_is_not_selected() -> None:
+    enemy = _enemy(
+        hp=1000,
+        speed=0,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    enemy.untargetable = True
+    scenario = SimScenario(
+        scenario_id="untargetable-enemy",
+        life=5,
+        max_time_s=0.1,
+        operators=[_operator(hp=1000, atk=100, block=0, col=1, interval=100)],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.damage_by_type.get("phys", 0.0) == 0
+
+
+def test_manual_skill_end_action() -> None:
+    operator = _operator(hp=1000, atk=10, block=0, col=1, interval=100)
+    operator.skills = [
+        SimSkill(
+            skill_id="manual",
+            name="manual",
+            duration=10,
+            sp_cost=0,
+            init_sp=0,
+            sp_type="INCREASE_WITH_TIME",
+            runtime_kind="duration",
+            skill_type="MANUAL",
+            active=True,
+        )
+    ]
+    enemy = _enemy(hp=10000, speed=0, path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)])
+    scenario = SimScenario(
+        scenario_id="manual-skill-end",
+        life=5,
+        max_time_s=0.3,
+        operators=[operator],
+        enemies=[enemy],
+        skill_actions=[SimSkillAction(at_s=0.1, operator_id="op", action="end")],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "skill_end:manual:op" in result.applied_effects
 
 
 def test_default_tick_is_one_thirtieth() -> None:
