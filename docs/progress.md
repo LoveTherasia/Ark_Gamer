@@ -111,9 +111,9 @@
 ```text
 pytest: 222 passed
 ruff check: All checks passed
-ruff format --check: 137 files already formatted
+ruff format --check: 138 files already formatted
 mypy (simulator/data modules): Success
-远程 main: 7fc7f43
+远程 main: c5b474c（本轮代码基线）
 ```
 
 本地检查全部通过；GitHub Actions 结果需在远端运行完成后确认。

@@ -89,7 +89,7 @@ displace:repath-blocked
 ```text
 pytest: 222 passed
 ruff check: All checks passed
-ruff format --check: 137 files already formatted
+ruff format --check: 138 files already formatted
 mypy simulator/data: Success
 ```
 
