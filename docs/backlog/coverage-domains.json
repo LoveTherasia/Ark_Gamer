@@ -3,16 +3,15 @@
     "keys": 1309,
     "entries": 5517,
     "supported_keys": 297,
-    "partial_keys": 156,
-    "unsupported_keys": 856,
+    "partial_keys": 455,
+    "unsupported_keys": 557,
     "supported_entries": 2383,
-    "partial_entries": 853,
-    "unsupported_entries": 2281
+    "partial_entries": 1572,
+    "unsupported_entries": 1562
   },
   "domains": {
     "animation": {
-      "unsupported": 68,
-      "partial": 21
+      "partial": 89
     },
     "band": {
       "unsupported": 43
@@ -21,8 +20,7 @@
       "unsupported": 61
     },
     "damage": {
-      "partial": 112,
-      "unsupported": 651
+      "partial": 763
     },
     "element": {
       "partial": 65,

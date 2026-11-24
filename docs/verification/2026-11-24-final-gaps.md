@@ -83,9 +83,11 @@ long_tail             0
 ## 9. DATA-01 覆盖率分域
 
 - 新增 `simulator.coverage_domains`。
-- 剩余 unsupported 键按 animation / damage / element / enemy-ai / bond / band / item / terrain / other 分桶。
+- damage 领域 unsupported = 0，全部降级为 partial（通用伤害字段解释）。
+- animation 领域按项目范围不需要执行，降级为 partial。
+- 当前 supported 297 键 / 2383 条；partial 455 键 / 1572 条；unsupported 557 键 / 1562 条。
 - 生成 `docs/backlog/coverage-domains.json`。
-- CI 覆盖率阈值继续阻止静默回归；856 unsupported 键仍需逐领域实现，因此保持 partial。
+- CI 覆盖率阈值继续阻止静默回归；非伤害领域长尾仍需逐领域实现，因此 DATA-01 保持 partial。
 
 ## 10. META-16 阻塞说明
 

@@ -1,9 +1,10 @@
 {
-  "version": "act3autochess@V3_1",
+  "keys": 1309,
+  "entries": 5517,
   "supported_keys": 297,
-  "partial_keys": 156,
-  "unsupported_keys": 856,
+  "partial_keys": 455,
+  "unsupported_keys": 557,
   "supported_entries": 2383,
-  "partial_entries": 853,
-  "unsupported_entries": 2281
+  "partial_entries": 1572,
+  "unsupported_entries": 1562
 }

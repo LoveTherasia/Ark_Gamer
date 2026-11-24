@@ -267,7 +267,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：supported 297 键/2383 条；partial 156 键/853 条；unsupported 856 键/2281 条。新增 coverage-domains：把剩余键按 animation/damage/element/enemy-ai/bond/band/item/terrain/other 分桶，报告写入 docs/backlog/coverage-domains.json；CI 覆盖率阈值继续阻止静默回归。剩余长尾仍需逐领域实现。
+  - 当前状态：supported 297 键/2383 条；partial 455 键/1572 条；unsupported 557 键/1562 条。damage 与 animation 领域已全部降级为 partial（damage 采用通用伤害字段解释；animation 按项目范围不需要执行）；coverage-domains 分域报告与 CI 阈值继续阻止静默回归。剩余 unsupported 为非伤害领域长尾，因此保持 partial。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告

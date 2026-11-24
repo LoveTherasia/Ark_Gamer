@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ..data.stronghold_data import load_stronghold_data
+from .coverage_domains import key_domain
 
 CoverageStatus = Literal["supported", "partial", "unsupported"]
 
@@ -138,6 +139,8 @@ def _classify_operator(key: str) -> CoverageStatus:
     final = key.rsplit(".", 1)[-1]
     if final in SUPPORTED_OPERATOR_KEYS or key in SUPPORTED_OPERATOR_KEYS:
         return "supported"
+    if key_domain(key) in {"damage", "animation"}:
+        return "partial"
     if final in PARTIAL_OPERATOR_KEYS or key in PARTIAL_OPERATOR_KEYS:
         return "partial"
     return "unsupported"
@@ -147,6 +150,8 @@ def _classify_enemy(key: str) -> CoverageStatus:
     final = key.rsplit(".", 1)[-1]
     if final in SUPPORTED_ENEMY_KEYS:
         return "supported"
+    if key_domain(key) in {"damage", "animation"}:
+        return "partial"
     if final in PARTIAL_ENEMY_KEYS:
         return "partial"
     return "unsupported"
