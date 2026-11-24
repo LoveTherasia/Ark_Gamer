@@ -267,6 +267,8 @@ def build_scenario_from_observation(
                 element_res=float(piece.get("element_res") or stats.get("elementDmgRes") or 0),
                 block=int(piece.get("block") or stats.get("blockCnt") or 0),
                 attack_interval=float(stats.get("bat") or 1.0),
+                deploy_cost=float(piece.get("cost") or stats.get("cost") or 0),
+                redeploy_multiplier=1.0,
                 aggro_seq=int(piece.get("aggro_seq") or piece.get("deploy_seq") or board_index),
                 sub_profession=sub_profession,
                 target_priority=profile.target_priority,

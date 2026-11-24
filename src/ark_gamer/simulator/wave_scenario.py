@@ -152,6 +152,8 @@ def make_operator(
         res=float(stats.get("res") or 0),
         block=int(stats.get("blockCnt") or 0),
         attack_interval=float(stats.get("bat") or 1),
+        deploy_cost=float(stats.get("cost") or 0),
+        redeploy_multiplier=1.0,
         sub_profession=sub_profession,
         target_priority=profile.target_priority,
         position_type=position_type,

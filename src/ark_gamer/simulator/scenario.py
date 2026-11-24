@@ -212,6 +212,17 @@ class SimTokenPlacement(SchemaModel):
     at_s: float = Field(default=0.0, ge=0)
 
 
+class SimRetreatAction(SchemaModel):
+    at_s: float = Field(default=0.0, ge=0)
+    operator_id: str = Field(min_length=1)
+
+
+class SimRedeployAction(SchemaModel):
+    at_s: float = Field(default=0.0, ge=0)
+    operator_id: str = Field(min_length=1)
+    position: GridPosition | None = None
+
+
 class SimOperator(SchemaModel):
     uid: int | None = Field(default=None, ge=0)
     operator_id: str = Field(min_length=1)
@@ -253,6 +264,8 @@ class SimOperator(SchemaModel):
     element_res: float = Field(default=0, ge=0, le=100)
     block: int = Field(default=0, ge=0)
     attack_interval: float = Field(default=1.0, gt=0)
+    deploy_cost: float = Field(default=0.0, ge=0)
+    redeploy_multiplier: float = Field(default=1.0, gt=0)
     taunt: int = Field(default=0, ge=0)
     aggro_seq: int = Field(default=0, ge=0)
     sub_profession: str = ""
@@ -453,6 +466,10 @@ class SimScenario(SchemaModel):
     dp_init: float = Field(default=10, ge=0)
     dp_per_sec: float = Field(default=1, ge=0)
     dp_max: float = Field(default=99, ge=0)
+    economy_enabled: bool = False
+    retreat_refund_ratio: float = Field(default=0.5, ge=0, le=1)
+    retreat_actions: list[SimRetreatAction] = Field(default_factory=list)
+    redeploy_actions: list[SimRedeployAction] = Field(default_factory=list)
     summon_placements: list[SimTokenPlacement] = Field(default_factory=list)
     auto_deploy_summons: bool = False
     notes: list[str] = Field(default_factory=list)

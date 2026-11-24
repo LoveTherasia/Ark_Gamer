@@ -1452,10 +1452,6 @@ class DeterministicBattleSimulator:
                     )
                 )
 
-        for operator in operators:
-            bus.emit("spawn", side="operator", unit=operator)
-            bus.emit("deploy", source=operator, time=0.0)
-
         rng = random.Random(seed)
         kills: dict[str, int] = {}
         leaks: dict[str, tuple[int, int]] = {}
@@ -1466,6 +1462,12 @@ class DeterministicBattleSimulator:
         life = scenario.life
         round_life_lost = 0
         dp = scenario.dp_init
+        dp_spent = 0.0
+        dp_refunded = 0.0
+        retreated: dict[str, _OperatorState] = {}
+        next_aggro = max((state.spec.aggro_seq for state in all_states), default=0) + 1
+        retreat_applied: set[int] = set()
+        redeploy_applied: set[int] = set()
         token_respawns: list[tuple[float, str, SimTokenSpawn]] = []
         pending_enemy_spawns: list[tuple[float, SimEnemy, float, float, float, bool]] = []
         removed_this_tick: list[tuple[str, object]] = []
@@ -1477,6 +1479,22 @@ class DeterministicBattleSimulator:
             "enemy skills and stun/freeze/sleep/fear are modeled; ally projectile flight, "
             "elements, map devices and animation timing are not"
         ]
+        if scenario.economy_enabled:
+            deployed = []
+            for operator in operators:
+                cost = max(0.0, operator.spec.deploy_cost)
+                if dp + 1e-9 < cost:
+                    combat_events.add(f"deploy:failed:{operator.spec.operator_id}")
+                    warnings.append(f"deploy failed (DP): {operator.spec.operator_id}")
+                    continue
+                dp -= cost
+                dp_spent += cost
+                combat_events.add(f"deploy:{operator.spec.operator_id}")
+                deployed.append(operator)
+            operators = deployed
+        for operator in operators:
+            bus.emit("spawn", side="operator", unit=operator)
+            bus.emit("deploy", source=operator, time=0.0)
 
         def operator_unit_stat(source: _OperatorState) -> UnitStats:
             key = (
@@ -2138,9 +2156,20 @@ class DeterministicBattleSimulator:
                     and operator.spec.respawn_time > 0
                     and operator.spec.token_spawn is not None
                 ):
+                    owner = next(
+                        (
+                            state
+                            for state in operators
+                            if not state.spec.is_token
+                            and state.spec.operator_id == operator.spec.owner_operator_id
+                        ),
+                        None,
+                    )
+                    multiplier = owner.spec.redeploy_multiplier if owner is not None else 1.0
                     token_respawns.append(
                         (
-                            time_s_state[0] + frame_seconds(operator.spec.respawn_time),
+                            time_s_state[0]
+                            + frame_seconds(operator.spec.respawn_time * multiplier),
                             operator.spec.owner_operator_id,
                             operator.spec.token_spawn.model_copy(update={"trigger": "respawn"}),
                         )
@@ -2175,6 +2204,83 @@ class DeterministicBattleSimulator:
             operator.blocked.clear()
             operators.remove(operator)
             removed_this_tick.append(("operator", operator))
+
+        def retreat_operator(operator_id: str, time_s: float) -> None:
+            nonlocal dp, dp_refunded
+            state = next(
+                (
+                    operator
+                    for operator in operators
+                    if not operator.spec.is_token and operator.spec.operator_id == operator_id
+                ),
+                None,
+            )
+            if state is None:
+                combat_events.add(f"retreat:missing:{operator_id}")
+                return
+            for token in list(operators):
+                if (
+                    token.spec.is_token
+                    and token.spec.remove_with_owner
+                    and token.spec.owner_operator_id == operator_id
+                ):
+                    remove_operator(token)
+            release_blocked = list(state.blocked)
+            for held in release_blocked:
+                held.blocked_by = None
+            state.blocked.clear()
+            if state in operators:
+                operators.remove(state)
+                removed_this_tick.append(("operator", state))
+            retreated[operator_id] = state
+            refund = max(0.0, state.spec.deploy_cost * scenario.retreat_refund_ratio)
+            applied = min(refund, max(0.0, scenario.dp_max - dp))
+            dp += applied
+            dp_refunded += applied
+            combat_events.add(f"retreat:{operator_id}")
+            bus.emit("retreat", source=state, time=time_s)
+
+        def redeploy_operator(
+            operator_id: str,
+            position: GridPosition | None,
+            time_s: float,
+        ) -> None:
+            nonlocal dp, dp_spent, next_aggro
+            state = retreated.pop(operator_id, None)
+            if state is None:
+                combat_events.add(f"redeploy:missing:{operator_id}")
+                return
+            cost = max(0.0, state.spec.deploy_cost * state.spec.redeploy_multiplier)
+            if dp + 1e-9 < cost:
+                retreated[operator_id] = state
+                combat_events.add(f"redeploy:failed:{operator_id}")
+                warnings.append(f"redeploy failed (DP): {operator_id}")
+                return
+            dp -= cost
+            dp_spent += cost
+            if position is not None:
+                state.spec.position = position
+            state.hp = state.max_hp
+            state.sp = 0.0
+            state.skill_until = -1.0
+            state.skill_unlimited = False
+            state.ammo_remaining = 0
+            state.burst_pending = False
+            state.skill_kit = None
+            state.skill_snapshot = None
+            state.stun_until = -1.0
+            state.freeze_until = -1.0
+            state.sleep_until = -1.0
+            state.fear_until = -1.0
+            state.silence_until = -1.0
+            state.disarm_until = -1.0
+            state.spec.aggro_seq = next_aggro
+            next_aggro += 1
+            state.summon_ready_done = False
+            operators.append(state)
+            combat_events.add(f"redeploy:{operator_id}")
+            bus.emit("spawn", side="operator", unit=state)
+            bus.emit("deploy", source=state, time=time_s)
 
         def handle_lethal(
             operator: _OperatorState,
@@ -3198,6 +3304,21 @@ class DeterministicBattleSimulator:
                 enemies.append(child)
                 bus.emit("spawn", side="enemy", unit=child)
                 combat_events.add(f"enemy:death-spawn:{spec.enemy_id}")
+            if scenario.economy_enabled:
+                for index, retreat_action in enumerate(scenario.retreat_actions):
+                    if index in retreat_applied or time_s + 1e-9 < retreat_action.at_s:
+                        continue
+                    retreat_applied.add(index)
+                    retreat_operator(retreat_action.operator_id, time_s)
+                for index, redeploy_action in enumerate(scenario.redeploy_actions):
+                    if index in redeploy_applied or time_s + 1e-9 < redeploy_action.at_s:
+                        continue
+                    redeploy_applied.add(index)
+                    redeploy_operator(
+                        redeploy_action.operator_id,
+                        redeploy_action.position,
+                        time_s,
+                    )
             for operator in list(operators):
                 if operator.spec.is_token or operator.summon_ready_done:
                     continue
@@ -4610,6 +4731,8 @@ class DeterministicBattleSimulator:
             leaks=leak_events,
             hp_lost=hp_lost,
             dp_final=round(dp, 6),
+            dp_spent=round(dp_spent, 6),
+            dp_refunded=round(dp_refunded, 6),
             surviving_enemies=len(enemies),
             damage_by_type={key: round(value, 6) for key, value in sorted(damage_by_type.items())},
             token_stats=sorted(token_stats.values(), key=lambda stats: stats.token_id),

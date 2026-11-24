@@ -14,6 +14,8 @@ from ark_gamer.simulator.scenario import (
     SimEnemyRebirth,
     SimEnemySkill,
     SimOperator,
+    SimRedeployAction,
+    SimRetreatAction,
     SimScenario,
 )
 
@@ -747,6 +749,62 @@ def test_result_tracks_healing_output() -> None:
     stats = {stats.unit_id: stats for stats in result.unit_stats}
     assert stats["operator:healer"].healing > 0
     assert stats["operator:ally"].damage_taken > 0
+
+
+def test_economy_charges_deploy_cost_and_fails_on_short_dp() -> None:
+    first = _operator(hp=1000, atk=0, block=0, col=1)
+    first.operator_id = "first"
+    first.deploy_cost = 6
+    second = _operator(hp=1000, atk=0, block=0, col=2)
+    second.operator_id = "second"
+    second.deploy_cost = 6
+    scenario = SimScenario(
+        scenario_id="deploy-cost",
+        life=5,
+        max_time_s=0.1,
+        operators=[first, second],
+        economy_enabled=True,
+        dp_init=10,
+        dp_per_sec=0,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.dp_spent == pytest.approx(6)
+    assert result.dp_final == pytest.approx(4)
+    assert "deploy:first" in result.events
+    assert "deploy:failed:second" in result.events
+
+
+def test_economy_retreat_and_redeploy() -> None:
+    operator = _operator(hp=1000, atk=0, block=0, col=1)
+    operator.operator_id = "op"
+    operator.deploy_cost = 10
+    operator.redeploy_multiplier = 1.2
+    enemy = _enemy(hp=10000, speed=0, path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)])
+    scenario = SimScenario(
+        scenario_id="retreat-redeploy",
+        life=5,
+        max_time_s=0.3,
+        operators=[operator],
+        enemies=[enemy],
+        economy_enabled=True,
+        dp_init=20,
+        dp_per_sec=0,
+        retreat_refund_ratio=0.5,
+        retreat_actions=[SimRetreatAction(at_s=0.1, operator_id="op")],
+        redeploy_actions=[
+            SimRedeployAction(
+                at_s=0.2,
+                operator_id="op",
+                position=GridPosition(row=0, col=2),
+            )
+        ],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "retreat:op" in result.events
+    assert "redeploy:op" in result.events
+    assert result.dp_spent == pytest.approx(22)
+    assert result.dp_refunded == pytest.approx(5)
+    assert result.dp_final == pytest.approx(3)
 
 
 def test_default_tick_is_one_thirtieth() -> None:

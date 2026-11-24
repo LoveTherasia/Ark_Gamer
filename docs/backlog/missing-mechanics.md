@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 30，partial 9，blocked 1，done 29
+- 状态：missing 30，partial 8，blocked 1，done 30
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -485,11 +485,11 @@ python scripts/backlog.py render
     - [ ] 飞行中目标死亡/位移处理
     - [ ] 至少 3 种弹道测试
 
-- [ ] **SIM-32 — DP、部署费、撤退与再部署**
-  - 状态：`partial` · 优先级：`P1` · 规模：`M` · 领域：`sim`
+- [x] **SIM-32 — DP、部署费、撤退与再部署**
+  - 状态：`done` · 优先级：`P1` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-01`
   - 上游依据：META.md §1；SIM.md §1 部署
-  - 当前状态：已从 waves.json 读取 dp.init/perSec/max，并在每帧 DP 阶段累积、封顶，结果输出 dp_final；仍没有部署费消耗、撤退返还与自动再部署。
+  - 当前状态：DP init/perSec/max 与 dp_final/dp_spent/dp_refunded 已实现。economy_enabled 时初始部署按真实 cost 扣费，DP 不足返回 deploy:failed:<id>；SimRetreatAction / SimRedeployAction 支持脚本化撤退、返还比例、再部署倍率和 aggroSeq 递增；token respawn 使用主人 redeploy_multiplier。手动召回/整备区 UI 仍按项目范围不实现。
   - 验收：
     - [ ] DP 初始/每秒/上限
     - [ ] 部署费、撤退返还、再部署倍率

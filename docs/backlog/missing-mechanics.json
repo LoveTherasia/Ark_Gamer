@@ -628,14 +628,14 @@
       "id": "SIM-32",
       "area": "sim",
       "title": "DP、部署费、撤退与再部署",
-      "status": "partial",
+      "status": "done",
       "priority": "P1",
       "size": "M",
       "deps": [
         "SIM-01"
       ],
       "upstream": "META.md §1；SIM.md §1 部署",
-      "current": "已从 waves.json 读取 dp.init/perSec/max，并在每帧 DP 阶段累积、封顶，结果输出 dp_final；仍没有部署费消耗、撤退返还与自动再部署。",
+      "current": "DP init/perSec/max 与 dp_final/dp_spent/dp_refunded 已实现。economy_enabled 时初始部署按真实 cost 扣费，DP 不足返回 deploy:failed:<id>；SimRetreatAction / SimRedeployAction 支持脚本化撤退、返还比例、再部署倍率和 aggroSeq 递增；token respawn 使用主人 redeploy_multiplier。手动召回/整备区 UI 仍按项目范围不实现。",
       "acceptance": [
         "DP 初始/每秒/上限",
         "部署费、撤退返还、再部署倍率",
