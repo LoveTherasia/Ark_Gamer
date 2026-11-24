@@ -68,6 +68,16 @@ DISPLACE_COLLISION_STUN = 0.5
 MAX_ROUND_LIFE_LOSS = 10
 # Enemy ranged shots use the upstream "enemy" projectile speed (tiles/s).
 ENEMY_PROJECTILE_SPEED = 10.0
+OPERATOR_PROJECTILE_SPEEDS: dict[str, float] = {
+    "arrow": 14.0,
+    "bolt": 11.0,
+    "bomb": 8.0,
+    "lob": 8.0,
+    "orb": 10.0,
+    "drone": 16.0,
+    "boomerang": 15.0,
+}
+BOOMERANG_RETURN_SPEED = 3.75
 
 
 @dataclass
@@ -292,6 +302,24 @@ class _Projectile:
     col: float
     speed: float = ENEMY_PROJECTILE_SPEED
     age: float = 0.0
+
+
+@dataclass
+class _OperatorProjectile:
+    source: _OperatorState
+    target: _EnemyState | None
+    row: float
+    col: float
+    speed: float
+    attack: float = 0.0
+    atk_scale: float = 1.0
+    damage_type: str = "phys"
+    active: bool = False
+    skill_kit: SkillKit | None = None
+    talent: Talent | None = None
+    returning: bool = False
+    return_to: _OperatorState | None = None
+    visual: str = "arrow"
 
 
 class _EventSet(set[str]):
@@ -2944,6 +2972,75 @@ class DeterministicBattleSimulator:
                     after_kill(source, target, time_s)
             return applied
 
+        def settle_operator_projectile(
+            projectile: _OperatorProjectile,
+            time_s: float,
+        ) -> None:
+            target = projectile.target
+            source = projectile.source
+            if target is None or target not in enemies or target.hp <= 0:
+                return
+            damage = _damage(
+                projectile.attack * projectile.atk_scale,
+                _enemy_defense(target, time_s),
+                target.res,
+                projectile.damage_type,
+                target.spec.element_res,
+            )
+            damage *= target.damage_taken_mult
+            damage *= _enemy_arts_fragile_scale(target, projectile.damage_type, time_s)
+            damage *= _enemy_damage_scale(target, time_s)
+            damage = cap_damage(target, damage)
+            damage_event = bus.emit(
+                "before_damage",
+                source=source,
+                target=target,
+                amount=damage,
+                damage_type=projectile.damage_type,
+            )
+            damage = 0.0 if damage_event.cancelled else float(damage_event.get("amount", damage))
+            applied = min(damage, max(0.0, target.hp))
+            target.hp -= applied
+            damage_by_type[projectile.damage_type] = (
+                damage_by_type.get(projectile.damage_type, 0.0) + applied
+            )
+            record_enemy_damage_taken(target, applied)
+            record_token_damage(source, applied)
+            combat_events.add(f"damage:{projectile.damage_type}")
+            bus.emit(
+                "damaged",
+                source=source,
+                target=target,
+                amount=applied,
+                damage_type=projectile.damage_type,
+            )
+            if target.hp <= 1e-9:
+                kill(target)
+                bus.emit("kill", source=source, target=target)
+                record_token_kill(source)
+                after_kill(source, target, time_s)
+            else:
+                if projectile.active and projectile.skill_kit is not None:
+                    for status in projectile.skill_kit.on_hit:
+                        _apply_status(
+                            target,
+                            status,
+                            time_s,
+                            rng,
+                            combat_events,
+                            source,
+                        )
+                if projectile.talent is not None:
+                    for status in projectile.talent.on_hit:
+                        _apply_status(
+                            target,
+                            status,
+                            time_s,
+                            rng,
+                            combat_events,
+                            source,
+                        )
+
         def counter_attack(
             source: _OperatorState,
             attacker: _EnemyState,
@@ -3192,6 +3289,7 @@ class DeterministicBattleSimulator:
 
         time_s_state = [0.0]
         projectiles: list[_Projectile] = []
+        operator_projectiles: list[_OperatorProjectile] = []
 
         def cancel_enemy_windup(enemy: _EnemyState) -> None:
             enemy.pending_target = None
@@ -4330,6 +4428,52 @@ class DeterministicBattleSimulator:
                         operator.ammo = max(0, operator.ammo - 1)
                         operator.last_attack_at = time_s
                         combat_events.add("trait:ammo")
+                    projectile_kind = operator.spec.projectile.lower()
+                    if (
+                        projectile_kind in OPERATOR_PROJECTILE_SPEEDS
+                        and len(selected) == 1
+                        and max_targets == 1
+                        and splash_radius <= 0
+                        and not operator.spec.range_aoe
+                        and operator.spec.chain_count <= 1
+                        and hit_times == 1
+                    ):
+                        target = selected[0]
+                        operator_projectiles.append(
+                            _OperatorProjectile(
+                                source=operator,
+                                target=target,
+                                row=operator.spec.position.row,
+                                col=operator.spec.position.col,
+                                speed=OPERATOR_PROJECTILE_SPEEDS[projectile_kind],
+                                attack=attack,
+                                atk_scale=atk_scale,
+                                damage_type=damage_type,
+                                active=active,
+                                skill_kit=skill_kit,
+                                talent=talent,
+                                visual=projectile_kind,
+                            )
+                        )
+                        combat_events.add(f"projectile:operator:{projectile_kind}")
+                        bus.emit(
+                            "projectile_fire",
+                            source=operator,
+                            target=target,
+                            visual=projectile_kind,
+                        )
+                        if (
+                            not active
+                            and skill is not None
+                            and skill.sp_type == "INCREASE_WHEN_ATTACK"
+                        ):
+                            _gain_sp(operator, 1.0, time_s)
+                        if active and operator.ammo_remaining > 0:
+                            operator.ammo_remaining -= 1
+                        if operator.burst_pending:
+                            operator.burst_pending = False
+                        operator.next_attack += frame_seconds(_current_interval(operator, time_s))
+                        continue
                     for target in selected:
                         for _ in range(hit_times):
                             if target not in enemies:
@@ -4780,6 +4924,75 @@ class DeterministicBattleSimulator:
 
             # Rates are display-only in the upstream loop; no state to settle here.
             # Projectiles: homing enemy shots move after allies act and settle on arrival.
+            for operator_projectile in list(operator_projectiles):
+                if operator_projectile.returning:
+                    return_to = operator_projectile.return_to
+                    if return_to is None or return_to not in operators:
+                        operator_projectiles.remove(operator_projectile)
+                        continue
+                    delta_row = return_to.spec.position.row - operator_projectile.row
+                    delta_col = return_to.spec.position.col - operator_projectile.col
+                    distance = math.hypot(delta_row, delta_col)
+                    step = operator_projectile.speed * dt
+                    if distance <= step:
+                        operator_projectiles.remove(operator_projectile)
+                        combat_events.add("projectile:return")
+                    else:
+                        operator_projectile.row += delta_row / distance * step
+                        operator_projectile.col += delta_col / distance * step
+                    continue
+                projectile_target = operator_projectile.target
+                if (
+                    projectile_target is None
+                    or projectile_target not in enemies
+                    or projectile_target.hp <= 0
+                ):
+                    operator_projectiles.remove(operator_projectile)
+                    combat_events.add("projectile:fizzle")
+                    if operator_projectile.visual == "boomerang":
+                        operator_projectiles.append(
+                            _OperatorProjectile(
+                                source=operator_projectile.source,
+                                target=None,
+                                row=operator_projectile.row,
+                                col=operator_projectile.col,
+                                speed=BOOMERANG_RETURN_SPEED,
+                                returning=True,
+                                return_to=operator_projectile.source,
+                                visual="boomerang",
+                            )
+                        )
+                    continue
+                tile = _current_tile(projectile_target)
+                delta_row = tile.row - operator_projectile.row
+                delta_col = tile.col - operator_projectile.col
+                distance = math.hypot(delta_row, delta_col)
+                step = operator_projectile.speed * dt
+                if distance <= step:
+                    operator_projectiles.remove(operator_projectile)
+                    combat_events.add(f"projectile:impact:{operator_projectile.visual}")
+                    bus.emit(
+                        "projectile_hit",
+                        source=operator_projectile.source,
+                        target=projectile_target,
+                    )
+                    settle_operator_projectile(operator_projectile, time_s)
+                    if operator_projectile.visual == "boomerang":
+                        operator_projectiles.append(
+                            _OperatorProjectile(
+                                source=operator_projectile.source,
+                                target=None,
+                                row=operator_projectile.row,
+                                col=operator_projectile.col,
+                                speed=BOOMERANG_RETURN_SPEED,
+                                returning=True,
+                                return_to=operator_projectile.source,
+                                visual="boomerang",
+                            )
+                        )
+                else:
+                    operator_projectile.row += delta_row / distance * step
+                    operator_projectile.col += delta_col / distance * step
             for projectile in list(projectiles):
                 shot_target: _OperatorState = projectile.target
                 if shot_target not in operators or shot_target.hp <= 0:

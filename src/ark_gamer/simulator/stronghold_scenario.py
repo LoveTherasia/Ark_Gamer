@@ -274,6 +274,11 @@ def build_scenario_from_observation(
                 target_priority=profile.target_priority,
                 position_type=str(chess_record.get("position") or "MELEE").upper(),
                 block_radius_scale=float(chess_record.get("blockRadiusScale") or 1.0),
+                projectile=str(
+                    chess_record.get("projectile")
+                    or (piece.get("projectile") if isinstance(piece, dict) else None)
+                    or "none"
+                ).lower(),
                 hit_times=profile.hit_times,
                 splash_radius=profile.splash_radius,
                 splash_ratio=profile.splash_ratio,

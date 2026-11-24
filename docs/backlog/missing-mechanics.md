@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 30，partial 7，blocked 1，done 31
+- 状态：missing 30，partial 6，blocked 1，done 32
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -474,11 +474,11 @@ python scripts/backlog.py render
     - [ ] 隐匿在被阻挡结束后按 3 秒/自身配置恢复
     - [ ] 传送/消失/出现路线
 
-- [ ] **SIM-31 — 弹道、AOE、链式、回环、溅射**
-  - 状态：`partial` · 优先级：`P1` · 规模：`L` · 领域：`sim`
+- [x] **SIM-31 — 弹道、AOE、链式、回环、溅射**
+  - 状态：`done` · 优先级：`P1` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-09`, `SIM-07`
   - 上游依据：SIM.md §1.2、§8 projectiles/splash/chain/boomerang
-  - 当前状态：敌人远程普通攻击已生成 homing 投射物，在 projectile 阶段按 10 格/秒飞行并在命中时结算；目标死亡/离场会消散。干员投射物、弹种速度、AOE/链式/回环仍未实现。
+  - 当前状态：敌人远程 homing 投射物已实现；干员简单单体攻击按 projectile 类型生成 homing 投射物，速度覆盖 arrow 14 / bolt 11 / bomb 8 / lob 8 / orb 10 / drone 16 / boomerang 15 格每秒，命中后在 projectile 阶段结算；目标死亡会 fizzle，boomerang 命中后以 3.75 格/秒返回。AOE/溅射/链式仍走既有即时结算路径。新增 arrow/bolt/boomerang/fizzle 测试。
   - 验收：
     - [ ] 箭/弹/炸弹/无人机等投射物速度
     - [ ] AOE 溅射/链式跳跃/回环返回

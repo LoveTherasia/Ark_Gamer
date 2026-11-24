@@ -982,6 +982,91 @@ def test_stealth_restore_after_block_ends() -> None:
     assert restored[-1] > 3.0
 
 
+def test_operator_arrow_projectile_hits_after_flight() -> None:
+    operator = _operator(hp=1000, atk=100, block=0, col=1, interval=100)
+    operator.projectile = "arrow"
+    enemy = _enemy(
+        hp=1000,
+        speed=0,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)],
+    )
+    scenario = SimScenario(
+        scenario_id="arrow-projectile",
+        life=5,
+        max_time_s=0.3,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "projectile:operator:arrow" in result.applied_effects
+    assert "projectile:impact:arrow" in result.applied_effects
+    assert result.damage_by_type.get("phys", 0.0) > 0
+
+
+def test_operator_bolt_projectile_hits_after_flight() -> None:
+    operator = _operator(hp=1000, atk=100, block=0, col=1, interval=100)
+    operator.projectile = "bolt"
+    operator.damage_type = "arts"
+    enemy = _enemy(
+        hp=1000,
+        speed=0,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)],
+    )
+    scenario = SimScenario(
+        scenario_id="bolt-projectile",
+        life=5,
+        max_time_s=0.3,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "projectile:impact:bolt" in result.applied_effects
+    assert result.damage_by_type.get("arts", 0.0) > 0
+
+
+def test_operator_boomerang_returns_after_hit() -> None:
+    operator = _operator(hp=1000, atk=100, block=0, col=1, interval=100)
+    operator.projectile = "boomerang"
+    enemy = _enemy(
+        hp=1000,
+        speed=0,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)],
+    )
+    scenario = SimScenario(
+        scenario_id="boomerang-projectile",
+        life=5,
+        max_time_s=1.0,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "projectile:impact:boomerang" in result.applied_effects
+    assert "projectile:return" in result.applied_effects
+
+
+def test_operator_projectile_fizzles_when_target_dies_in_flight() -> None:
+    projectile_op = _operator(hp=1000, atk=1, block=0, col=1, interval=100)
+    projectile_op.projectile = "arrow"
+    finisher = _operator(hp=1000, atk=1000, block=0, row=0, col=2, interval=100)
+    finisher.operator_id = "finisher"
+    finisher.range_tiles = [GridPosition(row=0, col=3)]
+    enemy = _enemy(
+        hp=100,
+        speed=0,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)],
+    )
+    scenario = SimScenario(
+        scenario_id="projectile-fizzle",
+        life=5,
+        max_time_s=0.3,
+        operators=[projectile_op, finisher],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "projectile:operator:arrow" in result.applied_effects
+    assert "projectile:fizzle" in result.applied_effects
+
+
 def test_default_tick_is_one_thirtieth() -> None:
     scenario = SimScenario(scenario_id="tick", life=1)
     assert scenario.tick_s == pytest.approx(1.0 / 30.0)

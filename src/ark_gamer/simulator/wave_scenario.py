@@ -158,6 +158,7 @@ def make_operator(
         target_priority=profile.target_priority,
         position_type=position_type,
         block_radius_scale=float(raw.get("blockRadiusScale") or 1.0),
+        projectile=str(raw.get("projectile") or "none").lower(),
         hit_times=profile.hit_times,
         splash_radius=profile.splash_radius,
         splash_ratio=profile.splash_ratio,

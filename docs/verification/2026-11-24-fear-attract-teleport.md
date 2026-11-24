@@ -38,9 +38,9 @@ SIM-29：恐惧/诱导移动、隐匿恢复、传送/消失/出现。
 ## 3. 验证
 
 ```text
-pytest: 262 passed
+pytest: 266 passed
 ruff check: All checks passed
-ruff format --check: 144 files already formatted
+ruff format --check: 145 files already formatted
 mypy simulator/data: Success
 ```
 
@@ -48,7 +48,7 @@ mypy simulator/data: Success
 
 ```text
 真实生命 28：rounds_played=12 life_remaining=0
-压力生命 999：rounds_played=14 life_remaining=953
+压力生命 999：rounds_played=14 life_remaining=951
 ```
 
 测试：

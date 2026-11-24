@@ -272,6 +272,7 @@ class SimOperator(SchemaModel):
     target_priority: str = "progress"
     position_type: str = "MELEE"
     block_radius_scale: float = Field(default=1.0, gt=0)
+    projectile: str = "none"
     flying: bool = False
     stealth: bool = False
     hit_times: int = Field(default=1, ge=1)
