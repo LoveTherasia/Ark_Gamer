@@ -89,10 +89,13 @@ long_tail             0
 
 ## 10. META-16 阻塞说明
 
-- 本地 Room 与 `mcp_protocol` 已支持 `version` payload 和校验。
-- 但 bundled stronghold-mcp 的 `room.create` 协议只声明 `mode` / `difficulty` / `test` / `train`，不声明 `version`。
-- 当前没有可用的 0.4.0 规程服务器做端到端验证。
-- 因此 META-16 保持 blocked，并已记录证据。
+- 本地已启动 Stronghold 0.4.0：
+  - `SP_VERSIONS=act3autochess@V3_1`
+  - `room.create {mode:"solo", difficulty:"NORMAL", version:"act3autochess@V3_1"}` 返回 `ok`
+  - observation 返回 `room` / `seats` 结构
+- 但 bundled stronghold-mcp 的 `room.ready` / `room.start` 仍报 seat/readiness 错误，完整 0.4.0 回合未跑通。
+- 协议文档只声明 `mode` / `difficulty` / `test` / `train`，不声明 `version`。
+- 因此 META-16 保持 blocked，证据已记录。
 
 ## 11. 验证
 

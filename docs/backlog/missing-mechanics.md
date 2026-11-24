@@ -800,7 +800,7 @@ python scripts/backlog.py render
   - 状态：`blocked` · 优先级：`P3` · 规模：`M` · 领域：`meta`
   - 依赖：`META-14`, `OBS-02`
   - 上游依据：stronghold-mcp；shared/versions.js
-  - 当前状态：本地 Room 与 mcp_protocol 已支持 version payload 与校验；但 bundled stronghold-mcp protocol 的 room.create 仅声明 mode/difficulty/test/train，不声明 version，且当前无 0.4.0 规程服务器可做端到端验证，因此保持 blocked。
+  - 当前状态：本地 Stronghold 0.4.0 已启动，room.create {version: act3autochess@V3_1} 返回 ok；但 bundled stronghold-mcp 的 room.ready/room.start 流程仍报 seat/readiness 错误，且协议文档未声明 version 字段，完整 0.4.0 回合尚未跑通，因此保持 blocked。
   - 验收：
     - [ ] room.create 传 version
     - [ ] 规程 mode_single_5 房间可进
