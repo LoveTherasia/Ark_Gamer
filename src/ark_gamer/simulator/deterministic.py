@@ -197,6 +197,9 @@ class _EnemyState:
     interval: float
     max_hp: float
     spawn_announced: bool = False
+    rebirth_used: bool = False
+    unblockable_until: float = -1.0
+    aura_next: float = 0.0
     progress: float = 0.0
     row: float = 0.0
     col: float = 0.0
@@ -735,6 +738,7 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         stealth_until=(
             spawn_at + frame_seconds(spec.stealth_duration) if spec.stealth_duration > 0 else -1.0
         ),
+        aura_next=spawn_at if spec.aura is not None else 0.0,
         damage_taken_mult=max(0.0, damage_taken_mult),
         base_atk=spec.atk * atk_mult,
         base_defense=spec.defense * def_mult,
@@ -841,7 +845,7 @@ def _enemy_keeps_block(state: _EnemyState, time_s: float) -> bool:
     levitate and ``unblockable`` do.
     """
 
-    if state.spec.unblockable:
+    if state.spec.unblockable or time_s + 1e-9 < state.unblockable_until:
         return False
     return not (
         time_s + 1e-9 < state.sleep_until
@@ -1447,6 +1451,7 @@ class DeterministicBattleSimulator:
         round_life_lost = 0
         dp = scenario.dp_init
         token_respawns: list[tuple[float, str, SimTokenSpawn]] = []
+        pending_enemy_spawns: list[tuple[float, SimEnemy, float, float, float, bool]] = []
         removed_this_tick: list[tuple[str, object]] = []
         summon_ready: list[tuple[str, SimTokenSpawn]] = []
         summon_placements_applied: set[int] = set()
@@ -1878,7 +1883,146 @@ class DeterministicBattleSimulator:
                 combat_events.add("displace:pull")
             return moved
 
+        def enemy_spec_by_key(key: str) -> SimEnemy | None:
+            return next(
+                (
+                    spec
+                    for spec in [*scenario.enemies, *scenario.spawn_catalog]
+                    if spec.enemy_id == key
+                ),
+                None,
+            )
+
+        def spawn_enemy_child(
+            spec: SimEnemy,
+            parent: _EnemyState,
+            time_s: float,
+        ) -> _EnemyState:
+            child_spec = spec.model_copy(update={"path": parent.spec.path})
+            child = _make_enemy_state(child_spec, time_s)
+            child.row = parent.row
+            child.col = parent.col
+            child.progress = parent.progress
+            child.off_path = parent.off_path
+            child.spawn_announced = True
+            child.repath.clear()
+            child.repath_index = 0
+            child.repath_failed = False
+            enemies.append(child)
+            bus.emit("spawn", side="enemy", unit=child)
+            combat_events.add(f"enemy:death-spawn:{spec.enemy_id}")
+            return child
+
+        def apply_rebirth(enemy: _EnemyState, time_s: float) -> bool:
+            rebirth = enemy.spec.rebirth
+            if rebirth is None or enemy.rebirth_used:
+                return False
+            new_spec = enemy_spec_by_key(rebirth.key) if rebirth.key else enemy.spec
+            if new_spec is None:
+                return False
+            new_spec = new_spec.model_copy(update={"path": enemy.spec.path})
+            release(enemy)
+            enemy.spec = new_spec
+            enemy.max_hp = max(1.0, new_spec.hp)
+            enemy.hp = max(1.0, enemy.max_hp * rebirth.hp_ratio)
+            enemy.atk = new_spec.atk
+            enemy.defense = new_spec.defense
+            enemy.res = new_spec.res
+            enemy.speed = new_spec.speed
+            enemy.interval = max(0.05, new_spec.attack_interval)
+            enemy.base_atk = enemy.atk
+            enemy.base_defense = enemy.defense
+            enemy.base_res = enemy.res
+            enemy.base_speed = enemy.speed
+            enemy.base_interval = enemy.interval
+            enemy.base_max_hp = enemy.max_hp
+            enemy.base_damage_taken_mult = 1.0
+            enemy.damage_taken_mult = 1.0
+            enemy.skill_sp = [0.0 for _skill in new_spec.skills]
+            enemy.skill_next = [
+                time_s + frame_seconds(skill.init_cooldown) for skill in new_spec.skills
+            ]
+            enemy.stun_until = -1.0
+            enemy.freeze_until = -1.0
+            enemy.sleep_until = -1.0
+            enemy.fear_until = -1.0
+            enemy.silence_until = -1.0
+            enemy.disarm_until = -1.0
+            enemy.stealth_until = -1.0
+            enemy.camou_until = -1.0
+            enemy.groundbind_until = -1.0
+            enemy.palsy_until = -1.0
+            enemy.tremble_until = -1.0
+            enemy.taunt_until = -1.0
+            enemy.fragile_until = -1.0
+            enemy.fragile_scale = 0.0
+            enemy.slow_until = -1.0
+            enemy.slow_mult = 1.0
+            enemy.cold_until = -1.0
+            enemy.bind_until = -1.0
+            enemy.levitate_until = -1.0
+            enemy.atk_debuff_mult = 1.0
+            enemy.atk_debuff_until = -1.0
+            enemy.def_debuff_flat = 0.0
+            enemy.def_debuff_until = -1.0
+            enemy.dot_damage = 0.0
+            enemy.dot_until = -1.0
+            enemy.dot_source = None
+            enemy.rupture_until = -1.0
+            enemy.rupture_source = None
+            enemy.arts_fragile_value = 0.0
+            enemy.arts_fragile_until = -1.0
+            enemy.rebirth_used = True
+            enemy.invulnerable_until = time_s + frame_seconds(rebirth.invulnerable)
+            enemy.unblockable_until = time_s + 0.5 if rebirth.unblockable else -1.0
+            enemy.aura_next = time_s
+            combat_events.add(f"enemy:rebirth:{new_spec.enemy_id}")
+            bus.emit("enemy_rebirth", enemy=enemy, key=new_spec.enemy_id)
+            return True
+
         def kill(enemy: _EnemyState) -> None:
+            if enemy in enemies and apply_rebirth(enemy, time_s_state[0]):
+                return
+            if enemy in enemies and enemy.spec.death_explosion is not None:
+                explosion = enemy.spec.death_explosion
+                tile = _current_tile(enemy)
+                for operator in list(operators):
+                    if operator.hp <= 0:
+                        continue
+                    if (
+                        math.hypot(
+                            operator.spec.position.row - tile.row,
+                            operator.spec.position.col - tile.col,
+                        )
+                        <= explosion.radius + 1e-9
+                    ):
+                        damage_operator(
+                            enemy,
+                            operator,
+                            explosion.damage,
+                            explosion.damage_type,
+                            time_s_state[0],
+                        )
+                combat_events.add("enemy:death-explosion")
+            if enemy in enemies and enemy.spec.death_spawns:
+                for spawn in enemy.spec.death_spawns:
+                    child_spec = enemy_spec_by_key(spawn.key)
+                    if child_spec is None:
+                        continue
+                    for _ in range(spawn.count):
+                        if spawn.delay <= 0:
+                            spawn_enemy_child(child_spec, enemy, time_s_state[0])
+                        else:
+                            pending_enemy_spawns.append(
+                                (
+                                    time_s_state[0] + frame_seconds(spawn.delay),
+                                    child_spec.model_copy(update={"path": enemy.spec.path}),
+                                    enemy.row,
+                                    enemy.col,
+                                    enemy.progress,
+                                    enemy.off_path,
+                                )
+                            )
             release(enemy)
             if enemy in enemies:
                 enemies.remove(enemy)
@@ -2243,6 +2387,48 @@ class DeterministicBattleSimulator:
             if skill is not None and skill.sp_type == "INCREASE_WHEN_TAKEN_DAMAGE":
                 gain += 1.0
             _gain_sp(operator, gain, time_s)
+
+        def damage_operator(
+            source: _EnemyState | None,
+            target: _OperatorState,
+            amount: float,
+            damage_type: str,
+            time_s: float,
+        ) -> float:
+            if target not in operators or target.hp <= 0:
+                return 0.0
+            damage = _damage(
+                amount,
+                _operator_defense(target, time_s),
+                _operator_res(target, time_s),
+                damage_type,
+                target.spec.element_res,
+            )
+            damage *= _operator_damage_taken_mult(target)
+            damage_event = bus.emit(
+                "before_damage",
+                source=source,
+                target=target,
+                amount=damage,
+                damage_type=damage_type,
+            )
+            damage = 0.0 if damage_event.cancelled else float(damage_event.get("amount", damage))
+            hp_damage, absorbed = _absorb_shield(target, damage)
+            if absorbed > 0:
+                combat_events.add("shield:absorb")
+            target.hp -= hp_damage
+            bus.emit(
+                "damaged",
+                source=source,
+                target=target,
+                amount=hp_damage,
+                damage_type=damage_type,
+            )
+            if hp_damage > 0:
+                gain_sp_on_damage(target)
+            if target.hp <= 1e-9:
+                handle_lethal(target, source, time_s)
+            return hp_damage
 
         def choose_enemy_skill(
             enemy: _EnemyState,
@@ -2902,6 +3088,21 @@ class DeterministicBattleSimulator:
                     enemy.spawn_announced = True
                     bus.emit("spawn", side="enemy", unit=enemy)
                     combat_events.add("spawn:enemy")
+            for item in list(pending_enemy_spawns):
+                spawn_at, spec, row, col, progress, off_path = item
+                if time_s + 1e-9 < spawn_at:
+                    continue
+                pending_enemy_spawns.remove(item)
+                child_spec = spec.model_copy(update={"path": spec.path})
+                child = _make_enemy_state(child_spec, time_s)
+                child.row = row
+                child.col = col
+                child.progress = progress
+                child.off_path = off_path
+                child.spawn_announced = True
+                enemies.append(child)
+                bus.emit("spawn", side="enemy", unit=child)
+                combat_events.add(f"enemy:death-spawn:{spec.enemy_id}")
             for operator in list(operators):
                 if operator.spec.is_token or operator.summon_ready_done:
                     continue
@@ -3049,6 +3250,34 @@ class DeterministicBattleSimulator:
                     enemy.dot_damage = 0.0
                     enemy.dot_until = -1.0
                     enemy.dot_source = None
+            for enemy in list(enemies):
+                enemy_aura = enemy.spec.aura
+                if enemy_aura is None or enemy.hp <= 0:
+                    continue
+                guard = 0
+                while time_s + 1e-9 >= enemy.aura_next and guard < 16:
+                    guard += 1
+                    enemy.aura_next = round(enemy.aura_next + enemy_aura.interval, 10)
+                    for operator in list(operators):
+                        if operator.spec.flying and not enemy_aura.affects_flying:
+                            continue
+                        if operator.spec.stealth and not enemy_aura.affects_stealth:
+                            continue
+                        if (
+                            math.hypot(
+                                operator.spec.position.row - enemy.row,
+                                operator.spec.position.col - enemy.col,
+                            )
+                            <= enemy_aura.radius + 1e-9
+                        ):
+                            damage_operator(
+                                enemy,
+                                operator,
+                                enemy_aura.damage_per_sec * enemy_aura.interval,
+                                enemy_aura.damage_type,
+                                time_s,
+                            )
+                    combat_events.add("enemy:aura")
             for ally in operators:
                 ally.aura_atk_pct = 0.0
                 ally.aura_def_pct = 0.0

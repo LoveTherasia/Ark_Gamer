@@ -6,7 +6,15 @@ from ark_gamer.schemas.common import GridPosition
 from ark_gamer.schemas.simulation import SimulationOutcome
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
 from ark_gamer.simulator.hooks import HookBus
-from ark_gamer.simulator.scenario import SimEnemy, SimOperator, SimScenario
+from ark_gamer.simulator.scenario import (
+    SimEnemy,
+    SimEnemyAura,
+    SimEnemyDeathExplosion,
+    SimEnemyDeathSpawn,
+    SimEnemyRebirth,
+    SimOperator,
+    SimScenario,
+)
 
 
 def _operator(
@@ -514,6 +522,137 @@ def test_stealth_enemy_is_only_targeted_by_its_blocker() -> None:
     DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
     assert damaged
     assert damaged[0] == "visible"
+
+
+def test_enemy_rebirth_switches_form() -> None:
+    form1 = _enemy(hp=50, speed=0, path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)])
+    form1.rebirth = SimEnemyRebirth(key="form2", hp_ratio=0.5)
+    form2 = _enemy(
+        hp=50,
+        enemy_id="form2",
+        speed=0,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    scenario = SimScenario(
+        scenario_id="rebirth",
+        life=5,
+        max_time_s=1.0,
+        operators=[_operator(atk=100, interval=0.5)],
+        enemies=[form1],
+        spawn_catalog=[form2],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "enemy:rebirth:form2" in result.applied_effects
+    assert result.kills[0].count == 1
+
+
+def test_enemy_death_explosion_damages_operator() -> None:
+    enemy = _enemy(hp=10, speed=0, path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)])
+    enemy.death_explosion = SimEnemyDeathExplosion(radius=1, damage=100, damage_type="arts")
+    scenario = SimScenario(
+        scenario_id="death-explosion",
+        life=5,
+        max_time_s=0.2,
+        operators=[_operator(hp=1000, atk=100, interval=100)],
+        enemies=[enemy],
+    )
+    exploded: list[float] = []
+    bus = HookBus()
+
+    def on_damaged(event) -> None:
+        source = event.get("source")
+        spec = getattr(source, "spec", None)
+        if spec is not None and hasattr(spec, "enemy_id") and event["target"].hp < 1000:
+            exploded.append(float(event["amount"]))
+
+    bus.on("damaged", on_damaged)
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert "enemy:death-explosion" in result.applied_effects
+    assert exploded
+    assert exploded[0] > 0
+
+
+def test_enemy_death_spawns_children() -> None:
+    parent = _enemy(hp=10, speed=0, path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)])
+    parent.death_spawns = [SimEnemyDeathSpawn(key="child", count=2)]
+    child = _enemy(
+        hp=100,
+        enemy_id="child",
+        speed=0,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    scenario = SimScenario(
+        scenario_id="death-spawn",
+        life=5,
+        max_time_s=0.2,
+        operators=[_operator(atk=100, interval=100)],
+        enemies=[parent],
+        spawn_catalog=[child],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "enemy:death-spawn:child" in result.applied_effects
+    assert result.surviving_enemies == 2
+
+
+def test_enemy_aura_damages_operator_over_time() -> None:
+    enemy = _enemy(hp=1000, speed=0, path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)])
+    enemy.aura = SimEnemyAura(radius=1, damage_per_sec=100, interval=0.5)
+    scenario = SimScenario(
+        scenario_id="enemy-aura",
+        life=5,
+        max_time_s=1.0,
+        operators=[_operator(hp=1000, atk=0, interval=100)],
+        enemies=[enemy],
+    )
+    hp_at_end: list[float] = []
+    bus = HookBus()
+
+    def on_tick(event) -> None:
+        if event["time"] >= 0.9:
+            hp_at_end.append(event["operators"][0].hp)
+
+    bus.on("tick", on_tick)
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert "enemy:aura" in result.applied_effects
+    assert hp_at_end
+    assert hp_at_end[0] < 1000
+
+
+def test_enemy_aura_skips_flying_or_stealth_when_configured() -> None:
+    enemy = _enemy(hp=1000, speed=0, path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)])
+    enemy.aura = SimEnemyAura(
+        radius=3,
+        damage_per_sec=100,
+        interval=0.5,
+        affects_flying=False,
+        affects_stealth=False,
+    )
+    ground = _operator(hp=1000, atk=0, interval=100, row=0, col=1)
+    flyer = _operator(hp=1000, atk=0, interval=100, row=1, col=2)
+    flyer.flying = True
+    hidden = _operator(hp=1000, atk=0, interval=100, row=0, col=0)
+    hidden.stealth = True
+    scenario = SimScenario(
+        scenario_id="enemy-aura-filter",
+        life=5,
+        max_time_s=1.0,
+        operators=[ground, flyer, hidden],
+        enemies=[enemy],
+    )
+    hp_at_end: list[tuple[float, float, float]] = []
+    bus = HookBus()
+
+    def on_tick(event) -> None:
+        if event["time"] >= 0.9:
+            hp_at_end.append(tuple(op.hp for op in event["operators"]))
+
+    bus.on("tick", on_tick)
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert hp_at_end
+    ground_hp, flyer_hp, hidden_hp = hp_at_end[-1]
+    assert ground_hp < 1000
+    assert flyer_hp == 1000
+    assert hidden_hp == 1000
 
 
 def test_default_tick_is_one_thirtieth() -> None:

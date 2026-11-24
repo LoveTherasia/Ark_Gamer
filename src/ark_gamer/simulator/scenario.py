@@ -258,6 +258,8 @@ class SimOperator(SchemaModel):
     target_priority: str = "progress"
     position_type: str = "MELEE"
     block_radius_scale: float = Field(default=1.0, gt=0)
+    flying: bool = False
+    stealth: bool = False
     hit_times: int = Field(default=1, ge=1)
     splash_radius: float = Field(default=0.0, ge=0)
     splash_ratio: float = Field(default=1.0, ge=0, le=1)
@@ -351,6 +353,38 @@ class SimOperator(SchemaModel):
         return self
 
 
+class SimEnemyRebirth(SchemaModel):
+    """A form switch / rebirth triggered on lethal damage."""
+
+    key: str = ""
+    hp_ratio: float = Field(default=0.5, gt=0, le=1)
+    delay: float = Field(default=0.0, ge=0)
+    invulnerable: float = Field(default=0.0, ge=0)
+    unblockable: bool = Field(default=False)
+    clears_buffs: bool = True
+
+
+class SimEnemyDeathExplosion(SchemaModel):
+    radius: float = Field(default=1.0, gt=0)
+    damage: float = Field(default=0.0, ge=0)
+    damage_type: str = "arts"
+
+
+class SimEnemyDeathSpawn(SchemaModel):
+    key: str
+    count: int = Field(default=1, ge=1)
+    delay: float = Field(default=0.0, ge=0)
+
+
+class SimEnemyAura(SchemaModel):
+    radius: float = Field(default=1.0, gt=0)
+    damage_per_sec: float = Field(default=0.0, ge=0)
+    damage_type: str = "arts"
+    interval: float = Field(default=0.5, gt=0)
+    affects_flying: bool = True
+    affects_stealth: bool = True
+
+
 class SimEnemy(SchemaModel):
     enemy_id: str = Field(min_length=1)
     name: str = ""
@@ -385,6 +419,10 @@ class SimEnemy(SchemaModel):
     path: list[GridPosition] = Field(min_length=2)
     skills: list[SimEnemySkill] = Field(default_factory=list)
     talents: list[SimEffect] = Field(default_factory=list)
+    rebirth: SimEnemyRebirth | None = None
+    death_explosion: SimEnemyDeathExplosion | None = None
+    death_spawns: list[SimEnemyDeathSpawn] = Field(default_factory=list)
+    aura: SimEnemyAura | None = None
 
     @model_validator(mode="after")
     def _path_is_contiguous(self) -> SimEnemy:
@@ -402,6 +440,7 @@ class SimScenario(SchemaModel):
     tick_s: float = Field(default=1.0 / 30.0, gt=0)
     operators: list[SimOperator] = Field(default_factory=list)
     enemies: list[SimEnemy] = Field(default_factory=list)
+    spawn_catalog: list[SimEnemy] = Field(default_factory=list)
     # Optional ground-passability map: rows of "." (passable) / "#" (blocked).
     terrain: list[str] = Field(default_factory=list)
     melee_deployable_tiles: list[str] = Field(default_factory=list)

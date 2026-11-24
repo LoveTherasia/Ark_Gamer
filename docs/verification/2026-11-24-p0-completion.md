@@ -6,8 +6,8 @@ P0 24 项：
 
 ```text
 done     22
-partial   1  DATA-01 剩余 blackboard 键
-blocked   1  DATA-02 剩余敌人技能记录（依赖 SIM-26/27/28）
+partial   2  DATA-01 / DATA-02
+blocked   0
 ```
 
 总进度：
@@ -84,22 +84,16 @@ unsupported 856 键 / 2281 条
 不能在当前变更中诚实清零。
 
 ### DATA-02
-189 条敌人技能记录，93 可执行，96 不可执行。剩余记录主要依赖：
-
-- SIM-26 转阶段/形态切换；
-- SIM-27 死亡分裂/爆炸/召唤；
-- SIM-28 敌人光环/区域；
-- 传送/装置类内容。
-
-这些依赖仍为 partial/missing，因此 DATA-02 标记 `blocked`，不能在不实现依赖系统时
-声称清零。
+189 条敌人技能记录，93 可执行，96 不可执行。SIM-26/27/28 已完成，
+因此不再标记 blocked；剩余 96 条主要是传送、装置、特殊 AI 和独立形态逻辑，
+需要继续逐条接入。
 
 ## 4. 验证
 
 ```text
-pytest: 251 passed
+pytest: 256 passed
 ruff check: All checks passed
-ruff format --check: 140 files already formatted
+ruff format --check: 141 files already formatted
 mypy simulator/data: Success
 ```
 

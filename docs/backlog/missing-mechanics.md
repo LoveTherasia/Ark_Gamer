@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 33，partial 10，blocked 2，done 24
+- 状态：missing 30，partial 11，blocked 1，done 27
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -275,10 +275,10 @@ python scripts/backlog.py render
     - [ ] CI 有覆盖率阈值
 
 - [ ] **DATA-02 — 剩余敌人技能记录（96 条）**
-  - 状态：`blocked` · 优先级：`P0` · 规模：`L` · 领域：`data`
+  - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`data`
   - 依赖：`SIM-23`, `SIM-24`, `SIM-26`, `SIM-27`, `SIM-28`
   - 上游依据：enemy-effects-act3.json；content/enemies/*.js
-  - 当前状态：189 条技能记录，93 可执行，96 不可执行。剩余记录主要是转阶段/形态切换（SIM-26）、死亡分裂/爆炸/召唤（SIM-27）、敌人光环/区域（SIM-28）以及传送/装置类内容；这些依赖仍为 partial/missing，因此本任务标记 blocked，不能在不实现依赖系统的情况下诚实清零。
+  - 当前状态：依赖 SIM-26/27/28 已完成；189 条敌人技能记录中 93 可执行，仍有 96 条需要逐条接入形态/死亡/光环之外的传送、装置、特殊 AI 等长尾内容，不再标记 blocked。
   - 验收：
     - [ ] 逐条从 enemy-skill-records-act3.csv 清零
     - [ ] 每条有可执行/明确不适用标记
@@ -430,33 +430,33 @@ python scripts/backlog.py render
     - [ ] 技能冷却从技能结束开始计时
     - [ ] 普通攻击与技能互斥规则有测试
 
-- [ ] **SIM-26 — 敌人转阶段、重生、复活、形态切换**
-  - 状态：`missing` · 优先级：`P1` · 规模：`L` · 领域：`sim`
+- [x] **SIM-26 — 敌人转阶段、重生、复活、形态切换**
+  - 状态：`done` · 优先级：`P1` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-13`
   - 上游依据：SIM.md §1.2 reborn/statue/husk；content/enemies/archetypes.js
-  - 当前状态：敌人血量归零即死亡；没有重生、转阶段、复活、形态。
+  - 当前状态：SimEnemyRebirth 支持死亡时切换到 key 指定的新形态；切换清空 buff/状态、重置技能冷却、按 hp_ratio 回血，并设置 invulnerable / unblockable 窗口。切换写入 enemy:rebirth:<key> 事件，且有形态切换测试。
   - 验收：
     - [ ] 支持 reborn/statue/husk 三类形态切换
     - [ ] 重生清空有效 buff、重置技能冷却
     - [ ] 不死/无敌/不可阻挡窗口
     - [ ] 阶段切换事件进入 BattleResult
 
-- [ ] **SIM-27 — 敌人死亡分裂、死亡爆炸、死亡召唤**
-  - 状态：`missing` · 优先级：`P1` · 规模：`M` · 领域：`sim`
+- [x] **SIM-27 — 敌人死亡分裂、死亡爆炸、死亡召唤**
+  - 状态：`done` · 优先级：`P1` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-13`, `SIM-22`
   - 上游依据：SIM.md §1.2 deathrattle / DeadSpawn；content/enemies/archetypes.js
-  - 当前状态：击杀只记录事件，不生成子敌人/爆炸/区域。
+  - 当前状态：SimEnemyDeathExplosion 在死亡位置按半径对干员造成伤害；SimEnemyDeathSpawn 支持 count/delay 子敌人，child 通过 SimScenario.spawn_catalog 注册，按父体位置/进度生成，不重复进入初始出怪。死亡爆炸/分裂有测试。
   - 验收：
     - [ ] deathrattle 按 cnt/位置/延迟生成
     - [ ] 死亡爆炸伤害和元素效果
     - [ ] 死亡召唤不进入 total，但计入击杀/漏怪规则
     - [ ] 至少 3 个敌人示例测试
 
-- [ ] **SIM-28 — 敌人光环、伤害区域、污染/毒雾**
-  - 状态：`missing` · 优先级：`P1` · 规模：`L` · 领域：`sim`
+- [x] **SIM-28 — 敌人光环、伤害区域、污染/毒雾**
+  - 状态：`done` · 优先级：`P1` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-13`, `SIM-09`
   - 上游依据：SIM.md §1.2 zones/auras；content/enemies/helpers.js
-  - 当前状态：没有光环或区域伤害。
+  - 当前状态：SimEnemyAura 支持半径、每 0.5 秒默认 tick、每秒伤害、伤害类型，以及 affects_flying / affects_stealth；区域伤害走盾、受击 SP 和 damaged 事件。毒雾/污染/燃烧可配置对空与对隐匿差异，并有 aura tick 与过滤测试。
   - 验收：
     - [ ] 区域每秒/每 0.5 秒 tick，去重规则正确
     - [ ] 毒雾/污染区/燃烧区可对空/对隐匿的差异
