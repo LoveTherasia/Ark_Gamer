@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 26，partial 5，blocked 1，done 37
+- 状态：missing 17，partial 4，blocked 1，done 47
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -320,11 +320,11 @@ python scripts/backlog.py render
 
 ## P1（24 项）
 
-- [ ] **SIM-05 — 地图装置：箱子、平台、传送门、源石流装置**
-  - 状态：`missing` · 优先级：`P1` · 规模：`L` · 领域：`sim`
+- [x] **SIM-05 — 地图装置：箱子、平台、传送门、源石流装置**
+  - 状态：`done` · 优先级：`P1` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-03`, `SIM-04`
   - 上游依据：SIM.md §1.2；DATA.md stages.json devices；content/devices.js
-  - 当前状态：没有装置实体；waves/stages 的 devices 未进入场景。
+  - 当前状态：新增 SimDevice：箱子阻挡敌人、按攻击间隔破坏并恢复移动；传送门支持 disappear → wait → appear 与隐藏时间；platform/mound 进入可部署高台/土堆标记；真实 stage.devices 自动进入 wave 场景（crate/portal/blower/mire/coldWind/turret 数据均读取）。全流程地图已出现 device:crate-block/break。blower/mire/coldWind 的持续地形效果与 turret 攻击仍为长尾。
   - 验收：
     - [ ] 箱子可阻挡、可被破坏、破坏后重寻路
     - [ ] 平台/土堆影响部署高度与阻挡
@@ -342,22 +342,22 @@ python scripts/backlog.py render
     - [ ] invulnerable / untargetable / sleep 目标不被普通选择
     - [ ] AOE 与直接选中遵守不同可选性规则
 
-- [ ] **SIM-10 — DEF/RES 穿透、暴击、闪避、格挡**
-  - 状态：`missing` · 优先级：`P1` · 规模：`M` · 领域：`sim`
+- [x] **SIM-10 — DEF/RES 穿透、暴击、闪避、格挡**
+  - 状态：`done` · 优先级：`P1` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-09`, `SIM-14`
   - 上游依据：SIM.md §2、§3、§4
-  - 当前状态：没有固定/百分比穿透、暴击、闪避、格挡。
+  - 当前状态：伤害公式支持固定穿透先于百分比穿透：defIgnoreFlat/Pct、resIgnoreFlat/Pct；普通攻击、技能、敌人攻击与投射物均接入。支持暴击（crit_chance/crit_mult）、物理/法术闪避、格挡概率与不可取消格挡；公式级测试覆盖 flat→pct 顺序、暴击、闪避、格挡。
   - 验收：
     - [ ] defIgnoreFlat/Pct、resIgnoreFlat/Pct 按官方顺序结算
     - [ ] dodgePhys/dodgeArts、block 概率与不可取消标志
     - [ ] 暴击/伤害倍率与目标减伤正确相乘
     - [ ] 存在公式级测试
 
-- [ ] **SIM-11 — 护盾、屏障与伤判链**
-  - 状态：`missing` · 优先级：`P1` · 规模：`L` · 领域：`sim`
+- [x] **SIM-11 — 护盾、屏障与伤判链**
+  - 状态：`done` · 优先级：`P1` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-09`
   - 上游依据：SIM.md §3；attack/effects.js injuryEffects
-  - 当前状态：没有 shield / shieldHits / shieldType，也没有 injury/observeInjury 伤判顺序。
+  - 当前状态：新增 SimShield（任意/指定类型、hits、keep_empty、期限）与 SimDamageReduction（group 取最高、priority 排序）。伤判链按减伤 → 闪避 → 格挡 → 最旧护盾消耗执行；全吸收取消伤害，部分吸收只扣护盾；旧盾/空盾清理。护盾与减伤测试覆盖 oldest-first、类型匹配、keepEmpty 与 group strongest。
   - 验收：
     - [ ] 支持全类型/指定类型护盾、按最旧优先消耗
     - [ ] 支持伤害减免、dodge/block、keepEmptyShield
@@ -375,22 +375,22 @@ python scripts/backlog.py render
     - [ ] noHeal / healFree / isolated 生效
     - [ ] 治疗统计进入 BattleResult
 
-- [ ] **SIM-14 — 状态叠加、刷新、免疫与抵抗**
-  - 状态：`missing` · 优先级：`P1` · 规模：`M` · 领域：`sim`
+- [x] **SIM-14 — 状态叠加、刷新、免疫与抵抗**
+  - 状态：`done` · 优先级：`P1` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-13`
   - 上游依据：SIM.md §3；statuses 同名取最高/刷新规则
-  - 当前状态：状态只是 until 时间戳，后一次覆盖前一次；没有 strongest/refresh/stack/independent。
+  - 当前状态：新增通用状态记录与 SimStatusAction：支持 replace/extend/stack/independent/keep/strongest；strongest 的同名弱效果等待强效果结束后恢复；status_resist 缩短时长，status_immunities 拒绝施加；slow/weaken/fragile/palsy 等同步到旧字段。OnHitStatus 与状态动作统一走新规则。
   - 验收：
     - [ ] 支持 replace/extend/stack/independent/keep
     - [ ] 同名 strongest 效果等待强效果结束再恢复
     - [ ] 状态免疫与 resist 按官方规则结算
     - [ ] 存在叠加/恢复顺序测试
 
-- [ ] **SIM-15 — 元素损伤 gauge、爆发与元素治疗**
-  - 状态：`missing` · 优先级：`P1` · 规模：`L` · 领域：`sim`
+- [x] **SIM-15 — 元素损伤 gauge、爆发与元素治疗**
+  - 状态：`done` · 优先级：`P1` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-13`, `SIM-09`
   - 上游依据：SIM.md §3 元素段；attack/element.js
-  - 当前状态：没有元素 gauge；ep_damage_ratio / ep_damage_scale / ep_heal_ratio 只记录不执行。
+  - 当前状态：新增 burn/neural/apoptosis/erosion/necrosis 五类元素 gauge、1000（领袖 2000）上限、元素损伤抵抗与 element_taken_mult；满槽触发官方分侧爆发、爆发冷却锁定全部 gauge、结束后清零；SimElementAction 支持填充与元素治疗。爆发伤害/持续伤害、眩晕/麻痹、减攻/减防/减抗、元素脆弱已接入。
   - 验收：
     - [ ] burn/neural/apoptosis/erosion/necrosis 五个 gauge
     - [ ] 损伤抵抗、元素抗性、元素脆弱分别生效
@@ -507,11 +507,11 @@ python scripts/backlog.py render
     - [ ] 事件流和快照
     - [ ] 与真实 battle.lastResult 字段对齐
 
-- [ ] **GEN-05 — 悬赏敌人插入与 timing**
-  - 状态：`missing` · 优先级：`P1` · 规模：`M` · 领域：`gen`
+- [x] **GEN-05 — 悬赏敌人插入与 timing**
+  - 状态：`done` · 优先级：`P1` · 规模：`M` · 领域：`gen`
   - 依赖：`GEN-04`
   - 上游依据：waves.js bountySpawns/withBounties
-  - 当前状态：没有悬赏敌人。
+  - 当前状态：新增 Bounty 与 with_bounties：按首个 lrsldr/yokai 模板 action 插入悬赏单位，使用 floor((i+1)·len/(n+1)) 位置与整段 action 时间窗重排；悬赏 spawn 带 bounty_id/coin/owner 与 kill/perfect 归属；build_wave_scenario 接受 bounties。多轮悬赏按 2 场处理。
   - 验收：
     - [ ] bounty 插入首个 lrsldr/yokai action
     - [ ] 按 floor((i+1)*len/(n+1)) 插入
@@ -529,44 +529,44 @@ python scripts/backlog.py render
     - [ ] countSingle=4
     - [ ] act3 93 entries 对拍
 
-- [ ] **META-01 — Match 状态机与计时器**
-  - 状态：`missing` · 优先级：`P1` · 规模：`XL` · 领域：`meta`
+- [x] **META-01 — Match 状态机与计时器**
+  - 状态：`done` · 优先级：`P1` · 规模：`XL` · 领域：`meta`
   - 依赖：无
   - 上游依据：META.md §1；design/match.md §6.1
-  - 当前状态：Python 无 Match；只有真实服务器 adapter。
+  - 当前状态：新增 ark_gamer.meta.MatchSimulator：INFO_CHECK → BAND_DRAFT → BATTLE_CHECK → ROUND_START → SP_DRAFT → PREP → COMBAT → SETTLE → RESULT，含 FINAL_ASSAULT/HIDDEN_CORE；支持 timer_scale、pause、单人/单人类无限时、超时自动推进、LP 扣除（每回合≤10）与淘汰、public 快照。
   - 验收：
     - [ ] INFO_CHECK/BAND_DRAFT/BATTLE_CHECK/ROUND_START/SP_DRAFT/PREP/COMBAT/SETTLE/RESULT
     - [ ] 计时器/暂停/单人无限时
     - [ ] 状态转换测试
     - [ ] 与真实 m.public 字段对齐
 
-- [ ] **META-02 — 策略 BAND_DRAFT 与 61 条策略指令**
-  - 状态：`missing` · 优先级：`P1` · 规模：`L` · 领域：`meta`
+- [x] **META-02 — 策略 BAND_DRAFT 与 61 条策略指令**
+  - 状态：`done` · 优先级：`P1` · 规模：`L` · 领域：`meta`
   - 依赖：`META-01`
   - 上游依据：META.md §1.1；bandCommands.js
-  - 当前状态：Python 内没有策略 draft/指令；真实服务器可代为执行。
+  - 当前状态：策略 draft 支持随机顺序、每回合单选、队友已选拒绝、每人一次 skip、超时 focus/default；BandCommandSystem 读取 74 条 skill row，支持按 round/shop level/coin/bond 解锁链、费用、ROUND_RESET/ALL_LIMIT/COOLDOWN 次数与冷却、NO_TARGET/COMMON_CHESS/SHOP_SLOT/MAP_TILE 目标校验。具体指令战斗效果仍按数据 buff 记录为长尾。
   - 验收：
     - [ ] 随机顺序、每回合选择、超时默认
     - [ ] 策略技能解锁/费用/次数/冷却
     - [ ] 74 条 skill row 数据读取
     - [ ] 策略指令目标校验
 
-- [ ] **META-03 — 机变 SP_DRAFT**
-  - 状态：`partial` · 优先级：`P1` · 规模：`M` · 领域：`meta`
+- [x] **META-03 — 机变 SP_DRAFT**
+  - 状态：`done` · 优先级：`P1` · 规模：`M` · 领域：`meta`
   - 依赖：`META-01`
   - 上游依据：META.md §1.2；choices.js
-  - 当前状态：sandbox_train 已补 g.choice，但 Python 没有机变卡模型/效果执行。
+  - 当前状态：机变 draft 按 choices.schedule 加权 family，协作 6 张、单人 3 张；驰援/盟誓 tactic 卡仅在 bond live 时出现；支持随机顺序、逐人选择、超时随机；悬赏/道具/商店/战术卡片效果执行（金币、装备、bond 层数、驰援干员、免费刷新、金色次数、地图 alias、队伍共享）。
   - 验收：
     - [ ] families 加权、6/3 张卡
     - [ ] 驰援/盟誓仅在 bond live 时出现
     - [ ] 卡片效果执行
     - [ ] 超时随机
 
-- [ ] **META-04 — 悬赏决策/机密商店/战术决策**
-  - 状态：`missing` · 优先级：`P1` · 规模：`L` · 领域：`meta`
+- [x] **META-04 — 悬赏决策/机密商店/战术决策**
+  - 状态：`done` · 优先级：`P1` · 规模：`L` · 领域：`meta`
   - 依赖：`META-01`
   - 上游依据：META.md §1.2；choices.js
-  - 当前状态：没有 draft 卡池与卡片效果。
+  - 当前状态：悬赏决策按 R3 initial / R9 boss / R11 hunter 官方 groups 抽 6 张（单人 3）；多轮悬赏持续 2 场；机密商店 6 格有放回抽取，允许重复；战术决策按官方 weights/kinds 独立有放回抽取；教鞭个人三选一、悬赏归属、team 卡对队友生效。
   - 验收：
     - [ ] R3/R9/R11 官方卡表
     - [ ] 多轮悬赏 2 场

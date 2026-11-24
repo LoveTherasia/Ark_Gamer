@@ -35,6 +35,7 @@ from ..schemas.simulation import (
 from .hooks import HookBus
 from .kits import Dot, Kit, OnHitDebuff, OnHitStatus, SkillKit, Talent, build_kit
 from .scenario import (
+    SimDevice,
     SimEffect,
     SimEnemy,
     SimEnemySkill,
@@ -92,6 +93,59 @@ class _SkillSnapshot:
 
 
 @dataclass
+class _ShieldState:
+    amount: float
+    hits: int = 0
+    types: frozenset[str] = frozenset()
+    keep_empty: bool = False
+    until: float = -1.0
+    duration: float = 0.0
+    initial: float = 0.0
+    group: str = ""
+    seq: int = 0
+
+    def absorbs(self, damage_type: str) -> bool:
+        return not self.types or damage_type in self.types
+
+    def expired(self, time_s: float) -> bool:
+        return self.until >= 0 and time_s + 1e-9 >= self.until
+
+
+@dataclass
+class _StatusRecord:
+    key: str
+    until: float
+    value: float = 0.0
+    stacks: int = 1
+    seq: int = 0
+    refresh: str = "extend"
+    source: object | None = None
+
+
+@dataclass
+class _ElementDot:
+    target: object
+    element: str
+    amount: float
+    damage_type: str
+    until: float
+    next_tick: float
+    interval: float
+    source: object | None = None
+
+
+@dataclass
+class _DeviceState:
+    spec: SimDevice
+    hp: float
+    alive: bool = True
+    next_attack: float = 0.0
+    hidden_until: float = -1.0
+    portal_used: bool = False
+    portal_wait_until: float = -1.0
+
+
+@dataclass
 class _OperatorState:
     spec: SimOperator
     hp: float
@@ -130,6 +184,14 @@ class _OperatorState:
     shield_initial: float = 0.0
     shield_until: float = -1.0
     shield_duration: float = 0.0
+    shields: list[_ShieldState] = field(default_factory=list)
+    damage_reductions: list[tuple[float, frozenset[str], str, int, int]] = field(
+        default_factory=list
+    )
+    statuses: list[_StatusRecord] = field(default_factory=list)
+    element_gauges: dict[str, float] = field(default_factory=dict)
+    element_burst_until: float = -1.0
+    element_burst_element: str = ""
     aura_atk_pct: float = 0.0
     aura_def_pct: float = 0.0
     aura_aspd: float = 0.0
@@ -232,6 +294,14 @@ class _EnemyState:
     channel_until: float = -1.0
     next_attack: float = 0.0
     damage_taken_mult: float = 1.0
+    shields: list[_ShieldState] = field(default_factory=list)
+    damage_reductions: list[tuple[float, frozenset[str], str, int, int]] = field(
+        default_factory=list
+    )
+    statuses: list[_StatusRecord] = field(default_factory=list)
+    element_gauges: dict[str, float] = field(default_factory=dict)
+    element_burst_until: float = -1.0
+    element_burst_element: str = ""
     stun_until: float = -1.0
     freeze_until: float = -1.0
     sleep_until: float = -1.0
@@ -298,6 +368,10 @@ class _EnemyState:
     skill_sp: list[float] = field(default_factory=list)
     skill_next: list[float] = field(default_factory=list)
     blocked_by: _OperatorState | None = None
+    blocked_device: object | None = None
+    portal_until: float = -1.0
+    portal_row: float = -1.0
+    portal_col: float = -1.0
     pending_target: _OperatorState | None = None
     pending_strike_at: float = 0.0
 
@@ -351,6 +425,11 @@ def _damage(
     res: float,
     damage_type: str,
     element_res: float = 0.0,
+    *,
+    def_ignore_flat: float = 0.0,
+    def_ignore_pct: float = 0.0,
+    res_ignore_flat: float = 0.0,
+    res_ignore_pct: float = 0.0,
 ) -> float:
     if attack <= 0:
         return 0.0
@@ -359,8 +438,10 @@ def _damage(
     if damage_type == "elemental":
         return max(attack * (1.0 - element_res / 100.0), attack * 0.05)
     if damage_type == "arts":
-        return max(attack * (1.0 - res / 100.0), attack * 0.05)
-    return max(attack - defense, attack * 0.05)
+        effective_res = max(0.0, res - res_ignore_flat) * (1.0 - max(0.0, min(1.0, res_ignore_pct)))
+        return max(attack * (1.0 - min(100.0, effective_res) / 100.0), attack * 0.05)
+    effective_def = max(0.0, defense - def_ignore_flat) * (1.0 - max(0.0, min(1.0, def_ignore_pct)))
+    return max(attack - effective_def, attack * 0.05)
 
 
 def cap_damage(target: _EnemyState, amount: float) -> float:
@@ -396,6 +477,381 @@ def apply_source_less_damage(
     applied = min(amount, max(0.0, target.hp))
     target.hp -= applied
     return applied
+
+
+def _damage_types(types: tuple[str, ...] | list[str] | frozenset[str]) -> frozenset[str]:
+    return frozenset(str(item).lower() for item in types if str(item))
+
+
+def _shields_of(state: _OperatorState | _EnemyState) -> list[_ShieldState]:
+    return state.shields
+
+
+def _grant_shield(
+    state: _OperatorState | _EnemyState,
+    amount: float,
+    *,
+    types: tuple[str, ...] | list[str] = (),
+    hits: int = 0,
+    duration: float = 0.0,
+    keep_empty: bool = False,
+    group: str = "",
+    time_s: float = 0.0,
+) -> None:
+    """Append one shield layer; older layers are consumed first."""
+
+    if amount <= 0 and hits <= 0:
+        return
+    state.shields.append(
+        _ShieldState(
+            amount=max(0.0, amount),
+            hits=max(0, hits),
+            types=_damage_types(types),
+            keep_empty=keep_empty,
+            duration=max(0.0, duration),
+            until=time_s + duration if duration > 0 else -1.0,
+            initial=max(0.0, amount),
+            group=group,
+            seq=len(state.shields),
+        )
+    )
+    if isinstance(state, _OperatorState):
+        _sync_legacy_shield(state)
+
+
+def _sync_legacy_shield(state: _OperatorState) -> None:
+    total = sum(layer.amount for layer in state.shields)
+    state.shield = total
+    state.shield_initial = max([layer.initial for layer in state.shields], default=0.0)
+
+
+def _consume_shields(
+    state: _OperatorState | _EnemyState,
+    amount: float,
+    damage_type: str,
+    time_s: float,
+) -> tuple[float, float, bool]:
+    """Consume typed shields oldest-first. Returns (rest, absorbed, fully_absorbed)."""
+
+    if amount <= 0:
+        return amount, 0.0, False
+    rest = amount
+    absorbed = 0.0
+    for layer in list(state.shields):
+        if rest <= 1e-9:
+            break
+        if layer.expired(time_s):
+            state.shields.remove(layer)
+            continue
+        if not layer.absorbs(damage_type):
+            continue
+        if layer.hits > 0:
+            layer.hits -= 1
+            absorbed += rest
+            rest = 0.0
+            continue
+        if layer.amount <= 1e-9:
+            continue
+        take = min(layer.amount, rest)
+        layer.amount -= take
+        rest -= take
+        absorbed += take
+        if layer.amount <= 1e-9:
+            layer.amount = 0.0
+    while state.shields:
+        layer = state.shields[0]
+        if layer.keep_empty or layer.amount > 1e-9 or layer.hits > 0:
+            break
+        if layer.expired(time_s):
+            state.shields.pop(0)
+            continue
+        if layer.keep_empty:
+            break
+        state.shields.pop(0)
+    if isinstance(state, _OperatorState):
+        _sync_legacy_shield(state)
+    return rest, absorbed, rest <= 1e-9
+
+
+def _reduction_share(
+    state: _OperatorState | _EnemyState,
+    damage_type: str,
+    time_s: float,
+) -> float:
+    """Sum the strongest reduction of each named group (different groups stack)."""
+
+    strongest: dict[str, float] = {}
+    for value, types, group, seq, _priority in sorted(
+        state.damage_reductions,
+        key=lambda entry: (-entry[4], entry[3]),
+    ):
+        if types and damage_type not in types:
+            continue
+        name = group or f"anonymous:{seq}"
+        strongest[name] = max(strongest.get(name, 0.0), value)
+    return min(1.0, sum(strongest.values()))
+
+
+def _active_status_records(
+    state: _OperatorState | _EnemyState,
+    key: str,
+    time_s: float,
+) -> list[_StatusRecord]:
+    return [
+        record for record in state.statuses if record.key == key and time_s + 1e-9 < record.until
+    ]
+
+
+def _status_until(
+    state: _OperatorState | _EnemyState,
+    key: str,
+    time_s: float,
+) -> float:
+    return max(
+        (record.until for record in _active_status_records(state, key, time_s)),
+        default=-1.0,
+    )
+
+
+def _status_value(
+    state: _OperatorState | _EnemyState,
+    key: str,
+    time_s: float,
+    default: float = 0.0,
+) -> float:
+    records = _active_status_records(state, key, time_s)
+    return max((record.value for record in records), default=default)
+
+
+def _set_status_field(
+    state: _OperatorState | _EnemyState,
+    key: str,
+    until: float,
+    value: float,
+) -> None:
+    """Mirror a generic status record into the legacy per-status fields."""
+
+    simple = {
+        "stun": "stun_until",
+        "freeze": "freeze_until",
+        "sleep": "sleep_until",
+        "fear": "fear_until",
+        "silence": "silence_until",
+        "disarm": "disarm_until",
+        "levitate": "levitate_until",
+        "cold": "cold_until",
+        "bind": "bind_until",
+        "sluggish": "bind_until",
+        "invulnerable": "invulnerable_until",
+        "taunt": "taunt_until",
+        "groundbind": "groundbind_until",
+        "tremble": "tremble_until",
+    }
+    field_name = simple.get(key)
+    if field_name is not None and hasattr(state, field_name):
+        setattr(state, field_name, max(getattr(state, field_name), until))
+        return
+    if key == "slow":
+        if until > state.slow_until:
+            state.slow_until = until
+            state.slow_mult = value if 0 < value <= 1 else 1.0
+        else:
+            state.slow_mult = min(state.slow_mult, value if 0 < value <= 1 else 1.0)
+        return
+    if key == "weaken":
+        if isinstance(state, _EnemyState):
+            if getattr(state, "atk_debuff_until", -1.0) < until:
+                state.atk_debuff_mult = min(state.atk_debuff_mult, value)
+            else:
+                state.atk_debuff_mult = min(state.atk_debuff_mult, value)
+            state.atk_debuff_until = max(state.atk_debuff_until, until)
+        return
+    if key == "fragile":
+        if isinstance(state, _EnemyState):
+            state.fragile_scale = max(state.fragile_scale, value)
+            state.fragile_until = max(state.fragile_until, until)
+        return
+    if key == "palsy" and isinstance(state, _EnemyState):
+        state.palsy_until = max(state.palsy_until, until)
+        state.disarm_until = max(state.disarm_until, until)
+        return
+    if key == "stealth" and isinstance(state, _EnemyState):
+        state.stealth_until = max(state.stealth_until, until)
+        return
+    if key == "camou" and isinstance(state, _EnemyState):
+        state.camou_until = max(state.camou_until, until)
+
+
+def _status_immune(
+    target: _OperatorState | _EnemyState,
+    key: str,
+    requested_refresh: str,
+) -> bool:
+    if requested_refresh == "force":
+        return False
+    return key.lower() in {name.lower() for name in target.spec.status_immunities}
+
+
+def _apply_status_record(
+    target: _OperatorState | _EnemyState,
+    key: str,
+    duration: float,
+    time_s: float,
+    *,
+    value: float = 0.0,
+    refresh: str = "extend",
+    stacks: int = 1,
+    max_stacks: int = 1,
+    source: object | None = None,
+) -> bool:
+    """Apply one status using replace/extend/stack/independent/keep/strongest."""
+
+    key = key.lower()
+    refresh = (refresh or "extend").lower()
+    if duration <= 0:
+        return False
+    if _status_immune(target, key, refresh):
+        return False
+    resist = max(0.0, min(1.0, target.spec.status_resist))
+    duration *= 1.0 - resist
+    if duration <= 1e-9:
+        return False
+    same = [record for record in target.statuses if record.key == key]
+    active_same = _active_status_records(target, key, time_s)
+    if refresh == "keep" and active_same:
+        return False
+    if refresh == "independent":
+        limit = max(1, max_stacks)
+        if len(active_same) >= limit:
+            oldest = min(active_same, key=lambda record: record.seq)
+            oldest.until = time_s - 1e-9
+        target.statuses.append(
+            _StatusRecord(
+                key=key,
+                until=time_s + duration,
+                value=value,
+                stacks=max(1, stacks),
+                seq=len(target.statuses),
+                refresh=refresh,
+                source=source,
+            )
+        )
+    elif refresh == "stack" and active_same:
+        record = max(active_same, key=lambda item: item.until)
+        record.stacks = min(
+            max(record.stacks, max_stacks),
+            record.stacks + max(1, stacks),
+        )
+        record.until = time_s + duration
+        record.value = max(record.value, value)
+    elif refresh == "strongest":
+        for record in list(same):
+            if time_s + 1e-9 >= record.until:
+                target.statuses.remove(record)
+        strongest = max(active_same, key=lambda record: record.value, default=None)
+        wait = max(0.0, strongest.until - time_s) if strongest is not None else 0.0
+        if strongest is not None and value <= strongest.value + 1e-12:
+            # A weaker effect waits until the stronger one ends, then runs for its own duration.
+            until = time_s + wait + duration
+        else:
+            until = time_s + duration
+        target.statuses.append(
+            _StatusRecord(
+                key=key,
+                until=until,
+                value=value,
+                stacks=max(1, stacks),
+                seq=len(target.statuses),
+                refresh=refresh,
+                source=source,
+            )
+        )
+    elif refresh == "replace":
+        for record in same:
+            target.statuses.remove(record)
+        target.statuses.append(
+            _StatusRecord(
+                key=key,
+                until=time_s + duration,
+                value=value,
+                stacks=max(1, stacks),
+                seq=len(target.statuses),
+                refresh=refresh,
+                source=source,
+            )
+        )
+    elif active_same:
+        record = max(active_same, key=lambda item: item.until)
+        record.until = max(record.until, time_s + duration)
+        record.value = max(record.value, value)
+        record.stacks = max(record.stacks, max(1, stacks))
+    else:
+        target.statuses.append(
+            _StatusRecord(
+                key=key,
+                until=time_s + duration,
+                value=value,
+                stacks=max(1, stacks),
+                seq=len(target.statuses),
+                refresh=refresh,
+                source=source,
+            )
+        )
+    active = _active_status_records(target, key, time_s)
+    until = max((record.until for record in active), default=time_s + duration)
+    effective_value = value
+    if key in {"slow", "weaken", "fragile"}:
+        effective_value = max((record.value for record in active), default=value)
+    _set_status_field(target, key, until, effective_value)
+    return True
+
+
+def _expire_statuses(state: _OperatorState | _EnemyState, time_s: float) -> None:
+    expired = [record for record in state.statuses if time_s + 1e-9 >= record.until]
+    if not expired:
+        return
+    for record in expired:
+        state.statuses.remove(record)
+    # Restore each key from the strongest surviving record (a waiting weaker effect resumes here).
+    for key in {record.key for record in expired}:
+        active = _active_status_records(state, key, time_s)
+        if not active:
+            continue
+        value = max((record.value for record in active), default=0.0)
+        until = max(record.until for record in active)
+        _set_status_field(state, key, until, value)
+
+
+def _elemental_scale(
+    target: _OperatorState | _EnemyState,
+    damage_type: str,
+) -> float:
+    return target.spec.elemental_taken_mult if damage_type == "elemental" else 1.0
+
+
+def _attacker_penetration(
+    source: _OperatorState | _EnemyState | None,
+    *,
+    skill_kit: SkillKit | None = None,
+    talent: Talent | None = None,
+    active: bool = False,
+) -> tuple[float, float, float, float]:
+    """(def_flat, def_pct, res_flat, res_pct) from the source and its live skill."""
+
+    if source is None:
+        return 0.0, 0.0, 0.0, 0.0
+    spec = source.spec
+    def_flat = spec.def_ignore_flat
+    def_pct = spec.def_ignore_pct
+    res_flat = spec.res_ignore_flat
+    res_pct = spec.res_ignore_pct
+    if isinstance(source, _OperatorState):
+        if active and skill_kit is not None:
+            def_flat += skill_kit.def_ignore_flat
+            res_flat += skill_kit.res_ignore_flat
+        if talent is not None:
+            res_flat += talent.res_ignore_flat
+    return def_flat, def_pct, res_flat, res_pct
 
 
 def find_terrain_path(
@@ -742,15 +1198,34 @@ def _make_operator_state(spec: SimOperator) -> _OperatorState:
     state.sp += state.bonus_initial_sp
     if kit is not None and kit.talent.on_deploy_shield_ratio > 0:
         amount = state.max_hp * kit.talent.on_deploy_shield_ratio
-        state.shield = amount
-        state.shield_initial = amount
-        state.shield_duration = kit.talent.on_deploy_shield_duration
-        state.shield_until = (
-            frame_seconds(kit.talent.on_deploy_shield_duration)
-            if kit.talent.on_deploy_shield_duration > 0
-            else -1.0
+        _grant_shield(
+            state,
+            amount,
+            duration=frame_seconds(kit.talent.on_deploy_shield_duration),
+            time_s=0.0,
         )
         state.applied.append("talent:deploy-shield")
+    for shield in spec.shields:
+        _grant_shield(
+            state,
+            shield.amount,
+            types=shield.damage_types,
+            hits=shield.hits,
+            duration=frame_seconds(shield.duration),
+            keep_empty=shield.keep_empty,
+            group=shield.group,
+            time_s=0.0,
+        )
+    for index, reduction in enumerate(spec.damage_reductions):
+        state.damage_reductions.append(
+            (
+                reduction.value,
+                _damage_types(reduction.damage_types),
+                reduction.group,
+                index,
+                reduction.priority,
+            )
+        )
     if state.skill is not None:
         skill = state.skill
         if skill.max_charges > 1 and skill.sp_cost > 0:
@@ -791,7 +1266,7 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
     if aspd:
         interval /= max(0.1, 1.0 + aspd / 100.0)
     max_hp = spec.hp * hp_mult
-    return _EnemyState(
+    state = _EnemyState(
         spec=spec,
         spawn_at=spawn_at,
         hp=max_hp,
@@ -824,6 +1299,28 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         skill_sp=[0.0 for _ in spec.skills],
         skill_next=[spawn_at + skill.init_cooldown for skill in spec.skills],
     )
+    for shield in spec.shields:
+        _grant_shield(
+            state,
+            shield.amount,
+            types=shield.damage_types,
+            hits=shield.hits,
+            duration=frame_seconds(shield.duration),
+            keep_empty=shield.keep_empty,
+            group=shield.group,
+            time_s=spawn_at,
+        )
+    for index, reduction in enumerate(spec.damage_reductions):
+        state.damage_reductions.append(
+            (
+                reduction.value,
+                _damage_types(reduction.damage_types),
+                reduction.group,
+                index,
+                reduction.priority,
+            )
+        )
+    return state
 
 
 def _expire_enemy_buff(state: _EnemyState, time_s: float) -> None:
@@ -968,11 +1465,62 @@ def _active_kit(state: _OperatorState, time_s: float) -> SkillKit | None:
 
 
 def _absorb_shield(state: _OperatorState, damage: float) -> tuple[float, float]:
-    if state.shield <= 1e-9 or damage <= 0:
+    if damage <= 0:
         return damage, 0.0
-    absorbed = min(state.shield, damage)
-    state.shield -= absorbed
-    return damage - absorbed, absorbed
+    rest, absorbed, _ = _consume_shields(state, damage, "phys", 0.0)
+    return rest, absorbed
+
+
+def _incoming_injury(
+    target: _OperatorState | _EnemyState,
+    amount: float,
+    damage_type: str,
+    time_s: float,
+    rng: random.Random,
+    events: set[str],
+    *,
+    skill_kit: SkillKit | None = None,
+    talent: Talent | None = None,
+    ignore_dodge: bool = False,
+) -> tuple[float, float]:
+    """Official injury approximation: reductions -> dodge -> block -> oldest shields."""
+
+    if amount <= 0 or target.hp <= 0:
+        return 0.0, 0.0
+    reduction = _reduction_share(target, damage_type, time_s)
+    if reduction > 0:
+        amount = max(0.0, amount * (1.0 - reduction))
+        events.add("injury:reduction")
+    dmg_key = damage_type.lower()
+    if not ignore_dodge:
+        dodge = 0.0
+        if isinstance(target, _OperatorState):
+            dodge = target.spec.dodge
+            if dmg_key == "phys":
+                dodge = max(dodge, target.spec.dodge_phys)
+                if talent is not None:
+                    dodge = max(dodge, talent.physical_dodge)
+                if skill_kit is not None and _skill_is_active(target, time_s):
+                    dodge = max(dodge, skill_kit.dodge_phys)
+            elif dmg_key == "arts":
+                dodge = max(dodge, target.spec.dodge_arts)
+        else:
+            if dmg_key == "phys":
+                dodge = target.spec.dodge_phys
+            elif dmg_key == "arts":
+                dodge = target.spec.dodge_arts
+        if dodge > 0 and rng.random() < min(1.0, dodge):
+            events.add(f"dodge:{dmg_key}")
+            return 0.0, 0.0
+    block_chance = target.spec.block_chance
+    if block_chance > 0 and rng.random() < min(1.0, block_chance):
+        events.add("injury:block")
+        if not target.spec.block_uncancellable:
+            return 0.0, 0.0
+    rest, absorbed, _fully = _consume_shields(target, amount, damage_type, time_s)
+    if absorbed > 0:
+        events.add("shield:absorb")
+    return rest, absorbed
 
 
 def _apply_dot(
@@ -1070,28 +1618,30 @@ def _apply_status(
 ) -> None:
     if status.duration <= 0 or rng.random() >= max(0.0, min(1.0, status.chance)):
         return
-    duration = frame_seconds(status.duration) * max(0.0, 1.0 - target.spec.status_resist)
+    duration = frame_seconds(status.duration)
     key = status.key
     if key in target.spec.status_immunities:
         events.add(f"status:immune:{key}")
         return
+    value = status.value
     if key == "slow":
-        _apply_slow(target, time_s, duration, max(0.05, 1.0 - status.value))
-    elif key in {"bind", "sluggish"}:
-        target.bind_until = max(target.bind_until, time_s + duration)
-    elif key == "silence":
-        target.silence_until = max(target.silence_until, time_s + duration)
-    elif key == "stun":
-        target.stun_until = max(target.stun_until, time_s + duration)
-    elif key == "freeze":
-        target.freeze_until = max(target.freeze_until, time_s + duration)
-    elif key == "sleep":
-        target.sleep_until = max(target.sleep_until, time_s + duration)
-    elif key == "fear":
-        target.fear_until = max(target.fear_until, time_s + duration)
-        if source is not None:
-            target.fear_source_row = source.spec.position.row
-            target.fear_source_col = source.spec.position.col
+        value = max(0.05, 1.0 - status.value)
+    elif key == "weaken":
+        value = max(0.0, 1.0 - (status.value or 0.3))
+    applied = _apply_status_record(
+        target,
+        key,
+        duration,
+        time_s,
+        value=value,
+        refresh="extend",
+        source=source,
+    )
+    if not applied:
+        return
+    if key == "fear" and source is not None:
+        target.fear_source_row = source.spec.position.row
+        target.fear_source_col = source.spec.position.col
         target.fear_next_decision = time_s
     elif key == "attract":
         target.attract_until = max(target.attract_until, time_s + duration)
@@ -1101,38 +1651,6 @@ def _apply_status(
         else:
             target.attract_row = target.row
             target.attract_col = target.col
-    elif key == "disarm":
-        target.disarm_until = max(target.disarm_until, time_s + duration)
-    elif key == "cold":
-        target.cold_until = max(target.cold_until, time_s + duration)
-    elif key == "levitate":
-        target.levitate_until = max(target.levitate_until, time_s + duration)
-    elif key == "stealth":
-        target.stealth_until = max(target.stealth_until, time_s + duration)
-    elif key == "camou":
-        target.camou_until = max(target.camou_until, time_s + duration)
-    elif key == "invulnerable":
-        target.invulnerable_until = max(target.invulnerable_until, time_s + duration)
-    elif key == "groundbind":
-        target.groundbind_until = max(target.groundbind_until, time_s + duration)
-    elif key == "palsy":
-        target.palsy_until = max(target.palsy_until, time_s + duration)
-        target.disarm_until = max(target.disarm_until, time_s + duration)
-    elif key == "tremble":
-        target.tremble_until = max(target.tremble_until, time_s + duration)
-    elif key == "taunt":
-        target.taunt_until = max(target.taunt_until, time_s + duration)
-    elif key == "weaken":
-        target.atk_debuff_mult = min(
-            target.atk_debuff_mult,
-            max(0.0, 1.0 - (status.value or 0.3)),
-        )
-        target.atk_debuff_until = max(target.atk_debuff_until, time_s + duration)
-    elif key == "fragile":
-        target.fragile_scale = max(target.fragile_scale, status.value or 0.3)
-        target.fragile_until = max(target.fragile_until, time_s + duration)
-    else:
-        return
     events.add(f"status:{key}")
 
 
@@ -1324,7 +1842,8 @@ def _operator_res(state: _OperatorState, time_s: float) -> float:
     guard = 0.0
     if state.spec.guard_res_flat > 0 and not _skill_is_active(state, time_s):
         guard = state.spec.guard_res_flat
-    return min(100.0, state.res + guard + state.aura_res_flat)
+    burn_down = _status_value(state, "burn_res_down", time_s)
+    return max(0.0, min(100.0, state.res + guard + state.aura_res_flat - burn_down))
 
 
 def _target_damage_scale(source: _OperatorState, target: _EnemyState) -> float:
@@ -1471,10 +1990,12 @@ def _try_activate_skill(
         state.block = max(0, state.spec.block)
     if kit is not None and kit.shield_ratio > 0 and duration > 0:
         amount = state.max_hp * kit.shield_ratio
-        state.shield = max(state.shield, amount)
-        state.shield_initial = max(state.shield_initial, state.shield)
-        state.shield_duration = kit.shield_duration or duration
-        state.shield_until = time_s + frame_seconds(state.shield_duration)
+        _grant_shield(
+            state,
+            amount,
+            duration=frame_seconds(kit.shield_duration or duration),
+            time_s=time_s,
+        )
         state.applied.append("kit:shield")
     if kit is not None and kit.instant_heal_ratio > 0:
         state.hp = min(state.max_hp, state.hp + state.max_hp * kit.instant_heal_ratio)
@@ -1525,6 +2046,10 @@ class DeterministicBattleSimulator:
                     "operators deployed on non-deployable tiles: " + ", ".join(sorted(invalid))
                 )
         zones: list[_ZoneState] = []
+        devices: list[_DeviceState] = [
+            _DeviceState(spec=device, hp=device.hp) for device in scenario.devices if device.active
+        ]
+        element_dots: list[_ElementDot] = []
         enemies: list[_EnemyState] = []
         for enemy_spec in scenario.enemies:
             for index in range(enemy_spec.count):
@@ -1552,6 +2077,8 @@ class DeterministicBattleSimulator:
         retreat_applied: set[int] = set()
         redeploy_applied: set[int] = set()
         skill_actions_applied: set[int] = set()
+        status_actions_applied: set[int] = set()
+        element_actions_applied: set[int] = set()
         token_respawns: list[tuple[float, str, SimTokenSpawn]] = []
         pending_enemy_spawns: list[tuple[float, SimEnemy, float, float, float, bool]] = []
         removed_this_tick: list[tuple[str, object]] = []
@@ -2623,13 +3150,11 @@ class DeterministicBattleSimulator:
                     if stats is not None:
                         stats.deployed += 1
                     if spawn.shield_ratio > 0:
-                        state.shield = state.max_hp * spawn.shield_ratio
-                        state.shield_initial = state.shield
-                        state.shield_duration = spawn.shield_duration or 0.0
-                        state.shield_until = (
-                            time_s + frame_seconds(spawn.shield_duration)
-                            if spawn.shield_duration > 0
-                            else -1.0
+                        _grant_shield(
+                            state,
+                            state.max_hp * spawn.shield_ratio,
+                            duration=frame_seconds(spawn.shield_duration),
+                            time_s=time_s,
                         )
                     if spawn.ally_shield_ratio > 0:
                         shield_amount = owner.max_hp * spawn.ally_shield_ratio
@@ -2641,10 +3166,7 @@ class DeterministicBattleSimulator:
                                 ally.spec.position.col - tile.col,
                             )
                             if distance <= spawn.aura_radius + 1e-9:
-                                ally.shield = max(ally.shield, shield_amount)
-                                ally.shield_initial = max(ally.shield_initial, shield_amount)
-                                ally.shield_until = -1.0
-                                ally.shield_duration = 0.0
+                                _grant_shield(ally, shield_amount, time_s=time_s)
                     bus.emit("spawn", side="operator", unit=state)
                     bus.emit("deploy", source=state, time=time_s)
                     combat_events.add(f"token:spawn:{spawn.token_id}")
@@ -2712,8 +3234,13 @@ class DeterministicBattleSimulator:
                 _operator_res(target, time_s),
                 damage_type,
                 target.spec.element_res,
+                def_ignore_flat=(_attacker_penetration(source)[0] if source is not None else 0.0),
+                def_ignore_pct=(_attacker_penetration(source)[1] if source is not None else 0.0),
+                res_ignore_flat=(_attacker_penetration(source)[2] if source is not None else 0.0),
+                res_ignore_pct=(_attacker_penetration(source)[3] if source is not None else 0.0),
             )
             damage *= _operator_damage_taken_mult(target)
+            damage *= _elemental_scale(target, damage_type)
             damage_event = bus.emit(
                 "before_damage",
                 source=source,
@@ -2722,9 +3249,14 @@ class DeterministicBattleSimulator:
                 damage_type=damage_type,
             )
             damage = 0.0 if damage_event.cancelled else float(damage_event.get("amount", damage))
-            hp_damage, absorbed = _absorb_shield(target, damage)
-            if absorbed > 0:
-                combat_events.add("shield:absorb")
+            hp_damage, _absorbed = _incoming_injury(
+                target,
+                damage,
+                damage_type,
+                time_s,
+                rng,
+                combat_events,
+            )
             target.hp -= hp_damage
             record_operator_damage_taken(target, hp_damage)
             if source is not None:
@@ -2741,6 +3273,164 @@ class DeterministicBattleSimulator:
             if target.hp <= 1e-9:
                 handle_lethal(target, source, time_s)
             return hp_damage
+
+        def element_gauge_max(target: _OperatorState | _EnemyState) -> float:
+            if isinstance(target, _EnemyState) and target.spec.rank.upper() in {
+                "BOSS",
+                "LEADER",
+            }:
+                return 2000.0
+            return 1000.0
+
+        def element_burst(
+            target: _OperatorState | _EnemyState,
+            element: str,
+            time_s: float,
+        ) -> None:
+            durations = {
+                "burn": 10.0,
+                "neural": 10.0,
+                "apoptosis": 15.0,
+                "erosion": 10.0 if isinstance(target, _OperatorState) else 8.0,
+                "necrosis": 12.0,
+            }
+            duration = durations.get(element, 10.0)
+            target.element_burst_until = time_s + duration
+            target.element_burst_element = element
+            combat_events.add(f"element:burst:{element}")
+            if isinstance(target, _OperatorState):
+                if element == "burn":
+                    _apply_status_record(target, "burn_res_down", 10.0, time_s, value=20.0)
+                    damage_operator(None, target, 1200.0, "arts", time_s)
+                elif element == "neural":
+                    _apply_status_record(target, "stun", duration, time_s)
+                    damage_operator(None, target, 1000.0, "true", time_s)
+                elif element == "apoptosis":
+                    _apply_status_record(target, "silence", duration, time_s)
+                    element_dots.append(
+                        _ElementDot(
+                            target=target,
+                            element=element,
+                            amount=100.0,
+                            damage_type="arts",
+                            until=time_s + duration,
+                            next_tick=time_s + 1.0,
+                            interval=1.0,
+                        )
+                    )
+                elif element == "erosion":
+                    target.defense = max(0.0, target.defense - 100.0)
+                    damage_operator(None, target, 800.0, "phys", time_s)
+                elif element == "necrosis":
+                    _apply_status_record(target, "weaken", duration, time_s, value=0.8)
+                    element_dots.append(
+                        _ElementDot(
+                            target=target,
+                            element=element,
+                            amount=100.0,
+                            damage_type="true",
+                            until=time_s + duration,
+                            next_tick=time_s + 1.0,
+                            interval=1.0,
+                        )
+                    )
+                return
+            if element == "burn":
+                _apply_status_record(target, "burn_res_down", 10.0, time_s, value=20.0)
+                damage_enemy(
+                    None,
+                    target,
+                    _damage(7000.0, 0.0, 0.0, "elemental", target.spec.element_res),
+                    "elemental",
+                    time_s,
+                )
+            elif element == "neural":
+                _apply_status_record(
+                    target,
+                    "palsy",
+                    15.0,
+                    time_s,
+                    value=3.0,
+                    stacks=3,
+                    max_stacks=3,
+                )
+                damage_enemy(
+                    None,
+                    target,
+                    _damage(6000.0, 0.0, 0.0, "elemental", target.spec.element_res),
+                    "elemental",
+                    time_s,
+                )
+            elif element == "apoptosis":
+                _apply_status_record(target, "weaken", duration, time_s, value=0.5)
+                element_dots.append(
+                    _ElementDot(
+                        target=target,
+                        element=element,
+                        amount=800.0,
+                        damage_type="elemental",
+                        until=time_s + duration,
+                        next_tick=time_s + 1.0,
+                        interval=1.0,
+                    )
+                )
+            elif element == "erosion":
+                target.defense = max(0.0, target.defense - 120.0)
+                damage_enemy(
+                    None,
+                    target,
+                    _damage(5000.0, 0.0, 0.0, "elemental", target.spec.element_res),
+                    "elemental",
+                    time_s,
+                )
+            elif element == "necrosis":
+                _apply_status_record(target, "weaken", duration, time_s, value=0.8)
+                element_dots.append(
+                    _ElementDot(
+                        target=target,
+                        element=element,
+                        amount=100.0,
+                        damage_type="true",
+                        until=time_s + duration,
+                        next_tick=time_s + 1.0,
+                        interval=1.0,
+                    )
+                )
+
+        def apply_element_gauge(
+            target: _OperatorState | _EnemyState,
+            element: str,
+            amount: float,
+            time_s: float,
+            source: _OperatorState | None = None,
+            *,
+            heal: bool = False,
+        ) -> float:
+            element = element.lower()
+            if element not in {"burn", "neural", "apoptosis", "erosion", "necrosis"}:
+                return 0.0
+            if time_s + 1e-9 < target.element_burst_until:
+                return 0.0
+            if heal:
+                before = target.element_gauges.get(element, 0.0)
+                after = max(0.0, before - max(0.0, amount))
+                target.element_gauges[element] = after
+                if before > after:
+                    combat_events.add(f"element:heal:{element}")
+                return before - after
+            resist = max(0.0, min(100.0, target.spec.element_gauge_resist))
+            gain = (
+                max(0.0, amount) * target.spec.element_taken_mult * max(0.05, 1.0 - resist / 100.0)
+            )
+            if gain <= 0:
+                return 0.0
+            current = target.element_gauges.get(element, 0.0)
+            maximum = element_gauge_max(target)
+            target.element_gauges[element] = min(maximum, current + gain)
+            combat_events.add(f"element:{element}")
+            if target.element_gauges[element] >= maximum - 1e-9:
+                element_burst(target, element, time_s)
+            return gain
 
         def choose_enemy_skill(
             enemy: _EnemyState,
@@ -2835,18 +3525,30 @@ class DeterministicBattleSimulator:
                     combat_events.add("dodge:all")
                     continue
                 raw = _enemy_attack_power(enemy, time_s) * skill.atk_scale + skill.damage
+                pen = _attacker_penetration(enemy)
                 damage = _damage(
                     raw,
                     _operator_defense(target, time_s),
                     _operator_res(target, time_s),
                     damage_type,
                     target.spec.element_res,
+                    def_ignore_flat=pen[0],
+                    def_ignore_pct=pen[1],
+                    res_ignore_flat=pen[2],
+                    res_ignore_pct=pen[3],
                 )
                 damage *= _operator_damage_taken_mult(target)
+                damage *= _elemental_scale(target, damage_type)
                 had_shield = target.shield > 0
-                hp_damage, absorbed = _absorb_shield(target, damage)
-                if absorbed > 0:
-                    combat_events.add("shield:absorb")
+                hp_damage, absorbed = _incoming_injury(
+                    target,
+                    damage,
+                    damage_type,
+                    time_s,
+                    rng,
+                    combat_events,
+                    ignore_dodge=True,
+                )
                 target.hp -= hp_damage
                 record_operator_damage_taken(target, hp_damage)
                 record_enemy_damage(enemy, hp_damage)
@@ -2999,8 +3701,17 @@ class DeterministicBattleSimulator:
             amount = 0.0 if event.cancelled else float(event.get("amount", amount))
             amount *= _enemy_arts_fragile_scale(target, damage_type, time_s)
             amount *= _enemy_damage_scale(target, time_s)
+            amount *= _elemental_scale(target, damage_type)
             amount = cap_damage(target, amount)
-            applied = min(amount, max(0.0, target.hp))
+            hp_damage, _absorbed = _incoming_injury(
+                target,
+                amount,
+                damage_type,
+                time_s,
+                rng,
+                combat_events,
+            )
+            applied = min(hp_damage, max(0.0, target.hp))
             target.hp -= applied
             damage_by_type[damage_type] = damage_by_type.get(damage_type, 0.0) + applied
             record_enemy_damage_taken(target, applied)
@@ -3032,16 +3743,22 @@ class DeterministicBattleSimulator:
             source = projectile.source
             if target is None or target not in enemies or target.hp <= 0:
                 return
+            pen = _attacker_penetration(source)
             damage = _damage(
                 projectile.attack * projectile.atk_scale,
                 _enemy_defense(target, time_s),
                 target.res,
                 projectile.damage_type,
                 target.spec.element_res,
+                def_ignore_flat=pen[0],
+                def_ignore_pct=pen[1],
+                res_ignore_flat=pen[2],
+                res_ignore_pct=pen[3],
             )
             damage *= target.damage_taken_mult
             damage *= _enemy_arts_fragile_scale(target, projectile.damage_type, time_s)
             damage *= _enemy_damage_scale(target, time_s)
+            damage *= _elemental_scale(target, projectile.damage_type)
             damage = cap_damage(target, damage)
             damage_event = bus.emit(
                 "before_damage",
@@ -3051,7 +3768,15 @@ class DeterministicBattleSimulator:
                 damage_type=projectile.damage_type,
             )
             damage = 0.0 if damage_event.cancelled else float(damage_event.get("amount", damage))
-            applied = min(damage, max(0.0, target.hp))
+            hp_damage, _absorbed = _incoming_injury(
+                target,
+                damage,
+                projectile.damage_type,
+                time_s,
+                rng,
+                combat_events,
+            )
+            applied = min(hp_damage, max(0.0, target.hp))
             target.hp -= applied
             damage_by_type[projectile.damage_type] = (
                 damage_by_type.get(projectile.damage_type, 0.0) + applied
@@ -3454,8 +4179,13 @@ class DeterministicBattleSimulator:
                 _operator_res(target, time_s),
                 enemy.spec.damage_type,
                 target.spec.element_res,
+                def_ignore_flat=_attacker_penetration(enemy)[0],
+                def_ignore_pct=_attacker_penetration(enemy)[1],
+                res_ignore_flat=_attacker_penetration(enemy)[2],
+                res_ignore_pct=_attacker_penetration(enemy)[3],
             )
             damage *= _operator_damage_taken_mult(target)
+            damage *= _elemental_scale(target, enemy.spec.damage_type)
             damage_event = bus.emit(
                 "before_damage",
                 source=enemy,
@@ -3473,9 +4203,15 @@ class DeterministicBattleSimulator:
                     combat_events,
                 )
             had_shield = target.shield > 0
-            hp_damage, absorbed = _absorb_shield(target, damage)
-            if absorbed > 0:
-                combat_events.add("shield:absorb")
+            hp_damage, _absorbed = _incoming_injury(
+                target,
+                damage,
+                enemy.spec.damage_type,
+                time_s,
+                rng,
+                combat_events,
+                ignore_dodge=True,
+            )
             target.hp -= hp_damage
             record_operator_damage_taken(target, hp_damage)
             record_enemy_damage(enemy, hp_damage)
@@ -3985,6 +4721,66 @@ class DeterministicBattleSimulator:
                 if _enemy_disabled(enemy, time_s):
                     cancel_enemy_windup(enemy)
                     continue
+                if enemy.portal_until >= 0 and time_s + 1e-9 >= enemy.portal_until:
+                    enemy.row = enemy.portal_row
+                    enemy.col = enemy.portal_col
+                    enemy.progress = float(nearest_path_index(enemy))
+                    enemy.off_path = False
+                    enemy.repath.clear()
+                    enemy.repath_index = 0
+                    enemy.portal_until = -1.0
+                    combat_events.add("device:portal-appear")
+                if enemy.blocked_device is not None:
+                    crate = enemy.blocked_device
+                    if (
+                        not isinstance(crate, _DeviceState)
+                        or not crate.alive
+                        or crate.spec.role != "crate"
+                    ):
+                        enemy.blocked_device = None
+                    else:
+                        if time_s + 1e-6 >= enemy.next_attack:
+                            crate.hp -= max(1.0, enemy.atk)
+                            enemy.next_attack = time_s + frame_seconds(enemy.interval)
+                            combat_events.add("device:crate-hit")
+                            if crate.hp <= 1e-9:
+                                crate.alive = False
+                                for other in enemies:
+                                    if other.blocked_device is crate:
+                                        other.blocked_device = None
+                                combat_events.add("device:crate-break")
+                        continue
+                for device in devices:
+                    if not device.alive or device.spec.role != "portal":
+                        continue
+                    tile = _current_tile(enemy)
+                    if tile.row != device.spec.position.row or tile.col != device.spec.position.col:
+                        continue
+                    destination = device.spec.destination
+                    if destination is None and device.spec.link_id:
+                        partner = next(
+                            (
+                                other.spec.destination
+                                for other in devices
+                                if other is not device
+                                and other.spec.link_id == device.spec.link_id
+                                and other.spec.destination is not None
+                            ),
+                            None,
+                        )
+                        destination = partner
+                    if destination is None:
+                        continue
+                    wait = max(0.0, device.spec.wait_s)
+                    enemy.portal_until = time_s + wait
+                    enemy.portal_row = float(destination.row)
+                    enemy.portal_col = float(destination.col)
+                    enemy.hidden_until = max(
+                        enemy.hidden_until,
+                        time_s + wait + max(0.0, device.spec.hidden_duration),
+                    )
+                    combat_events.add("device:portal-disappear")
+                    break
                 if time_s + 1e-9 < enemy.palsy_until or (
                     time_s + 1e-9 < enemy.tremble_until and enemy.blocked_by is not None
                 ):
@@ -4150,6 +4946,23 @@ class DeterministicBattleSimulator:
                         enemy.repath_failed = False
                         combat_events.add("displace:repath-complete")
                 else:
+                    next_index = min(int(enemy.progress) + 1, path_end)
+                    next_tile = enemy.spec.path[next_index]
+                    crate_device = next(
+                        (
+                            device
+                            for device in devices
+                            if device.alive
+                            and device.spec.role == "crate"
+                            and device.spec.position.key() == next_tile.key()
+                        ),
+                        None,
+                    )
+                    if crate_device is not None and not enemy.spec.flying:
+                        enemy.blocked_device = crate_device
+                        enemy.next_attack = time_s
+                        combat_events.add("device:crate-block")
+                        continue
                     enemy.progress += step
                     sync_body_from_progress(enemy)
                 if not enemy.off_path and enemy.progress >= path_end - 1e-9:
@@ -4240,6 +5053,97 @@ class DeterministicBattleSimulator:
                     operator_state.ammo_remaining = 0
                     operator_state.burst_pending = False
                     combat_events.add(f"skill_end:manual:{action.operator_id}")
+            for index, status_action in enumerate(scenario.status_actions):
+                if index in status_actions_applied or time_s + 1e-9 < status_action.at_s:
+                    continue
+                status_actions_applied.add(index)
+                side, _, ref = status_action.target.partition(":")
+                if side == "operator":
+                    target_state: _OperatorState | _EnemyState | None = next(
+                        (
+                            state
+                            for state in operators
+                            if state.spec.operator_id == ref or state.spec.token_id == ref
+                        ),
+                        None,
+                    )
+                else:
+                    target_state = next(
+                        (enemy for enemy in enemies if enemy.spec.enemy_id == ref and enemy.hp > 0),
+                        None,
+                    )
+                if target_state is None:
+                    continue
+                if status_action.chance < 1.0 and rng.random() >= status_action.chance:
+                    continue
+                if _apply_status_record(
+                    target_state,
+                    status_action.status,
+                    status_action.duration,
+                    time_s,
+                    value=status_action.value,
+                    refresh=status_action.refresh,
+                    stacks=status_action.stacks,
+                    max_stacks=status_action.max_stacks,
+                ):
+                    combat_events.add(f"status:{status_action.status}")
+            for index, element_action in enumerate(scenario.element_actions):
+                if index in element_actions_applied or time_s + 1e-9 < element_action.at_s:
+                    continue
+                element_actions_applied.add(index)
+                side, _, ref = element_action.target.partition(":")
+                if side == "operator":
+                    element_target: _OperatorState | _EnemyState | None = next(
+                        (
+                            state
+                            for state in operators
+                            if state.spec.operator_id == ref or state.spec.token_id == ref
+                        ),
+                        None,
+                    )
+                else:
+                    element_target = next(
+                        (enemy for enemy in enemies if enemy.spec.enemy_id == ref and enemy.hp > 0),
+                        None,
+                    )
+                if element_target is not None:
+                    apply_element_gauge(
+                        element_target,
+                        element_action.element,
+                        element_action.amount,
+                        time_s,
+                        heal=element_action.heal,
+                    )
+            for dot in list(element_dots):
+                if time_s + 1e-9 >= dot.until:
+                    element_dots.remove(dot)
+                    continue
+                if time_s + 1e-9 < dot.next_tick:
+                    continue
+                dot.next_tick = time_s + dot.interval
+                if isinstance(dot.target, _OperatorState):
+                    damage_operator(None, dot.target, dot.amount, dot.damage_type, time_s)
+                elif isinstance(dot.target, _EnemyState):
+                    amount = _damage(
+                        dot.amount,
+                        0.0,
+                        0.0,
+                        dot.damage_type,
+                        dot.target.spec.element_res,
+                    )
+                    damage_enemy(None, dot.target, amount, dot.damage_type, time_s)
+            all_units: list[_OperatorState | _EnemyState] = [*operators, *enemies]
+            for unit_state in all_units:
+                _expire_statuses(unit_state, time_s)
+                if (
+                    unit_state.element_burst_until >= 0
+                    and time_s + 1e-9 >= unit_state.element_burst_until
+                ):
+                    unit_state.element_burst_until = -1.0
+                    unit_state.element_burst_element = ""
+                    for gauge_key in list(unit_state.element_gauges):
+                        unit_state.element_gauges[gauge_key] = 0.0
+                    combat_events.add("element:reset")
             # Allies: skill tick (activation, expiry, drain) then attacks.
             for operator in list(operators):
                 if operator.hp <= 0:
@@ -4324,18 +5228,17 @@ class DeterministicBattleSimulator:
                     if operator.hp <= 1e-9:
                         remove_operator(operator)
                         continue
-                if operator.shield > 0:
-                    if operator.shield_until >= 0 and time_s + 1e-9 >= operator.shield_until:
-                        operator.shield = 0.0
-                    elif operator.shield_duration > 0 and operator.shield_until >= 0:
-                        remaining = max(
-                            0.0,
-                            (operator.shield_until - time_s) / operator.shield_duration,
-                        )
-                        operator.shield = min(
-                            operator.shield,
-                            operator.shield_initial * remaining,
-                        )
+                if operator.shields:
+                    for layer in list(operator.shields):
+                        if layer.expired(time_s):
+                            operator.shields.remove(layer)
+                        elif layer.duration > 0 and layer.until >= 0:
+                            remaining = max(
+                                0.0,
+                                (layer.until - time_s) / layer.duration,
+                            )
+                            layer.amount = min(layer.amount, layer.initial * remaining)
+                    _sync_legacy_shield(operator)
                 if operator.spec.ramp_max > 0 and operator.spec.ramp_time > 0 and not active_now:
                     operator.ramp_accum += dt
                     if operator.ramp_accum >= 1.0:
@@ -4418,13 +5321,11 @@ class DeterministicBattleSimulator:
                         talent = _kit_talent(operator)
                         if talent is not None and talent.heal_shield_ratio > 0:
                             shield = operator.atk * talent.heal_shield_ratio
-                            ally.shield = max(ally.shield, shield)
-                            ally.shield_initial = max(ally.shield_initial, shield)
-                            ally.shield_duration = talent.heal_shield_duration
-                            ally.shield_until = (
-                                time_s + frame_seconds(talent.heal_shield_duration)
-                                if talent.heal_shield_duration > 0
-                                else -1.0
+                            _grant_shield(
+                                ally,
+                                shield,
+                                duration=frame_seconds(talent.heal_shield_duration),
+                                time_s=time_s,
                             )
                             combat_events.add("talent:heal-shield")
                         bus.emit(
@@ -4549,14 +5450,14 @@ class DeterministicBattleSimulator:
                 if selected:
                     record_unit_attack(operator)
                 if operator.spec.funnel_max > 0 and selected:
-                    key = id(selected[0])
-                    if operator.funnel_target_key == key:
+                    funnel_key = id(selected[0])
+                    if operator.funnel_target_key == funnel_key:
                         operator.funnel_scale = min(
                             operator.spec.funnel_max,
                             operator.funnel_scale + operator.spec.funnel_delta,
                         )
                     else:
-                        operator.funnel_target_key = key
+                        operator.funnel_target_key = funnel_key
                         operator.funnel_scale = operator.spec.funnel_init
                     attack *= operator.funnel_scale
                     combat_events.add("trait:funnel")
@@ -4638,6 +5539,11 @@ class DeterministicBattleSimulator:
                                 atk_scale_here = atk_scale * skill_kit.atk_scale_stationary
                             else:
                                 atk_scale_here = atk_scale
+                            if operator.spec.crit_chance > 0 and rng.random() < min(
+                                1.0, operator.spec.crit_chance
+                            ):
+                                atk_scale_here *= max(1.0, operator.spec.crit_mult)
+                                combat_events.add("crit")
                             hit_damage_type = damage_type
                             if (
                                 active
@@ -4648,20 +5554,12 @@ class DeterministicBattleSimulator:
                                 hit_damage_type = "true"
                             target_defense = _enemy_defense(target, time_s)
                             target_res = target.res
-                            if active and skill_kit is not None:
-                                target_defense = max(
-                                    0.0,
-                                    target_defense - skill_kit.def_ignore_flat,
-                                )
-                                target_res = max(
-                                    0.0,
-                                    target_res - skill_kit.res_ignore_flat,
-                                )
-                            if talent is not None:
-                                target_res = max(
-                                    0.0,
-                                    target_res - talent.res_ignore_flat,
-                                )
+                            pen = _attacker_penetration(
+                                operator,
+                                skill_kit=skill_kit if active else None,
+                                talent=talent,
+                                active=active,
+                            )
                             damage = _damage(
                                 attack
                                 * atk_scale_here
@@ -4673,6 +5571,10 @@ class DeterministicBattleSimulator:
                                 target_res,
                                 hit_damage_type,
                                 target.spec.element_res,
+                                def_ignore_flat=pen[0],
+                                def_ignore_pct=pen[1],
+                                res_ignore_flat=pen[2],
+                                res_ignore_pct=pen[3],
                             )
                             damage *= target.damage_taken_mult
                             damage *= _enemy_arts_fragile_scale(target, hit_damage_type, time_s)
@@ -4689,7 +5591,15 @@ class DeterministicBattleSimulator:
                             else:
                                 damage = float(damage_event.get("amount", damage))
                             damage = cap_damage(target, damage)
-                            applied = min(damage, max(0.0, target.hp))
+                            hp_damage, _absorbed = _incoming_injury(
+                                target,
+                                damage,
+                                hit_damage_type,
+                                time_s,
+                                rng,
+                                combat_events,
+                            )
+                            applied = min(hp_damage, max(0.0, target.hp))
                             target.hp -= applied
                             damage_by_type[hit_damage_type] = (
                                 damage_by_type.get(hit_damage_type, 0.0) + applied
@@ -4972,12 +5882,11 @@ class DeterministicBattleSimulator:
                         record_unit_healing(operator, amount)
                         overflow = amount - (operator.hp - before)
                         if overflow > 1e-9:
-                            operator.shield = min(
-                                operator.max_hp,
-                                operator.shield + overflow,
+                            _grant_shield(
+                                operator,
+                                min(operator.max_hp, overflow),
+                                time_s=time_s,
                             )
-                            operator.shield_initial = max(operator.shield_initial, operator.shield)
-                            operator.shield_until = -1.0
                         combat_events.add("kit:attack-self-heal")
                     if operator.spec.chain_count > 1 and selected:
                         chained = {id(enemy) for enemy in selected}

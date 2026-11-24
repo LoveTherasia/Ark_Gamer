@@ -70,6 +70,8 @@ class SimSkill(SchemaModel):
     trigger: str = "DEFAULT"
     bb: dict[str, Any] = Field(default_factory=dict)
     damage_type: str | None = None
+    element: str = ""
+    element_damage: float = Field(default=0.0, ge=0)
     max_targets: int = Field(default=1, ge=1)
     atk_pct: float = 0.0
     atk_flat: float = 0.0
@@ -137,6 +139,8 @@ class SimEnemySkill(SchemaModel):
     summon_key: str | None = None
     summon_count: int = Field(default=1, ge=1)
     damage_type: str | None = None
+    element: str = ""
+    element_damage: float = Field(default=0.0, ge=0)
     bb: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -237,6 +241,69 @@ class SimSkillAction(SchemaModel):
     action: str = "end"
 
 
+class SimShield(SchemaModel):
+    """One shield/barrier layer, consumed oldest first in the injury chain."""
+
+    amount: float = Field(default=0.0, ge=0)
+    damage_types: list[str] = Field(default_factory=list)
+    hits: int = Field(default=0, ge=0)
+    keep_empty: bool = False
+    duration: float = Field(default=0.0, ge=0)
+    group: str = ""
+
+
+class SimDamageReduction(SchemaModel):
+    """A damage-reduction entry; same `group` keeps only the strongest value."""
+
+    value: float = Field(default=0.0, ge=0, le=1)
+    damage_types: list[str] = Field(default_factory=list)
+    group: str = ""
+    priority: int = 0
+
+
+class SimStatusAction(SchemaModel):
+    """Apply a status through the official refresh/stack/immunity rules."""
+
+    at_s: float = Field(default=0.0, ge=0)
+    target: str = Field(min_length=1)
+    status: str = Field(min_length=1)
+    duration: float = Field(default=0.0, ge=0)
+    value: float = 0.0
+    refresh: str = "extend"
+    stacks: int = Field(default=1, ge=1)
+    max_stacks: int = Field(default=1, ge=1)
+    chance: float = Field(default=1.0, ge=0, le=1)
+
+
+class SimElementAction(SchemaModel):
+    """Fill (or heal) one element gauge on a unit."""
+
+    at_s: float = Field(default=0.0, ge=0)
+    target: str = Field(min_length=1)
+    element: str = Field(min_length=1)
+    amount: float = Field(default=0.0, ge=0)
+    heal: bool = False
+
+
+class SimDevice(SchemaModel):
+    """A stage device: crate, platform/mound, portal, blower, mire or cold wind."""
+
+    device_id: str = Field(min_length=1)
+    role: str = "crate"
+    position: GridPosition
+    alias: str = ""
+    hp: float = Field(default=100.0, gt=0)
+    active: bool = True
+    block: int = Field(default=0, ge=0)
+    direction: str = "UP"
+    range_tiles: list[GridPosition] = Field(default_factory=list)
+    destination: GridPosition | None = None
+    wait_s: float = Field(default=3.0, ge=0)
+    hidden_duration: float = Field(default=3.0, ge=0)
+    link_id: str = ""
+    bb: dict[str, Any] = Field(default_factory=dict)
+
+
 class SimOperator(SchemaModel):
     uid: int | None = Field(default=None, ge=0)
     operator_id: str = Field(min_length=1)
@@ -276,6 +343,23 @@ class SimOperator(SchemaModel):
     defense: float = Field(default=0, ge=0)
     res: float = Field(default=0, ge=0, le=100)
     element_res: float = Field(default=0, ge=0, le=100)
+    element_gauge_resist: float = Field(default=0, ge=0, le=100)
+    element_taken_mult: float = Field(default=1.0, ge=0)
+    elemental_taken_mult: float = Field(default=1.0, ge=0)
+    def_ignore_flat: float = Field(default=0.0, ge=0)
+    def_ignore_pct: float = Field(default=0.0, ge=0, le=1)
+    res_ignore_flat: float = Field(default=0.0, ge=0, le=100)
+    res_ignore_pct: float = Field(default=0.0, ge=0, le=1)
+    crit_chance: float = Field(default=0.0, ge=0, le=1)
+    crit_mult: float = Field(default=1.5, ge=1)
+    dodge_phys: float = Field(default=0.0, ge=0, le=1)
+    dodge_arts: float = Field(default=0.0, ge=0, le=1)
+    block_chance: float = Field(default=0.0, ge=0, le=1)
+    block_uncancellable: bool = False
+    status_resist: float = Field(default=0.0, ge=0, le=1)
+    status_immunities: list[str] = Field(default_factory=list)
+    shields: list[SimShield] = Field(default_factory=list)
+    damage_reductions: list[SimDamageReduction] = Field(default_factory=list)
     block: int = Field(default=0, ge=0)
     attack_interval: float = Field(default=1.0, gt=0)
     deploy_cost: float = Field(default=0.0, ge=0)
@@ -430,6 +514,21 @@ class SimEnemy(SchemaModel):
     defense: float = Field(default=0, ge=0)
     res: float = Field(default=0, ge=0, le=100)
     element_res: float = Field(default=0, ge=0, le=100)
+    element_gauge_resist: float = Field(default=0, ge=0, le=100)
+    element_taken_mult: float = Field(default=1.0, ge=0)
+    elemental_taken_mult: float = Field(default=1.0, ge=0)
+    def_ignore_flat: float = Field(default=0.0, ge=0)
+    def_ignore_pct: float = Field(default=0.0, ge=0, le=1)
+    res_ignore_flat: float = Field(default=0.0, ge=0, le=100)
+    res_ignore_pct: float = Field(default=0.0, ge=0, le=1)
+    crit_chance: float = Field(default=0.0, ge=0, le=1)
+    crit_mult: float = Field(default=1.5, ge=1)
+    dodge_phys: float = Field(default=0.0, ge=0, le=1)
+    dodge_arts: float = Field(default=0.0, ge=0, le=1)
+    block_chance: float = Field(default=0.0, ge=0, le=1)
+    block_uncancellable: bool = False
+    shields: list[SimShield] = Field(default_factory=list)
+    damage_reductions: list[SimDamageReduction] = Field(default_factory=list)
     weight: int = Field(default=0, ge=0)
     block_weight: int = Field(default=1, ge=0)
     unblockable: bool = False
@@ -497,6 +596,9 @@ class SimScenario(SchemaModel):
     retreat_actions: list[SimRetreatAction] = Field(default_factory=list)
     redeploy_actions: list[SimRedeployAction] = Field(default_factory=list)
     skill_actions: list[SimSkillAction] = Field(default_factory=list)
+    status_actions: list[SimStatusAction] = Field(default_factory=list)
+    element_actions: list[SimElementAction] = Field(default_factory=list)
+    devices: list[SimDevice] = Field(default_factory=list)
     summon_placements: list[SimTokenPlacement] = Field(default_factory=list)
     auto_deploy_summons: bool = False
     notes: list[str] = Field(default_factory=list)

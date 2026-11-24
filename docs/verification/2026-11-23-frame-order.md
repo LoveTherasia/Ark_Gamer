@@ -94,9 +94,9 @@ displace:repath-blocked
 ## 4. 验证
 
 ```text
-pytest: 277 passed
+pytest: 303 passed
 ruff check: All checks passed
-ruff format --check: 147 files already formatted
+ruff format --check: 156 files already formatted
 mypy simulator/data: Success
 ```
 
@@ -104,7 +104,7 @@ mypy simulator/data: Success
 
 ```text
 真实生命 28：rounds_played=12 life_remaining=0
-压力生命 999：rounds_played=14 life_remaining=951
+压力生命 999：rounds_played=14 life_remaining=948
 ```
 
 压力生命从 922 变为 953：每回合漏怪损失封顶 10 点，敌方远程攻击改为

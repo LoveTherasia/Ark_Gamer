@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from ..data.stronghold_data import StrongholdData, load_stronghold_data
 from ..data.versions import resolve_mode_id
@@ -18,9 +19,9 @@ from .effects import (
     select_skill,
     talent_effects,
 )
-from .enemy_generator import build_generated_wave, setup_match_waves
+from .enemy_generator import Bounty, build_generated_wave, setup_match_waves
 from .professions import profile_for_traits
-from .scenario import SimEnemy, SimOperator, SimScenario
+from .scenario import SimDevice, SimEnemy, SimOperator, SimScenario
 from .token_spawns import build_start_tokens, build_token_spawns
 
 
@@ -216,6 +217,41 @@ def make_operator(
     )
 
 
+def _stage_devices(stage: dict | None) -> list[SimDevice]:
+    if not isinstance(stage, dict):
+        return []
+    devices: list[SimDevice] = []
+    for raw in stage.get("devices") or []:
+        if not isinstance(raw, dict):
+            continue
+        position = raw.get("pos")
+        if not isinstance(position, list) or len(position) < 2:
+            continue
+        stats = raw.get("stats") or {}
+        skill = raw.get("skill") or {}
+        raw_bb = skill.get("bb")
+        bb: dict[str, Any] = raw_bb if isinstance(raw_bb, dict) else {}
+        devices.append(
+            SimDevice(
+                device_id=str(raw.get("key") or "device"),
+                role=str(raw.get("role") or ""),
+                position=GridPosition(row=int(position[0]), col=int(position[1])),
+                alias=str(raw.get("alias") or ""),
+                hp=max(1.0, float(stats.get("maxHp") or 100)),
+                active=bool(raw.get("active", True)),
+                block=max(0, int(stats.get("blockCnt") or 0)),
+                direction=str(raw.get("dir") or "UP"),
+                range_tiles=[
+                    GridPosition(row=int(point[0]), col=int(point[1]))
+                    for point in raw.get("rangeTiles") or []
+                    if isinstance(point, (list, tuple)) and len(point) >= 2
+                ],
+                bb={str(key): value for key, value in bb.items()},
+            )
+        )
+    return devices
+
+
 def build_wave_scenario(
     data_dir: str | Path | None = None,
     wave_id: str = "",
@@ -229,12 +265,14 @@ def build_wave_scenario(
     bond_layers: dict[str, float] | None = None,
     match_seed: int | None = None,
     solo: bool = True,
+    bounties: tuple[Bounty, ...] = (),
 ) -> SimScenario:
     data = load_stronghold_data(data_dir)
     resolved_mode = resolve_mode_id(data.config, mode_id, version=data.version)
     generated = None
     grid: BattleGrid | None = None
     stage_id: str | None = None
+    stage: dict | None = None
     if match_seed is not None:
         setup = setup_match_waves(
             data,
@@ -246,7 +284,7 @@ def build_wave_scenario(
         stage = data.stages.get(stage_id) if stage_id else None
         if isinstance(stage, dict):
             grid = BattleGrid.from_stage(stage)
-        generated = build_generated_wave(data, setup, round_number)
+        generated = build_generated_wave(data, setup, round_number, bounties)
         if generated.template_id:
             wave_id = generated.template_id
     wave = data.waves.get(wave_id)
@@ -406,12 +444,22 @@ def build_wave_scenario(
                     melee_deployable.append(key)
                 if grid.deployable(row, col, ranged=True):
                     ranged_deployable.append(key)
+    for device in _stage_devices(stage):
+        if device.role not in {"platform", "mound"}:
+            continue
+        key = f"{device.position.row},{device.position.col}"
+        tile_specials[key] = device.role
+        if key not in ranged_deployable:
+            ranged_deployable.append(key)
+        if device.role == "mound" and key not in melee_deployable:
+            melee_deployable.append(key)
     return SimScenario(
         scenario_id=f"{wave_id}-{resolved_mode}-r{round_number}{seed_id}",
         life=life,
         max_time_s=float(wave.get("maxPlayTime") or 60),
         operators=operators,
         enemies=enemies,
+        devices=_stage_devices(stage),
         terrain=terrain,
         melee_deployable_tiles=melee_deployable,
         ranged_deployable_tiles=ranged_deployable,
@@ -430,6 +478,6 @@ def build_wave_scenario(
                 else "baseline scenario: stored effects intentionally disabled"
             ),
             "bond layers default to 0 unless bond_layers is supplied",
-            "enemy abilities, stuns, projectiles and map devices are not modeled",
+            "enemy abilities, stuns, projectiles and map devices are partly modeled",
         ],
     )

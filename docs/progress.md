@@ -34,7 +34,7 @@
 - ✅ 版本化数据读取：默认 `act3autochess@V3_1`（0.4.0 / 规程），保留 `act2autochess@V2_2`（0.3.3）历史基线；`data versions` / `data check-update` 可检查本地与官方赛季。
 - ✅ 官方出怪生成器：Python 实现 match seed → setup → schedule → pick → 占位符替换，act2/act3 各 15 回合与 JS 对拍一致。
 - ✅ P0 战斗机制：22/24 完成。30Hz 完整帧顺序、Hook Bus、四类伤害与限伤/生命流失、地形与部署合法性、多地图寻路、敌人远程弹道/前摇/channel、完整索敌、阻挡与释放、重量与推拉、SP/技能触发/runtime kind、62 个子职业、141 个干员 kit 与 smoke；剩余 DATA-01 blackboard 长尾（partial）与 DATA-02 敌人技能（partial，SIM-26/27/28 已完成）。
-- ✅ P1 敌人系统：SIM-08 可选中、SIM-12 治疗/孤立、SIM-19 技能结束、SIM-22 Token、SIM-25 技能调度、SIM-26 形态切换、SIM-27 死亡爆炸/分裂/召唤、SIM-28 敌人光环/区域伤害、SIM-29 恐惧/诱导/隐匿恢复/传送、SIM-31 投射物/回环、SIM-32 DP 经济与再部署、SIM-33 战斗结果统计、TEST-04 覆盖阈值已完成；剩余 SIM-05/10/11/14/15 与 GEN-05、META-01/02/03/04。
+- ✅ P1 全部完成（24/24）：SIM-05 地图装置、SIM-08 可选中、SIM-10 穿透/暴击/闪避/格挡、SIM-11 护盾/伤判链、SIM-12 治疗/孤立、SIM-14 状态叠加、SIM-15 元素 gauge、SIM-19 技能结束、SIM-22 Token、SIM-25 技能调度、SIM-26 形态切换、SIM-27 死亡爆炸/分裂/召唤、SIM-28 敌人光环/区域伤害、SIM-29 恐惧/诱导/隐匿恢复/传送、SIM-31 投射物/回环、SIM-32 DP 经济与再部署、SIM-33 战斗结果统计、GEN-05 悬赏敌人、META-01 Match 状态机、META-02 策略指令、META-03 机变、META-04 悬赏/商店/战术决策、TEST-04 覆盖阈值。
 - 🟡 0.4.0 数据已接入读取与更新检查；技能/效果规则仍在按 0.3.3 引擎迁移，组队与真实规程房间流程未验证。
 
 验收：
@@ -71,7 +71,7 @@
 - ✅ 数据已实际进入引擎：雷蛇「反击电弧」、战术防御、装备/盟约数值、敌人技能与眩晕状态均有 `applied_effects` 记录。
 - ✅ 效果覆盖记录（0.3.3）：924 个键/4422 条；supported 227 键/1996 条，partial 117/761，unsupported 580/1665。
 - ✅ 效果覆盖记录（当前规程）：1309 个键/5517 条；supported 297 键/2383 条，partial 156/853，unsupported 856/2281。
-- ❌ 召唤物、元素损伤、寒冷/沉默/浮空、弹道、地图装置和非数值经济效果仍未建模。
+- 🟡 召唤、元素 gauge、地图装置、弹道和多段伤判链已接入；持续地形（blower/mire/coldWind）与 turret 攻击仍是长尾。
 - ❌ 没有可用 `train=True` 秒算训练房；真实训练用普通 solo 房间，每回合约 30–60 秒。
 
 规划验收“误差可接受”**部分达成**：同回合击杀/漏怪/扣血已一致，但伤害结构与技能时机仍有明显误差。当前训练反馈仍使用上游 JS sim；Python core 作为反事实评估与后续替代基础。
@@ -102,7 +102,7 @@
 ## 6. 与规划稿的关键差异
 
 1. **训练反馈来源**：规划希望本地 Python sim；当前实际训练使用上游 JS sim，Python core 只做到击杀/漏怪/扣血同回合一致，伤害结构未校准。这是当前最大的技术债。
-2. **“完整版本”**：当前 core 是阶段 1 核心，不是完整游戏复刻。数值效果/选中技能/敌人技能与常见状态已接入，但召唤、元素、弹道、地图装置和非数值经济效果仍缺失，不能宣称游戏级保真。
+2. **“完整版本”**：当前 core 已覆盖数值效果、选中技能、敌人技能、常见状态、召唤物、元素爆发、弹道、地图装置与 Match/draft 状态机，但持续地形、部分特殊指令和 DATA-01/02 长尾仍需补齐，不能宣称游戏级保真。
 3. **训练房**：规划中的 `train=True` 秒算训练房在 0.3.3 实测不可用；真实回合按 realtime 跑。
 4. **LLM**：规划决策层为 LLM+RAG；当前只有规则+bandit，LLM 是下一步。
 5. **PC 端**：规划阶段 3 的视觉/行为链路基本未开始，只有基础设施。
@@ -110,10 +110,10 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 277 passed
+pytest: 303 passed
 ruff check: All checks passed
-ruff format --check: 147 files already formatted
-mypy (simulator/data modules): Success
+ruff format --check: 156 files already formatted
+mypy (simulator/data/meta modules): Success
 ```
 
 本地检查全部通过；GitHub Actions 结果需在远端运行完成后确认。

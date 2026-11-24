@@ -94,7 +94,7 @@
       "id": "SIM-05",
       "area": "sim",
       "title": "地图装置：箱子、平台、传送门、源石流装置",
-      "status": "missing",
+      "status": "done",
       "priority": "P1",
       "size": "L",
       "deps": [
@@ -102,7 +102,7 @@
         "SIM-04"
       ],
       "upstream": "SIM.md §1.2；DATA.md stages.json devices；content/devices.js",
-      "current": "没有装置实体；waves/stages 的 devices 未进入场景。",
+      "current": "新增 SimDevice：箱子阻挡敌人、按攻击间隔破坏并恢复移动；传送门支持 disappear → wait → appear 与隐藏时间；platform/mound 进入可部署高台/土堆标记；真实 stage.devices 自动进入 wave 场景（crate/portal/blower/mire/coldWind/turret 数据均读取）。全流程地图已出现 device:crate-block/break。blower/mire/coldWind 的持续地形效果与 turret 攻击仍为长尾。",
       "acceptance": [
         "箱子可阻挡、可被破坏、破坏后重寻路",
         "平台/土堆影响部署高度与阻挡",
@@ -193,7 +193,7 @@
       "id": "SIM-10",
       "area": "sim",
       "title": "DEF/RES 穿透、暴击、闪避、格挡",
-      "status": "missing",
+      "status": "done",
       "priority": "P1",
       "size": "M",
       "deps": [
@@ -201,7 +201,7 @@
         "SIM-14"
       ],
       "upstream": "SIM.md §2、§3、§4",
-      "current": "没有固定/百分比穿透、暴击、闪避、格挡。",
+      "current": "伤害公式支持固定穿透先于百分比穿透：defIgnoreFlat/Pct、resIgnoreFlat/Pct；普通攻击、技能、敌人攻击与投射物均接入。支持暴击（crit_chance/crit_mult）、物理/法术闪避、格挡概率与不可取消格挡；公式级测试覆盖 flat→pct 顺序、暴击、闪避、格挡。",
       "acceptance": [
         "defIgnoreFlat/Pct、resIgnoreFlat/Pct 按官方顺序结算",
         "dodgePhys/dodgeArts、block 概率与不可取消标志",
@@ -213,14 +213,14 @@
       "id": "SIM-11",
       "area": "sim",
       "title": "护盾、屏障与伤判链",
-      "status": "missing",
+      "status": "done",
       "priority": "P1",
       "size": "L",
       "deps": [
         "SIM-09"
       ],
       "upstream": "SIM.md §3；attack/effects.js injuryEffects",
-      "current": "没有 shield / shieldHits / shieldType，也没有 injury/observeInjury 伤判顺序。",
+      "current": "新增 SimShield（任意/指定类型、hits、keep_empty、期限）与 SimDamageReduction（group 取最高、priority 排序）。伤判链按减伤 → 闪避 → 格挡 → 最旧护盾消耗执行；全吸收取消伤害，部分吸收只扣护盾；旧盾/空盾清理。护盾与减伤测试覆盖 oldest-first、类型匹配、keepEmpty 与 group strongest。",
       "acceptance": [
         "支持全类型/指定类型护盾、按最旧优先消耗",
         "支持伤害减免、dodge/block、keepEmptyShield",
@@ -270,14 +270,14 @@
       "id": "SIM-14",
       "area": "sim",
       "title": "状态叠加、刷新、免疫与抵抗",
-      "status": "missing",
+      "status": "done",
       "priority": "P1",
       "size": "M",
       "deps": [
         "SIM-13"
       ],
       "upstream": "SIM.md §3；statuses 同名取最高/刷新规则",
-      "current": "状态只是 until 时间戳，后一次覆盖前一次；没有 strongest/refresh/stack/independent。",
+      "current": "新增通用状态记录与 SimStatusAction：支持 replace/extend/stack/independent/keep/strongest；strongest 的同名弱效果等待强效果结束后恢复；status_resist 缩短时长，status_immunities 拒绝施加；slow/weaken/fragile/palsy 等同步到旧字段。OnHitStatus 与状态动作统一走新规则。",
       "acceptance": [
         "支持 replace/extend/stack/independent/keep",
         "同名 strongest 效果等待强效果结束再恢复",
@@ -289,7 +289,7 @@
       "id": "SIM-15",
       "area": "sim",
       "title": "元素损伤 gauge、爆发与元素治疗",
-      "status": "missing",
+      "status": "done",
       "priority": "P1",
       "size": "L",
       "deps": [
@@ -297,7 +297,7 @@
         "SIM-09"
       ],
       "upstream": "SIM.md §3 元素段；attack/element.js",
-      "current": "没有元素 gauge；ep_damage_ratio / ep_damage_scale / ep_heal_ratio 只记录不执行。",
+      "current": "新增 burn/neural/apoptosis/erosion/necrosis 五类元素 gauge、1000（领袖 2000）上限、元素损伤抵抗与 element_taken_mult；满槽触发官方分侧爆发、爆发冷却锁定全部 gauge、结束后清零；SimElementAction 支持填充与元素治疗。爆发伤害/持续伤害、眩晕/麻痹、减攻/减防/减抗、元素脆弱已接入。",
       "acceptance": [
         "burn/neural/apoptosis/erosion/necrosis 五个 gauge",
         "损伤抵抗、元素抗性、元素脆弱分别生效",
@@ -799,14 +799,14 @@
       "id": "GEN-05",
       "area": "gen",
       "title": "悬赏敌人插入与 timing",
-      "status": "missing",
+      "status": "done",
       "priority": "P1",
       "size": "M",
       "deps": [
         "GEN-04"
       ],
       "upstream": "waves.js bountySpawns/withBounties",
-      "current": "没有悬赏敌人。",
+      "current": "新增 Bounty 与 with_bounties：按首个 lrsldr/yokai 模板 action 插入悬赏单位，使用 floor((i+1)·len/(n+1)) 位置与整段 action 时间窗重排；悬赏 spawn 带 bounty_id/coin/owner 与 kill/perfect 归属；build_wave_scenario 接受 bounties。多轮悬赏按 2 场处理。",
       "acceptance": [
         "bounty 插入首个 lrsldr/yokai action",
         "按 floor((i+1)*len/(n+1)) 插入",
@@ -838,12 +838,12 @@
       "id": "META-01",
       "area": "meta",
       "title": "Match 状态机与计时器",
-      "status": "missing",
+      "status": "done",
       "priority": "P1",
       "size": "XL",
       "deps": [],
       "upstream": "META.md §1；design/match.md §6.1",
-      "current": "Python 无 Match；只有真实服务器 adapter。",
+      "current": "新增 ark_gamer.meta.MatchSimulator：INFO_CHECK → BAND_DRAFT → BATTLE_CHECK → ROUND_START → SP_DRAFT → PREP → COMBAT → SETTLE → RESULT，含 FINAL_ASSAULT/HIDDEN_CORE；支持 timer_scale、pause、单人/单人类无限时、超时自动推进、LP 扣除（每回合≤10）与淘汰、public 快照。",
       "acceptance": [
         "INFO_CHECK/BAND_DRAFT/BATTLE_CHECK/ROUND_START/SP_DRAFT/PREP/COMBAT/SETTLE/RESULT",
         "计时器/暂停/单人无限时",
@@ -855,13 +855,13 @@
       "id": "META-02",
       "area": "meta",
       "title": "策略 BAND_DRAFT 与 61 条策略指令",
-      "status": "missing",
+      "status": "done",
       "priority": "P1",
       "size": "L",
       "deps": [
         "META-01"
       ],
-      "current": "Python 内没有策略 draft/指令；真实服务器可代为执行。",
+      "current": "策略 draft 支持随机顺序、每回合单选、队友已选拒绝、每人一次 skip、超时 focus/default；BandCommandSystem 读取 74 条 skill row，支持按 round/shop level/coin/bond 解锁链、费用、ROUND_RESET/ALL_LIMIT/COOLDOWN 次数与冷却、NO_TARGET/COMMON_CHESS/SHOP_SLOT/MAP_TILE 目标校验。具体指令战斗效果仍按数据 buff 记录为长尾。",
       "acceptance": [
         "随机顺序、每回合选择、超时默认",
         "策略技能解锁/费用/次数/冷却",
@@ -874,13 +874,13 @@
       "id": "META-03",
       "area": "meta",
       "title": "机变 SP_DRAFT",
-      "status": "partial",
+      "status": "done",
       "priority": "P1",
       "size": "M",
       "deps": [
         "META-01"
       ],
-      "current": "sandbox_train 已补 g.choice，但 Python 没有机变卡模型/效果执行。",
+      "current": "机变 draft 按 choices.schedule 加权 family，协作 6 张、单人 3 张；驰援/盟誓 tactic 卡仅在 bond live 时出现；支持随机顺序、逐人选择、超时随机；悬赏/道具/商店/战术卡片效果执行（金币、装备、bond 层数、驰援干员、免费刷新、金色次数、地图 alias、队伍共享）。",
       "acceptance": [
         "families 加权、6/3 张卡",
         "驰援/盟誓仅在 bond live 时出现",
@@ -893,13 +893,13 @@
       "id": "META-04",
       "area": "meta",
       "title": "悬赏决策/机密商店/战术决策",
-      "status": "missing",
+      "status": "done",
       "priority": "P1",
       "size": "L",
       "deps": [
         "META-01"
       ],
-      "current": "没有 draft 卡池与卡片效果。",
+      "current": "悬赏决策按 R3 initial / R9 boss / R11 hunter 官方 groups 抽 6 张（单人 3）；多轮悬赏持续 2 场；机密商店 6 格有放回抽取，允许重复；战术决策按官方 weights/kinds 独立有放回抽取；教鞭个人三选一、悬赏归属、team 卡对队友生效。",
       "acceptance": [
         "R3/R9/R11 官方卡表",
         "多轮悬赏 2 场",

@@ -105,6 +105,22 @@ class GeneratedSpawn:
     route_index: int
     action_index: int
     slot: str | None = None
+    bounty_id: str = ""
+    bounty_coin: int = 0
+    bounty_owner: str = ""
+
+
+@dataclass(frozen=True)
+class Bounty:
+    """A 悬赏 card owned by one player."""
+
+    bounty_id: str
+    enemy_key: str
+    count: int = 1
+    coin: int = 0
+    payout: str = "kill"
+    owner: str = ""
+    rounds: int = 1
 
 
 @dataclass(frozen=True)
@@ -551,10 +567,142 @@ def template_spawns(
     return result
 
 
+def _route_for_motion(wave: dict[str, Any], fly: bool) -> int:
+    routes = wave.get("routes") or []
+    for index, route in enumerate(routes):
+        if not isinstance(route, dict):
+            continue
+        motion = str(route.get("motion") or "").upper()
+        if (fly and motion == "FLY") or (not fly and motion not in {"FLY", "E_NUM"}):
+            return index
+    return 0
+
+
+def _bounty_host_index(
+    data: StrongholdData,
+    wave: dict[str, Any],
+    fly: bool,
+) -> int:
+    slots = data.factions.get("templateSlots")
+    slots = slots if isinstance(slots, dict) else {}
+    want = slots.get("NF" if fly else "N")
+    first = -1
+    for index, spawn in enumerate(wave.get("spawns") or []):
+        if not isinstance(spawn, dict):
+            continue
+        if str(spawn.get("action") or "SPAWN").upper() != "SPAWN":
+            continue
+        if first < 0:
+            first = index
+        if want and (spawn.get("key") or spawn.get("enemyKey")) == want:
+            return index
+    return first
+
+
+def with_bounties(
+    data: StrongholdData,
+    round_number: int,
+    wave: dict[str, Any],
+    spawns: list[GeneratedSpawn],
+    bounties: tuple[Bounty, ...],
+) -> list[GeneratedSpawn]:
+    """Insert bounty units into the host walker/flyer action and retime its window."""
+
+    if not bounties:
+        return spawns
+    groups: dict[int, list[Bounty]] = {}
+    for bounty in bounties:
+        raw = data.enemies.get(bounty.enemy_key)
+        if not isinstance(raw, dict):
+            continue
+        fly = is_fly_key(data, bounty.enemy_key)
+        host_idx = _bounty_host_index(data, wave, fly)
+        groups.setdefault(host_idx, []).append(bounty)
+    result = list(spawns)
+    for host_index, cards in groups.items():
+        raw_spawns = wave.get("spawns") or []
+        host_spawn: dict[str, Any] | None = (
+            raw_spawns[host_index]
+            if 0 <= host_index < len(raw_spawns) and isinstance(raw_spawns[host_index], dict)
+            else None
+        )
+        pre_delay = max(0.0, float(host_spawn.get("time") or 0)) if host_spawn else 4.0
+        window = 0.0
+        if host_spawn:
+            window = max(1, int(host_spawn.get("count") or 1)) * max(
+                0.0, float(host_spawn.get("interval") or 0)
+            )
+        own = [spawn for spawn in result if spawn.action_index == host_index]
+        own_markers: list[Bounty | None] = []
+        for spawn in own:
+            own_markers.extend([None] * spawn.count)
+        marker_list: list[Bounty | None] = list(own_markers)
+        bounty_markers: list[Bounty] = []
+        for bounty in cards:
+            bounty_markers.extend([bounty] * max(1, min(20, bounty.count)))
+        for insertion_index, bounty_marker in enumerate(bounty_markers):
+            marker_list.insert(
+                int((insertion_index + 1) * len(marker_list) / (len(bounty_markers) + 1)),
+                bounty_marker,
+            )
+        total = len(marker_list)
+        step = max(window / total, 0.05 * window) if total > 0 and window > 0 else 0.0
+        if total == 0:
+            continue
+        result = [spawn for spawn in result if spawn.action_index != host_index]
+        index = 0
+        while index < total:
+            current_marker = marker_list[index]
+            end = index + 1
+            while end < total and marker_list[end] is current_marker:
+                end += 1
+            run = end - index
+            time_s = pre_delay + index * step
+            if current_marker is None:
+                template = own[0] if own else None
+                if template is not None:
+                    result.append(
+                        GeneratedSpawn(
+                            time=time_s,
+                            enemy_key=template.enemy_key,
+                            count=run,
+                            interval=step if run > 1 else 0.0,
+                            route_index=template.route_index,
+                            action_index=host_index,
+                            slot=template.slot,
+                        )
+                    )
+            else:
+                result.append(
+                    GeneratedSpawn(
+                        time=time_s,
+                        enemy_key=current_marker.enemy_key,
+                        count=run,
+                        interval=step if run > 1 else 0.0,
+                        route_index=_route_for_motion(
+                            wave, is_fly_key(data, current_marker.enemy_key)
+                        ),
+                        action_index=host_index,
+                        slot=_class_of(data, current_marker.enemy_key),
+                        bounty_id=current_marker.bounty_id,
+                        bounty_coin=(
+                            0
+                            if current_marker.payout == "perfect"
+                            else max(0, int(current_marker.coin))
+                        ),
+                        bounty_owner=current_marker.owner,
+                    )
+                )
+            index = end
+    result.sort(key=lambda spawn: (spawn.time, spawn.action_index))
+    return result
+
+
 def build_generated_wave(
     data: StrongholdData,
     setup: MatchWavesSetup,
     round_number: int,
+    bounties: tuple[Bounty, ...] = (),
 ) -> GeneratedWave:
     mode = _mode(data, setup.mode_id)
     template_id = _template_id_for_round(data, mode, setup, round_number)
@@ -564,7 +712,15 @@ def build_generated_wave(
     pick = setup.pick(round_number)
     return GeneratedWave(
         template_id=template_id,
-        spawns=tuple(template_spawns(data, wave, pick)),
+        spawns=tuple(
+            with_bounties(
+                data,
+                round_number,
+                wave,
+                template_spawns(data, wave, pick),
+                bounties,
+            )
+        ),
         pick=pick,
         routes=tuple(route for route in wave.get("routes") or [] if isinstance(route, dict)),
     )
