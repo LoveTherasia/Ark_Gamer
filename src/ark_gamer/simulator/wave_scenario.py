@@ -154,6 +154,8 @@ def make_operator(
         attack_interval=float(stats.get("bat") or 1),
         sub_profession=sub_profession,
         target_priority=profile.target_priority,
+        position_type=position_type,
+        block_radius_scale=float(raw.get("blockRadiusScale") or 1.0),
         hit_times=profile.hit_times,
         splash_radius=profile.splash_radius,
         splash_ratio=profile.splash_ratio,
@@ -297,6 +299,7 @@ def build_wave_scenario(
             SimEnemy(
                 enemy_id=key,
                 name=str(raw.get("name") or key),
+                rank=str(raw.get("rank") or "NORMAL").upper(),
                 hp=float(stats.get("maxHp") or 1) * scale["hp"],
                 atk=float(stats.get("atk") or 0) * scale["atk"],
                 defense=float(stats.get("def") or 0),
@@ -314,7 +317,11 @@ def build_wave_scenario(
                 range_radius=float(stats.get("rangeRadius") or 0),
                 apply_way=str(raw.get("applyWay") or "MELEE").upper(),
                 damage_type=str(stats.get("dmgType") or "phys"),
+                damage_cap=max(0.0, float(stats.get("damageCap") or 0)),
+                status_resist=max(0.0, min(1.0, float(stats.get("statusResist") or 0))),
+                status_immunities=sorted(immunity_names),
                 flying=flying,
+                channel_duration=max(0.0, float(raw.get("channelDuration") or 0)),
                 spawn_at_s=spawn_at,
                 spawn_interval_s=spawn_interval if spawn_interval > 0 else 0.5,
                 count=count,
@@ -380,6 +387,22 @@ def build_wave_scenario(
         else []
     )
     dp = wave.get("dp") or {}
+    melee_deployable: list[str] = []
+    ranged_deployable: list[str] = []
+    tile_keys: dict[str, str] = {}
+    tile_specials: dict[str, str] = {}
+    if grid is not None:
+        for row in range(grid.height):
+            for col in range(grid.width):
+                key = f"{row},{col}"
+                tile = grid.tile_at(row, col)
+                tile_keys[key] = tile.tile_key
+                if tile.special:
+                    tile_specials[key] = str(tile.special)
+                if grid.deployable(row, col, ranged=False):
+                    melee_deployable.append(key)
+                if grid.deployable(row, col, ranged=True):
+                    ranged_deployable.append(key)
     return SimScenario(
         scenario_id=f"{wave_id}-{resolved_mode}-r{round_number}{seed_id}",
         life=life,
@@ -387,6 +410,10 @@ def build_wave_scenario(
         operators=operators,
         enemies=enemies,
         terrain=terrain,
+        melee_deployable_tiles=melee_deployable,
+        ranged_deployable_tiles=ranged_deployable,
+        tile_keys=tile_keys,
+        tile_specials=tile_specials,
         dp_init=float(dp.get("init", 10)),
         dp_per_sec=float(dp.get("perSec", 1)),
         dp_max=float(dp.get("max", 99)),

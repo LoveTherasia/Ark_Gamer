@@ -84,6 +84,47 @@ def test_grid_fallback_paths_are_four_direction_and_passable(stage_id: str) -> N
 
 
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold 0.4.0 data is not installed")
+def test_scenario_exposes_tile_specials_and_deployable_tiles() -> None:
+    scenario = build_wave_scenario(
+        ACT3_DATA,
+        round_number=1,
+        match_seed=4,
+        solo=True,
+    )
+    assert "infection" in scenario.tile_specials.values()
+    assert scenario.tile_keys
+    assert scenario.melee_deployable_tiles
+    assert scenario.ranged_deployable_tiles
+    assert scenario.terrain
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold 0.4.0 data is not installed")
+def test_illegal_deployment_returns_an_error() -> None:
+    from ark_gamer.errors import DataValidationError
+    from ark_gamer.schemas.common import GridPosition
+    from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
+    from ark_gamer.simulator.scenario import SimOperator, SimScenario
+
+    scenario = SimScenario(
+        scenario_id="illegal-deploy",
+        life=1,
+        melee_deployable_tiles=["0,0"],
+        require_deployable_positions=True,
+        operators=[
+            SimOperator(
+                operator_id="op",
+                name="op",
+                hp=100,
+                atk=1,
+                position=GridPosition(row=0, col=2),
+            )
+        ],
+    )
+    with pytest.raises(DataValidationError, match="non-deployable"):
+        DeterministicBattleSimulator().simulate_scenario(scenario)
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold 0.4.0 data is not installed")
 def test_seeded_scenario_uses_stage_route() -> None:
     scenario = build_wave_scenario(
         ACT3_DATA,

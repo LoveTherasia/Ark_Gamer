@@ -21,6 +21,7 @@ import random
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from ..errors import DataValidationError
 from ..schemas.common import GridPosition
 from ..schemas.simulation import (
     Fidelity,
@@ -104,6 +105,8 @@ class _OperatorState:
     skill_started_at: float = 0.0
     burst_pending: bool = False
     cast_used: bool = False
+    cast_ready_at: float = 0.0
+    take_damage_ready: bool = False
     self_damage_per_sec: float = 0.0
     sp_recovery: float = 0.0
     sp_gain_on_damage: float = 0.0
@@ -202,6 +205,7 @@ class _EnemyState:
     repath_index: int = 0
     repath_failed: bool = False
     unbalance_until: float = -1.0
+    channel_until: float = -1.0
     next_attack: float = 0.0
     damage_taken_mult: float = 1.0
     stun_until: float = -1.0
@@ -210,6 +214,15 @@ class _EnemyState:
     fear_until: float = -1.0
     silence_until: float = -1.0
     disarm_until: float = -1.0
+    stealth_until: float = -1.0
+    camou_until: float = -1.0
+    invulnerable_until: float = -1.0
+    groundbind_until: float = -1.0
+    palsy_until: float = -1.0
+    tremble_until: float = -1.0
+    taunt_until: float = -1.0
+    fragile_until: float = -1.0
+    fragile_scale: float = 0.0
     slow_until: float = -1.0
     slow_mult: float = 1.0
     cold_until: float = -1.0
@@ -283,6 +296,41 @@ def _damage(
     if damage_type == "arts":
         return max(attack * (1.0 - res / 100.0), attack * 0.05)
     return max(attack - defense, attack * 0.05)
+
+
+def cap_damage(target: _EnemyState, amount: float) -> float:
+    """Apply an enemy's per-hit damage cap (0 = uncapped)."""
+
+    cap = target.spec.damage_cap
+    return min(amount, cap) if cap > 0 else amount
+
+
+def apply_hp_loss(target: _EnemyState, amount: float) -> float:
+    """Independent HP-loss entry: no damage event, no DEF/RES, no cap."""
+
+    applied = min(max(0.0, amount), max(0.0, target.hp))
+    target.hp -= applied
+    return applied
+
+
+def apply_source_less_damage(
+    target: _EnemyState,
+    attack: float,
+    damage_type: str = "true",
+    *,
+    defense: float = 0.0,
+    res: float = 0.0,
+    element_res: float = 0.0,
+) -> float:
+    """Damage with no source/credit; still applies type mitigation and cap."""
+
+    amount = cap_damage(
+        target,
+        _damage(attack, defense, res, damage_type, element_res),
+    )
+    applied = min(amount, max(0.0, target.hp))
+    target.hp -= applied
+    return applied
 
 
 def find_terrain_path(
@@ -374,6 +422,24 @@ def _current_tile(enemy: _EnemyState):
         )
     index = min(int(enemy.progress), len(enemy.spec.path) - 1)
     return enemy.spec.path[index]
+
+
+def _enemy_hidden_from_targeting(
+    enemy: _EnemyState,
+    operator: _OperatorState,
+    time_s: float,
+) -> bool:
+    if enemy.blocked_by is operator:
+        return False
+    return time_s + 1e-9 < enemy.stealth_until or time_s + 1e-9 < enemy.camou_until
+
+
+def _enemy_damage_scale(enemy: _EnemyState, time_s: float) -> float:
+    if time_s + 1e-9 < enemy.invulnerable_until:
+        return 0.0
+    if time_s + 1e-9 < enemy.fragile_until:
+        return 1.0 + max(0.0, enemy.fragile_scale)
+    return 1.0
 
 
 def _enemy_target_in_range(enemy: _EnemyState, operator: _OperatorState) -> bool:
@@ -663,6 +729,12 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         res=min(100.0, spec.res + res_flat),
         speed=spec.speed * speed_mult,
         interval=max(0.05, interval),
+        channel_until=(
+            spawn_at + frame_seconds(spec.channel_duration) if spec.channel_duration > 0 else -1.0
+        ),
+        stealth_until=(
+            spawn_at + frame_seconds(spec.stealth_duration) if spec.stealth_duration > 0 else -1.0
+        ),
         damage_taken_mult=max(0.0, damage_taken_mult),
         base_atk=spec.atk * atk_mult,
         base_defense=spec.defense * def_mult,
@@ -742,6 +814,12 @@ def _operator_can_block(state: _OperatorState, time_s: float) -> bool:
         or time_s + 1e-9 < state.fear_until
         or time_s + 1e-9 < state.levitate_until
     )
+
+
+def block_radius(flying: bool, scale: float = 1.0) -> float:
+    """Enemy body radius used for blocking (ground 0.7071, air 0.8944)."""
+
+    return (0.8944 if flying else 0.7071) * scale
 
 
 def _enemy_disabled(state: _EnemyState, time_s: float) -> bool:
@@ -901,8 +979,11 @@ def _apply_status(
 ) -> None:
     if status.duration <= 0 or rng.random() >= max(0.0, min(1.0, status.chance)):
         return
-    duration = frame_seconds(status.duration)
+    duration = frame_seconds(status.duration) * max(0.0, 1.0 - target.spec.status_resist)
     key = status.key
+    if key in target.spec.status_immunities:
+        events.add(f"status:immune:{key}")
+        return
     if key == "slow":
         _apply_slow(target, time_s, duration, max(0.05, 1.0 - status.value))
     elif key in {"bind", "sluggish"}:
@@ -923,6 +1004,32 @@ def _apply_status(
         target.cold_until = max(target.cold_until, time_s + duration)
     elif key == "levitate":
         target.levitate_until = max(target.levitate_until, time_s + duration)
+    elif key == "stealth":
+        target.stealth_until = max(target.stealth_until, time_s + duration)
+    elif key == "camou":
+        target.camou_until = max(target.camou_until, time_s + duration)
+    elif key == "invulnerable":
+        target.invulnerable_until = max(target.invulnerable_until, time_s + duration)
+    elif key == "groundbind":
+        target.groundbind_until = max(target.groundbind_until, time_s + duration)
+    elif key == "palsy":
+        target.palsy_until = max(target.palsy_until, time_s + duration)
+        target.disarm_until = max(target.disarm_until, time_s + duration)
+    elif key == "tremble":
+        target.tremble_until = max(target.tremble_until, time_s + duration)
+    elif key == "taunt":
+        target.taunt_until = max(target.taunt_until, time_s + duration)
+    elif key == "weaken":
+        target.atk_debuff_mult = min(
+            target.atk_debuff_mult,
+            max(0.0, 1.0 - (status.value or 0.3)),
+        )
+        target.atk_debuff_until = max(target.atk_debuff_until, time_s + duration)
+    elif key == "fragile":
+        target.fragile_scale = max(target.fragile_scale, status.value or 0.3)
+        target.fragile_until = max(target.fragile_until, time_s + duration)
+    elif key == "attract":
+        target.bind_until = max(target.bind_until, time_s + duration)
     else:
         return
     events.add(f"status:{key}")
@@ -948,10 +1055,14 @@ def _apply_enemy_debuff(
         events.add("debuff:def")
 
 
-def _gain_sp(state: _OperatorState, amount: float) -> None:
+def _gain_sp(state: _OperatorState, amount: float, time_s: float) -> None:
     skill = state.skill
-    if skill is None or skill.max_charges <= 1:
-        state.sp += amount
+    if skill is None or amount <= 0 or _skill_is_active(state, time_s):
+        return
+    if state.silence_until > time_s:
+        return
+    if skill.max_charges <= 1:
+        state.sp = min(skill.sp_cost, state.sp + amount)
         return
     cost = max(1e-9, skill.sp_cost)
     state.sp += amount
@@ -1157,11 +1268,16 @@ def _try_activate_skill(
     time_s: float,
     *,
     auto: bool,
+    enemies: list[_EnemyState] | None = None,
+    operators: list[_OperatorState] | None = None,
     bus: HookBus | None = None,
     on_start: Callable[[_OperatorState, SimSkill, SkillKit | None], None] | None = None,
 ) -> None:
     skill = state.skill
     if skill is None:
+        return
+    manual = skill.skill_type.upper() == "MANUAL"
+    if auto and manual and time_s + 1e-9 < state.cast_ready_at:
         return
     if state.doll_active and state.spec.doll_no_attack:
         return
@@ -1180,10 +1296,47 @@ def _try_activate_skill(
             return
         if skill.max_charges <= 1 and state.sp + 1e-9 < skill.sp_cost:
             return
+        rule = (skill.trigger or "DEFAULT").upper()
+        passive_kind = (skill.runtime_kind or "").lower() in {"passive", "toggle"}
+        if not passive_kind and rule == "TAKE_DAMAGE" and not state.take_damage_ready:
+            return
+        if not passive_kind and rule == "SKILL_RANGE" and enemies is not None:
+            offsets = skill.range_grid or [(0, 0)]
+            keys = {
+                f"{state.spec.position.row + turn_offset(dr, dc, state.spec.direction)[0]},"
+                f"{state.spec.position.col + turn_offset(dr, dc, state.spec.direction)[1]}"
+                for dr, dc in offsets
+            }
+            if not any(
+                enemy.spawn_at <= time_s + 1e-9 and _current_tile(enemy).key() in keys
+                for enemy in enemies
+            ):
+                return
+        elif (
+            not passive_kind
+            and rule in {"DEFAULT", "SEARCH", "ACTIVE_RANGE"}
+            and enemies is not None
+        ):
+            attack_keys = {tile.key() for tile in _operator_range(state, time_s)}
+            has_enemy = any(
+                enemy.spawn_at <= time_s + 1e-9
+                and (enemy.blocked_by is state or _current_tile(enemy).key() in attack_keys)
+                for enemy in enemies
+            )
+            if not has_enemy and operators is not None and state.spec.heal_mode:
+                has_enemy = any(
+                    ally is not state and ally.hp > 0 and ally.hp < ally.max_hp
+                    for ally in operators
+                )
+            if not has_enemy:
+                return
     else:
         return
 
     state.cast_used = True
+    if manual:
+        state.cast_ready_at = time_s + 3.0
+    state.take_damage_ready = False
     state.skill_started_at = time_s
     _consume_skill(state)
     state.skill_kit = state.kit.skills.get(skill.skill_id) if state.kit else None
@@ -1254,6 +1407,22 @@ class DeterministicBattleSimulator:
         bus = hooks or HookBus()
         all_states = [_make_operator_state(spec) for spec in scenario.operators]
         operators = list(all_states)
+        for state in all_states:
+            if state.skill is not None and state.skill.skill_type.upper() == "MANUAL":
+                state.cast_ready_at = scenario.initial_skill_cooldown_s
+        if scenario.require_deployable_positions:
+            invalid = []
+            for operator in all_states:
+                ranged = operator.spec.position_type.upper() == "RANGED"
+                allowed = (
+                    scenario.ranged_deployable_tiles if ranged else scenario.melee_deployable_tiles
+                )
+                if allowed and operator.spec.position.key() not in set(allowed):
+                    invalid.append(operator.spec.operator_id)
+            if invalid:
+                raise DataValidationError(
+                    "operators deployed on non-deployable tiles: " + ", ".join(sorted(invalid))
+                )
         zones: list[_ZoneState] = []
         enemies: list[_EnemyState] = []
         for enemy_spec in scenario.enemies:
@@ -1369,7 +1538,11 @@ class DeterministicBattleSimulator:
             return False
 
         def displacement_immune(enemy: _EnemyState, time_s: float) -> bool:
-            return enemy.spec.no_displace or time_s + 1e-9 < enemy.levitate_until
+            return (
+                enemy.spec.no_displace
+                or time_s + 1e-9 < enemy.levitate_until
+                or time_s + 1e-9 < enemy.groundbind_until
+            )
 
         def displace_enemy(
             enemy: _EnemyState,
@@ -2062,13 +2235,14 @@ class DeterministicBattleSimulator:
                     existing_count += 1
 
         def gain_sp_on_damage(operator: _OperatorState) -> None:
+            operator.take_damage_ready = True
             if _skill_is_active(operator, time_s):
                 return
             gain = operator.sp_gain_on_damage
             skill = operator.skill
             if skill is not None and skill.sp_type == "INCREASE_WHEN_TAKEN_DAMAGE":
                 gain += 1.0
-            _gain_sp(operator, gain)
+            _gain_sp(operator, gain, time_s)
 
         def choose_enemy_skill(
             enemy: _EnemyState,
@@ -2303,7 +2477,7 @@ class DeterministicBattleSimulator:
             combat_events.add("talent:on-kill-heal")
 
         def damage_enemy(
-            source: _OperatorState,
+            source: _OperatorState | None,
             target: _EnemyState,
             amount: float,
             damage_type: str,
@@ -2318,12 +2492,15 @@ class DeterministicBattleSimulator:
             )
             amount = 0.0 if event.cancelled else float(event.get("amount", amount))
             amount *= _enemy_arts_fragile_scale(target, damage_type, time_s)
+            amount *= _enemy_damage_scale(target, time_s)
+            amount = cap_damage(target, amount)
             applied = min(amount, max(0.0, target.hp))
             target.hp -= applied
             damage_by_type[damage_type] = damage_by_type.get(damage_type, 0.0) + applied
-            record_token_damage(source, applied)
-            if applied > 0:
-                on_damage_output(source, applied, time_s)
+            if source is not None:
+                record_token_damage(source, applied)
+                if applied > 0:
+                    on_damage_output(source, applied, time_s)
             bus.emit(
                 "damaged",
                 source=source,
@@ -2334,8 +2511,9 @@ class DeterministicBattleSimulator:
             if target.hp <= 1e-9 and target in enemies:
                 kill(target)
                 bus.emit("kill", source=source, target=target)
-                record_token_kill(source)
-                after_kill(source, target, time_s)
+                if source is not None:
+                    record_token_kill(source)
+                    after_kill(source, target, time_s)
             return applied
 
         def counter_attack(
@@ -2894,7 +3072,7 @@ class DeterministicBattleSimulator:
                     ally.aura_def_pct += token.spec.aura_def_pct
                     ally.aura_dr = max(ally.aura_dr, token.spec.aura_damage_reduction)
                     if token.spec.aura_sp_recovery > 0:
-                        _gain_sp(ally, token.spec.aura_sp_recovery * dt)
+                        _gain_sp(ally, token.spec.aura_sp_recovery * dt, time_s)
             for source in operators:
                 if source.hp <= 0 or source.spec.is_token or source.kit is None:
                     continue
@@ -2939,7 +3117,7 @@ class DeterministicBattleSimulator:
                     ally.aura_dr = max(ally.aura_dr, aura.aura_dr)
                     ally.aura_regen_ratio += aura.aura_regen_ratio
                     if aura.aura_sp_recovery > 0:
-                        _gain_sp(ally, aura.aura_sp_recovery * dt)
+                        _gain_sp(ally, aura.aura_sp_recovery * dt, time_s)
 
             # HP regeneration belongs to the buff phase and settles before enemies act.
             for operator in list(operators):
@@ -3079,6 +3257,12 @@ class DeterministicBattleSimulator:
                 if _enemy_disabled(enemy, time_s):
                     cancel_enemy_windup(enemy)
                     continue
+                if time_s + 1e-9 < enemy.palsy_until or (
+                    time_s + 1e-9 < enemy.tremble_until and enemy.blocked_by is not None
+                ):
+                    cancel_enemy_windup(enemy)
+                    enemy.next_attack = time_s
+                    continue
                 if time_s + 1e-9 < enemy.disarm_until:
                     cancel_enemy_windup(enemy)
                     enemy.next_attack = time_s
@@ -3118,6 +3302,8 @@ class DeterministicBattleSimulator:
                 if _enemy_disabled(enemy, time_s):
                     continue
                 if time_s + 1e-9 < enemy.bind_until:
+                    continue
+                if time_s + 1e-9 < enemy.channel_until:
                     continue
                 if (
                     enemy.spec.apply_way != "MELEE"
@@ -3210,7 +3396,10 @@ class DeterministicBattleSimulator:
                     if enemy.spec.flying and not operator.spec.block_fly:
                         continue
                     tile = _current_tile(enemy)
-                    radius = 0.8944 if enemy.spec.flying else 0.7071
+                    radius = block_radius(
+                        enemy.spec.flying,
+                        operator.spec.block_radius_scale,
+                    )
                     if (
                         math.hypot(
                             tile.row - operator.spec.position.row,
@@ -3243,6 +3432,8 @@ class DeterministicBattleSimulator:
                     operator,
                     time_s,
                     auto=scenario.auto_cast_skills,
+                    enemies=enemies,
+                    operators=operators,
                     bus=bus,
                     on_start=on_skill_start,
                 )
@@ -3288,7 +3479,7 @@ class DeterministicBattleSimulator:
                     and skill.sp_type == "INCREASE_WITH_TIME"
                     and not _skill_is_active(operator, time_s)
                 ):
-                    _gain_sp(operator, operator.sp_recovery * dt)
+                    _gain_sp(operator, operator.sp_recovery * dt, time_s)
                 if (
                     active_now
                     and operator.hp > 0
@@ -3431,6 +3622,7 @@ class DeterministicBattleSimulator:
                     if enemy.spawn_at <= time_s + 1e-9
                     and not (operator.spec.ground_only and enemy.spec.flying)
                     and (operator.spec.can_hit_fly is not False or not enemy.spec.flying)
+                    and not _enemy_hidden_from_targeting(enemy, operator, time_s)
                     and any(tile.key() == _current_tile(enemy).key() for tile in attack_range)
                 ]
                 if not targets:
@@ -3505,10 +3697,19 @@ class DeterministicBattleSimulator:
                 others = [enemy for enemy in targets if enemy not in blocked_targets]
                 if operator.spec.target_priority == "fly":
                     others.sort(key=lambda enemy: (not enemy.spec.flying, -enemy.progress))
+                elif operator.spec.target_priority == "ground":
+                    others.sort(key=lambda enemy: (enemy.spec.flying, -enemy.progress))
                 elif operator.spec.target_priority == "low_def":
                     others.sort(key=lambda enemy: (_enemy_defense(enemy, time_s), -enemy.progress))
                 elif operator.spec.target_priority == "heaviest":
                     others.sort(key=lambda enemy: (-enemy.spec.weight, -enemy.progress))
+                elif operator.spec.target_priority == "elite":
+                    others.sort(
+                        key=lambda enemy: (
+                            enemy.spec.rank.upper() not in {"ELITE", "BOSS"},
+                            -enemy.progress,
+                        )
+                    )
                 else:
                     others.sort(key=lambda enemy: enemy.progress, reverse=True)
                 if operator.spec.hit_all_blocked or (
@@ -3601,6 +3802,7 @@ class DeterministicBattleSimulator:
                             )
                             damage *= target.damage_taken_mult
                             damage *= _enemy_arts_fragile_scale(target, hit_damage_type, time_s)
+                            damage *= _enemy_damage_scale(target, time_s)
                             damage_event = bus.emit(
                                 "before_damage",
                                 source=operator,
@@ -3612,6 +3814,7 @@ class DeterministicBattleSimulator:
                                 damage = 0.0
                             else:
                                 damage = float(damage_event.get("amount", damage))
+                            damage = cap_damage(target, damage)
                             applied = min(damage, max(0.0, target.hp))
                             target.hp -= applied
                             damage_by_type[hit_damage_type] = (
@@ -3846,6 +4049,7 @@ class DeterministicBattleSimulator:
                                 other.spec.element_res,
                             )
                             splash *= other.damage_taken_mult
+                            splash *= _enemy_damage_scale(other, time_s)
                             splash_event = bus.emit(
                                 "before_damage",
                                 source=operator,
@@ -3858,6 +4062,7 @@ class DeterministicBattleSimulator:
                                 if splash_event.cancelled
                                 else float(splash_event.get("amount", splash))
                             )
+                            splash = cap_damage(other, splash)
                             applied = min(splash, max(0.0, other.hp))
                             other.hp -= applied
                             damage_by_type[damage_type] = (
@@ -3969,7 +4174,7 @@ class DeterministicBattleSimulator:
                         )
 
                 if not active and skill is not None and skill.sp_type == "INCREASE_WHEN_ATTACK":
-                    _gain_sp(operator, 1.0)
+                    _gain_sp(operator, 1.0, time_s)
                 if active and operator.ammo_remaining > 0:
                     operator.ammo_remaining -= 1
                 if operator.burst_pending:

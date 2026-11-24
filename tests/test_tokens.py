@@ -207,6 +207,7 @@ def test_trap_token_explodes_on_enemy_proximity() -> None:
                 sp_cost=0,
                 init_sp=1,
                 sp_type="INCREASE_WITH_TIME",
+                trigger="SP_FULL",
             )
         ],
         token_spawns=[
@@ -321,6 +322,7 @@ def test_token_stats_count_damage_and_kills() -> None:
                 sp_cost=0,
                 init_sp=1,
                 sp_type="INCREASE_WITH_TIME",
+                trigger="SP_FULL",
             )
         ],
         token_spawns=[

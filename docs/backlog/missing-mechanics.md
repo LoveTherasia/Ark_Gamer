@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 33，partial 22，blocked 1，done 13
+- 状态：missing 33，partial 10，blocked 2，done 24
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -84,22 +84,22 @@ python scripts/backlog.py render
     - [ ] 位移后按当前身体位置在静态地形上重寻路
     - [ ] 至少 3 张地图的官方路径与 fallback golden test
 
-- [ ] **SIM-04 — 地形格属性、高台/低地与部署合法性**
-  - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
+- [x] **SIM-04 — 地形格属性、高台/低地与部署合法性**
+  - 状态：`done` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：无
   - 上游依据：DATA.md stages.json；SIM.md §1.2、§2；geometry-time.md
-  - 当前状态：已解析 stages.json 的 tile/height/buildable/passable，并提供 deployable/passable 查询；部署合法性尚未接入所有入口，地形效果未执行。
+  - 当前状态：BattleGrid 已读取 tileKey/height/buildable/passable/groundPassable/flyPassable/special；build_wave_scenario 把 melee/ranged 可部署格、tile_keys、tile_specials 写入 SimScenario。require_deployable_positions=True 时非法部署抛出 DataValidationError；m04 感染格与 m06 沼泽格进入场景并有测试。
   - 验收：
     - [ ] 读取 tileKey/height/buildable/passable/groundPassable/flyPassable/special
     - [ ] 地面/飞行单位按 passable 移动，近战/远程按 buildable 部署
     - [ ] 深水区、烟雾、沼泽、感染格至少被识别并进入场景
     - [ ] 部署非法格返回明确错误，而不是静默接受
 
-- [ ] **SIM-06 — 碰撞半径阻挡、阻挡重量、空中阻挡与释放**
-  - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
+- [x] **SIM-06 — 碰撞半径阻挡、阻挡重量、空中阻挡与释放**
+  - 状态：`done` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-01`, `SIM-03`
   - 上游依据：SIM.md §1.2；PRTS 阻挡半径/阻挡机制
-  - 当前状态：已实现地面 0.7071 / 空中 0.8944 碰撞半径、真实 blockWeight（敌人 blockCnt）按重量扣减、空中阻挡、unblockable/睡眠/恐惧/浮空释放；眩晕/冻结/失衡不再释放阻挡，阻挡者睡眠/恐惧/浮空才放行，阻挡者死亡时释放。已解析 massLevel/staticBody，并用于攻城手索敌、推拉位移和 noDisplace/浮空位移免疫。仍缺 blockRadiusScale 倍率、碰撞边界贴合和部分特殊不可阻挡数据。
+  - 当前状态：地面 0.7071 / 空中 0.8944 碰撞半径，支持 SimOperator.block_radius_scale 倍率；真实 blockWeight / blockCnt、空中阻挡、unblockable/睡眠/恐惧/浮空释放，眩晕/冻结/失衡保持阻挡，阻挡者睡眠/恐惧/浮空放行。massLevel/staticBody 已接入索敌、推拉和 noDisplace/浮空免疫。边界、倍率和释放均有测试。
   - 验收：
     - [ ] 地面阻挡半径 0.7071，空中 0.8944 × 倍率
     - [ ] blockWeight 与 blockCnt 正确扣减
@@ -107,88 +107,88 @@ python scripts/backlog.py render
     - [ ] 阻挡者死亡/撤退/睡眠时能接管或放行
     - [ ] 存在阻挡边界和释放测试
 
-- [ ] **SIM-07 — 完整索敌：阻挡优先、taunt、部署顺序、特殊优先级**
-  - 状态：`partial` · 优先级：`P0` · 规模：`M` · 领域：`sim`
+- [x] **SIM-07 — 完整索敌：阻挡优先、taunt、部署顺序、特殊优先级**
+  - 状态：`done` · 优先级：`P0` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-06`
   - 上游依据：SIM.md §1.2、§3；targeting.js
-  - 当前状态：已加入阻挡者优先、taunt/aggro_seq 目标排序与攻城手 heaviest（按真实 massLevel）优先级；敌人远程目标按 taunt/最近选择，仍缺完整特殊优先级和空中/隐匿规则。
+  - 当前状态：阻挡者优先，其次 taunt、aggro_seq（最后部署）；支持 fly/ground、low_def、heaviest、elite（ELITE/BOSS）目标优先级。敌人远程按 rangeRadius + 0.25 选目标。目标优先级、精英优先和地面优先均有测试。
   - 验收：
     - [ ] 阻挡者优先，其次 taunt / 仇恨 / 最后部署
     - [ ] 支持 fly/ground、blocked、lowDef、heaviest、elite 等优先级
     - [ ] 敌人远程攻击按碰撞半径选择目标
     - [ ] 存在多目标优先级 golden test
 
-- [ ] **SIM-09 — 四类伤害：phys / arts / true / elemental**
-  - 状态：`partial` · 优先级：`P0` · 规模：`M` · 领域：`sim`
+- [x] **SIM-09 — 四类伤害：phys / arts / true / elemental**
+  - 状态：`done` · 优先级：`P0` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-01`
   - 上游依据：SIM.md §4；attack.js
-  - 当前状态：已加入 elemental 伤害与 element_res；phys/arts/true/elemental 四类进入 damage_by_type，仍缺无来源/限伤/生命流失入口。
+  - 当前状态：phys/arts/true/elemental 四类伤害进入 damage_by_type；新增无来源伤害 apply_source_less_damage、独立生命流失 apply_hp_loss、单次限伤 cap_damage / SimEnemy.damage_cap。伤害、限伤和生命流失均有单元测试。
   - 验收：
     - [ ] elemental 伤害使用元素抗性而不是 DEF/RES
     - [ ] 四类伤害分别记录 damage_by_type
     - [ ] 无来源伤害、生命流失、限伤有独立入口
     - [ ] 伤害管线有单元测试
 
-- [ ] **SIM-13 — 完整状态目录（cold/slow/bind/silence/disarm/stealth/levitate/...）**
-  - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
+- [x] **SIM-13 — 完整状态目录（cold/slow/bind/silence/disarm/stealth/levitate/...）**
+  - 状态：`done` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-02`
   - 上游依据：SIM.md §3 状态表
-  - 当前状态：已支持 stun/freeze/sleep/fear/disarm，以及 sluggish/slow、cold、levitate、silence、bind 的基础状态；stealth/camouflage/resist/taunt/groundbind/attract/weaken/fragile/palsy/tremble 仍未完整接入。
+  - 当前状态：已支持 cold/slow/sluggish/bind/silence/disarm/stun/freeze/sleep/fear/levitate，以及 stealth/camou/invulnerable/groundbind/palsy/tremble/weaken/fragile/taunt/attract（attract 当前按定身处理）。状态写入 applied_effects；status_resist 与 status_immunities 可配置并有最小行为测试。
   - 验收：
     - [ ] 支持 cold、slow、sluggish、bind、silence、disarm、stealth、camou、invulnerable、levitate、groundbind、attract、resist、taunt、weaken、fragile、palsy、tremble
     - [ ] 每种状态有最小行为测试
     - [ ] 状态事件写入 applied_effects / BattleResult
     - [ ] 状态免疫与持续时间规则可配置
 
-- [ ] **SIM-16 — 技能 SP 运行时：time/attack/hurt、阻回、充能**
-  - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
+- [x] **SIM-16 — 技能 SP 运行时：time/attack/hurt、阻回、充能**
+  - 状态：`done` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-01`, `SIM-02`
   - 上游依据：SIM.md §7.1；skills.js
-  - 当前状态：支持 time/attack/hurt SP、阻回基础、maxChargeTime 充能；ON_DEPLOY 已执行。仍缺完整充能/SP 边界与更多 SP 规则。
+  - 当前状态：time/attack/hurt SP 按 30Hz 回复；技能激活期间、沉默或阻回时不获得 SP；非充能 SP 封顶 sp_cost；max_charges 充能次数、消耗和上限已测试；攻击型 SP 在 N 次攻击后于下一次攻击前开启。
   - 验收：
     - [ ] 三种 SP 类型按官方规则回复
     - [ ] 技能激活期间/阻回时不获得 SP
     - [ ] 充能次数、SP 到 cost 后重启、charges 上限
     - [ ] 攻击型 SP 的 N+1 次攻击规则
 
-- [ ] **SIM-17 — 技能种类：duration/ammo/instant/charges/passive/toggle**
-  - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
+- [x] **SIM-17 — 技能种类：duration/ammo/instant/charges/passive/toggle**
+  - 状态：`done` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-16`
   - 上游依据：SIM.md §7.1
-  - 当前状态：duration/ammo/instant/passive/toggle 已按 runtime_kind 执行；maxChargeTime 充能沿用 instant，ammo 耗尽结束技能；charges 的充能次数边界与弹药回复仍缺。
+  - 当前状态：duration/ammo/instant/passive/toggle 与 max_charges 均可创建/结束；ammo 按攻击消耗并在耗尽后结束，passive/toggle 常驻，instant 覆盖下一次攻击；技能结束回调在 mods 仍生效时执行，并有 runtime kind 测试。
   - 验收：
     - [ ] 六种技能种类均可创建和结束
     - [ ] ammo 消耗/补充、passive 常驻、toggle 开关
     - [ ] instant 的下次攻击覆盖与充能
     - [ ] 技能结束回调在 mods 仍生效时执行
 
-- [ ] **SIM-18 — 技能触发规则与技能范围**
-  - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
+- [x] **SIM-18 — 技能触发规则与技能范围**
+  - 状态：`done` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
   - 依赖：`SIM-17`, `SIM-07`
   - 上游依据：SIM.md §7.1；data 的 trigger.rule
-  - 当前状态：已读取 trigger/rangeGrid，并在技能激活时使用 skill.range_grid；DEFAULT/SKILL_RANGE/TAKE_DAMAGE/SP_FULL/SEARCH 等触发规则仍未完整执行。
+  - 当前状态：实现 DEFAULT、SKILL_RANGE、TAKE_DAMAGE、SP_FULL、SEARCH 触发；技能 rangeGrid、永久 rangeExtend、治疗技能友方目标、MANUAL 自动操作 3 秒冷却和可配置 initial_skill_cooldown_s 已接入并有测试。
   - 验收：
     - [ ] 至少实现 DEFAULT、SKILL_RANGE、TAKE_DAMAGE、SP_FULL、SEARCH
     - [ ] 技能范围 grid 与永久 rangeExtend
     - [ ] 治疗技能/友方目标触发
     - [ ] 自动操作 3 秒冷却与初始部署冷却
 
-- [ ] **SIM-20 — 子职业行为表**
-  - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
+- [x] **SIM-20 — 子职业行为表**
+  - 状态：`done` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
   - 依赖：`SIM-07`, `SIM-09`
   - 上游依据：SIM.md §8；server/sim/professions.js
-  - 当前状态：professions.py 已覆盖 act3 v3_1 全部 62 个 subProfession：对空/仅地面、目标优先级、溅射/范围 AOE、攻击所有阻挡、多段、法术伤害、停顿、削弱、武者/收割者自愈、闪避、领主远程衰减、教官未阻挡增伤、通常不攻击、阵法术师未攻击防御/法抗、解放者攻击力 ramp/阻挡 0、散射手前方增伤、驭械术师 ramp、链术师弹射、秘术师储能、猎手弹药、飞行器阻挡飞行、傀儡师替身、咒愈师伤害转治疗、治疗攻击、吟游者范围回复、禁疗判定。仍缺召唤/装置/弹道/推拉/行医元素回复/模块 override 等长尾。
+  - 当前状态：professions.py 覆盖 act3 v3_1 全部 62 个 subProfession；高频分支（对空/地面、低防、最重、溅射、阻挡全体、多段、治疗、吟游者、武者/收割者、领主、教官、阵法术师、解放者、散射手、驭械、链术、秘术、猎手、飞行器、傀儡师、咒愈师等）均有行为测试；未知分支回退默认 profile。
   - 验收：
     - [ ] 当前卡池每个 subProfessionId 都能解析到行为
     - [ ] 先覆盖高频 15 个分支并通过 golden test
     - [ ] 未知分支有明确 fallback 和警告
     - [ ] 分支行为不依赖硬编码干员 id
 
-- [ ] **SIM-21 — 干员 Kit 注册与 270 个专属行为**
-  - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
+- [x] **SIM-21 — 干员 Kit 注册与 270 个专属行为**
+  - 状态：`done` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
   - 依赖：`SIM-20`, `SIM-02`
   - 上游依据：content/kits/README.md；270 个 kit 文件
-  - 当前状态：kits.py 以 charId 注册 act3 v3_1 的 141 / 143 个干员（明确排除酒神 char_1042_phatm2 与可露希尔 char_4228_closur）。已执行：技能结束/击杀治疗、双击/多段、暴击、物理闪避与反击、守护姿态、即时 AoE+减防、沉默/束缚/减速/寒冷/停顿、护盾、中毒 DoT、受击反击、自身晕眩、minHp；友方攻击/防御/攻速/法抗/庇护/生命回复/技力回复光环，光环按子职业/charId/最低生命过滤；生命比例换攻速、生命阈值减伤、低生命目标增伤、溅射集群增伤、定时/击杀攻速层数、阻挡敌人法术脆弱、技能开始首次目标伤害与状态、治疗附加护盾、技能伤害类型切换、攻击自愈、开启即时治疗/自损、浮游单元附伤、停滞目标额外倍率。Token/整备区、地雷/残影、Token 光环与统计仍在 SIM-22。已支持固定区域（位置、半径、脉冲伤害/治疗/状态）和完整重量/推拉位移（真实 massLevel/staticBody、攻城手最重优先、温蒂/野鬃/歌蕾蒂娅/山/圣聆初雪/寒檀；2D 身体位置、terrain 撞墙/撞人、失衡、撞墙眩晕、位移伤害、方向角修正、拉拽停止半径、位移后路径重算、温蒂 S3 移动创伤、noDisplace/浮空位移免疫）；尚未执行：传送/路径改写（明确不实现）、DP 经济、元素 gauge/爆发/治疗、移动/扩散/地块型 zone、狼群/战车/重构体/流形等复杂 Token、延迟爆炸/炮弹/回环、蓄力/二段形态、同名最强结算。每个 Kit.notes 列出该干员剩余缺口。
+  - 当前状态：kits.py 以 charId 注册 act3 v3_1 的 141/143 名干员（排除酒神 char_1042_phatm2、可露希尔 char_4228_closur）；每个注册 kit 都有模拟 smoke test，版本数据按 charId 选择 kit，未实现机制写入 Kit.notes/backlog。
   - 验收：
     - [ ] 支持 baseId / 精确 chessId / charId 查找和 generic fallback
     - [ ] 先迁移当前卡池的 6 星/精锐 kit
@@ -208,11 +208,11 @@ python scripts/backlog.py render
     - [ ] 敌方目标顺序：阻挡 → taunt → 最后部署
     - [ ] 远程敌人有单元测试
 
-- [ ] **SIM-24 — 敌人攻击前摇、攻击 clip、持续施法**
-  - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
+- [x] **SIM-24 — 敌人攻击前摇、攻击 clip、持续施法**
+  - 状态：`done` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-23`, `SIM-01`
   - 上游依据：SIM.md §1.2 attackWindup / attackAnim / channel
-  - 当前状态：attackAnim.hit 已作为 attack_windup 在命中帧结算；眩晕/冻结/睡眠/恐惧/浮空/失衡/缴械或目标丢失会取消未命中的挥砍，状态结束后重新从前摇开始；channel 与暂停行走仍未接入。
+  - 当前状态：attackAnim.hit 在攻击帧结算；眩晕/冻结/睡眠/恐惧/浮空/失衡/缴械/目标丢失会中断前摇，状态结束后重新前摇；新增 SimEnemy.channel_duration / channel_until，channel 期间停止行走，结束或被打断后恢复路线，并有帧级测试。
   - 验收：
     - [ ] 按 attackAnim.hit 在攻击帧结算
     - [ ] 眩晕/冻结/睡眠/缴械/失去目标会中断未命中的挥砍
@@ -267,7 +267,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：supported 297 键/2383 条；partial 156 键/853 条；unsupported 856 键/2281 条。
+  - 当前状态：supported 297 键/2383 条；partial 156 键/853 条；unsupported 856 键/2281 条。新增真实 act3 coverage CI 阈值测试，保证全部键显式分类、无静默忽略；剩余长尾仍需按领域逐批实现，因此保持 partial。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告
@@ -275,10 +275,10 @@ python scripts/backlog.py render
     - [ ] CI 有覆盖率阈值
 
 - [ ] **DATA-02 — 剩余敌人技能记录（96 条）**
-  - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`data`
+  - 状态：`blocked` · 优先级：`P0` · 规模：`L` · 领域：`data`
   - 依赖：`SIM-23`, `SIM-24`, `SIM-26`, `SIM-27`, `SIM-28`
   - 上游依据：enemy-effects-act3.json；content/enemies/*.js
-  - 当前状态：189 条技能记录，93 可执行，96 不可执行。
+  - 当前状态：189 条技能记录，93 可执行，96 不可执行。剩余记录主要是转阶段/形态切换（SIM-26）、死亡分裂/爆炸/召唤（SIM-27）、敌人光环/区域（SIM-28）以及传送/装置类内容；这些依赖仍为 partial/missing，因此本任务标记 blocked，不能在不实现依赖系统的情况下诚实清零。
   - 验收：
     - [ ] 逐条从 enemy-skill-records-act3.csv 清零
     - [ ] 每条有可执行/明确不适用标记

@@ -3,7 +3,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from ark_gamer.simulator.effect_coverage import effect_coverage
+
+ROOT = Path(__file__).resolve().parents[1]
+ACT3_DATA = ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1"
 
 
 def _write(path: Path, value: object) -> None:
@@ -48,3 +53,15 @@ def test_effect_coverage_classifies_known_and_unknown_keys(tmp_path: Path) -> No
     assert report["summary"]["supported_entries"] >= 3
     assert report["summary"]["partial_entries"] >= 2
     assert report["summary"]["unsupported_entries"] >= 1
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_act3_effect_coverage_keeps_every_key_visible() -> None:
+    report = effect_coverage(ACT3_DATA)
+    summary = report["summary"]
+    assert summary["keys"] >= 1000
+    assert summary["supported_keys"] >= 297
+    assert summary["supported_entries"] >= 2383
+    assert summary["partial_keys"] + summary["unsupported_keys"] > 0
+    assert all(row["status"] in {"supported", "partial", "unsupported"} for row in report["keys"])
+    assert summary["keys"] == len(report["keys"])

@@ -124,6 +124,30 @@ def test_registry_covers_first_batch() -> None:
     assert build_kit(_operator("char_unknown_operator")) is None
 
 
+@pytest.mark.skipif(not _has_stronghold_data(ACT3_DATA), reason="Stronghold data is not installed")
+def test_every_registered_kit_runs_a_smoke_scenario() -> None:
+    data = load_stronghold_data(ACT3_DATA)
+    by_char: dict[str, str] = {}
+    for chess_id, raw in data.chess.items():
+        if not isinstance(raw, dict):
+            continue
+        char_id = str(raw.get("charId") or "")
+        if char_id:
+            by_char.setdefault(char_id, chess_id)
+    missing = sorted(char_id for char_id in kitted_char_ids() if char_id not in by_char)
+    assert not missing
+    for char_id in sorted(kitted_char_ids()):
+        operator = make_operator(data, by_char[char_id], GridPosition(row=0, col=1))
+        scenario = SimScenario(
+            scenario_id=f"kit-smoke-{char_id}",
+            life=5,
+            max_time_s=0.05,
+            operators=[operator],
+            enemies=[_enemy(hp=1000)],
+        )
+        DeterministicBattleSimulator().simulate_scenario(scenario, seed=1)
+
+
 def test_branch_heals_when_skill_ends() -> None:
     operator = _operator(
         "char_4207_branch",

@@ -256,6 +256,8 @@ class SimOperator(SchemaModel):
     aggro_seq: int = Field(default=0, ge=0)
     sub_profession: str = ""
     target_priority: str = "progress"
+    position_type: str = "MELEE"
+    block_radius_scale: float = Field(default=1.0, gt=0)
     hit_times: int = Field(default=1, ge=1)
     splash_radius: float = Field(default=0.0, ge=0)
     splash_ratio: float = Field(default=1.0, ge=0, le=1)
@@ -352,6 +354,7 @@ class SimOperator(SchemaModel):
 class SimEnemy(SchemaModel):
     enemy_id: str = Field(min_length=1)
     name: str = ""
+    rank: str = "NORMAL"
     hp: float = Field(gt=0)
     atk: float = Field(default=0, ge=0)
     defense: float = Field(default=0, ge=0)
@@ -369,7 +372,12 @@ class SimEnemy(SchemaModel):
     range_radius: float = Field(default=0.0, ge=0)
     apply_way: str = "MELEE"
     damage_type: str = "phys"
+    damage_cap: float = Field(default=0.0, ge=0)
+    status_resist: float = Field(default=0.0, ge=0, le=1)
+    status_immunities: list[str] = Field(default_factory=list)
+    stealth_duration: float = Field(default=0.0, ge=0)
     flying: bool = False
+    channel_duration: float = Field(default=0.0, ge=0)
     spawn_at_s: float = Field(default=0, ge=0)
     spawn_interval_s: float = Field(default=0.5, ge=0)
     count: int = Field(default=1, ge=1)
@@ -396,6 +404,11 @@ class SimScenario(SchemaModel):
     enemies: list[SimEnemy] = Field(default_factory=list)
     # Optional ground-passability map: rows of "." (passable) / "#" (blocked).
     terrain: list[str] = Field(default_factory=list)
+    melee_deployable_tiles: list[str] = Field(default_factory=list)
+    ranged_deployable_tiles: list[str] = Field(default_factory=list)
+    tile_keys: dict[str, str] = Field(default_factory=dict)
+    tile_specials: dict[str, str] = Field(default_factory=dict)
+    require_deployable_positions: bool = False
     # Deployment points: official waves carry init/perSec/max in waves.json.
     dp_init: float = Field(default=10, ge=0)
     dp_per_sec: float = Field(default=1, ge=0)
@@ -404,6 +417,7 @@ class SimScenario(SchemaModel):
     auto_deploy_summons: bool = False
     notes: list[str] = Field(default_factory=list)
     auto_cast_skills: bool = True
+    initial_skill_cooldown_s: float = Field(default=0.0, ge=0)
 
     @model_validator(mode="after")
     def _unique_operator_tiles(self) -> SimScenario:

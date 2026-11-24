@@ -5,6 +5,7 @@ import pytest
 from ark_gamer.schemas.common import GridPosition
 from ark_gamer.schemas.simulation import SimulationOutcome
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
+from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.scenario import SimEnemy, SimOperator, SimScenario
 
 
@@ -138,6 +139,381 @@ def test_enemy_target_priority_is_blocker_then_taunt_then_deploy_order() -> None
     assert _enemy_target(enemy, candidates) is taunt
     taunt.taunt = 0
     assert _enemy_target(enemy, candidates) is latest
+
+
+def test_block_radius_values_and_scale() -> None:
+    from ark_gamer.simulator.deterministic import block_radius
+
+    assert block_radius(False) == pytest.approx(0.7071)
+    assert block_radius(True) == pytest.approx(0.8944)
+    assert block_radius(False, 1.5) == pytest.approx(0.7071 * 1.5)
+
+
+def test_block_radius_scale_expands_block_reach() -> None:
+    operator = _operator(atk=0, block=1, col=1)
+    operator.block_radius_scale = 1.5
+    enemy = _enemy(hp=1000, speed=0, path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)])
+    blocked: list[str] = []
+    bus = HookBus()
+    bus.on(
+        "tick",
+        lambda event: blocked.append(
+            "yes" if event["enemies"] and event["enemies"][0].blocked_by is not None else "no"
+        ),
+    )
+    scenario = SimScenario(
+        scenario_id="block-scale",
+        life=1,
+        max_time_s=0.05,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert blocked
+    assert blocked[0] == "yes"
+
+
+def test_elite_target_priority() -> None:
+    operator = _operator(atk=100, block=0, col=1)
+    operator.target_priority = "elite"
+    normal = _enemy(
+        hp=1000,
+        enemy_id="normal",
+        speed=0,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    elite = _enemy(
+        hp=1000,
+        enemy_id="elite",
+        rank="ELITE",
+        speed=0,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)],
+    )
+    damaged: list[str] = []
+    bus = HookBus()
+    bus.on(
+        "damaged",
+        lambda event: damaged.append(
+            getattr(getattr(event.get("target"), "spec", None), "enemy_id", "")
+        ),
+    )
+    scenario = SimScenario(
+        scenario_id="elite-priority",
+        life=1,
+        max_time_s=0.05,
+        operators=[operator],
+        enemies=[normal, elite],
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert damaged
+    assert damaged[0] == "elite"
+
+
+def test_ground_target_priority_skips_flyers() -> None:
+    operator = _operator(atk=100, block=0, col=1)
+    operator.target_priority = "ground"
+    operator.can_hit_fly = True
+    flyer = _enemy(
+        hp=1000,
+        enemy_id="flyer",
+        speed=0,
+        flying=True,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    ground = _enemy(
+        hp=1000,
+        enemy_id="ground",
+        speed=0,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)],
+    )
+    damaged: list[str] = []
+    bus = HookBus()
+    bus.on(
+        "damaged",
+        lambda event: damaged.append(
+            getattr(getattr(event.get("target"), "spec", None), "enemy_id", "")
+        ),
+    )
+    scenario = SimScenario(
+        scenario_id="ground-priority",
+        life=1,
+        max_time_s=0.05,
+        operators=[operator],
+        enemies=[flyer, ground],
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert damaged
+    assert damaged[0] == "ground"
+
+
+def test_damage_cap_source_less_and_hp_loss_entries() -> None:
+    from ark_gamer.simulator.deterministic import (
+        _make_enemy_state,
+        apply_hp_loss,
+        apply_source_less_damage,
+        cap_damage,
+    )
+
+    enemy = _make_enemy_state(_enemy(hp=100), 0.0)
+    enemy.spec.damage_cap = 30
+    assert cap_damage(enemy, 100) == pytest.approx(30)
+    assert apply_source_less_damage(enemy, 100, "true") == pytest.approx(30)
+    assert enemy.hp == pytest.approx(70)
+    assert apply_hp_loss(enemy, 20) == pytest.approx(20)
+    assert enemy.hp == pytest.approx(50)
+    assert apply_hp_loss(enemy, 100) == pytest.approx(50)
+    assert enemy.hp == 0
+
+
+def test_sp_gain_is_locked_while_active_and_capped() -> None:
+    from ark_gamer.simulator.deterministic import _gain_sp, _make_operator_state
+    from ark_gamer.simulator.scenario import SimSkill
+
+    spec = _operator(atk=0, interval=100)
+    spec.skills = [
+        SimSkill(
+            skill_id="sp",
+            name="sp",
+            duration=5,
+            sp_cost=10,
+            sp_type="INCREASE_WITH_TIME",
+            active=True,
+        )
+    ]
+    state = _make_operator_state(spec)
+    state.skill_until = 5.0
+    state.sp = 5.0
+    _gain_sp(state, 3.0, 1.0)
+    assert state.sp == pytest.approx(5.0)
+    state.skill_until = -1.0
+    _gain_sp(state, 20.0, 6.0)
+    assert state.sp == pytest.approx(10.0)
+
+
+def test_skill_trigger_rules_and_manual_cooldown() -> None:
+    from ark_gamer.simulator.deterministic import (
+        _make_enemy_state,
+        _make_operator_state,
+        _try_activate_skill,
+    )
+    from ark_gamer.simulator.scenario import SimSkill
+
+    spec = _operator(atk=0, interval=100)
+    spec.skills = [
+        SimSkill(
+            skill_id="range",
+            name="range",
+            duration=1,
+            sp_cost=0,
+            sp_type="INCREASE_WITH_TIME",
+            runtime_kind="duration",
+            trigger="SKILL_RANGE",
+            range_grid=[(0, 2)],
+            skill_type="MANUAL",
+            active=True,
+        )
+    ]
+    state = _make_operator_state(spec)
+    enemy = _make_enemy_state(_enemy(hp=1000, speed=0), 0.0)
+    _try_activate_skill(
+        state,
+        0.0,
+        auto=True,
+        enemies=[],
+        operators=[state],
+    )
+    assert state.skill_until == -1.0
+    _try_activate_skill(
+        state,
+        0.0,
+        auto=True,
+        enemies=[enemy],
+        operators=[state],
+    )
+    assert state.skill_until > 0
+    assert state.cast_ready_at == pytest.approx(3.0)
+    state.skill_until = -1.0
+    state.sp = 0.0
+    _try_activate_skill(
+        state,
+        1.0,
+        auto=True,
+        enemies=[enemy],
+        operators=[state],
+    )
+    assert state.skill_until == -1.0
+    _try_activate_skill(
+        state,
+        3.1,
+        auto=True,
+        enemies=[enemy],
+        operators=[state],
+    )
+    assert state.skill_until > 0
+
+
+def test_skill_runtime_kinds_activate() -> None:
+    from ark_gamer.simulator.deterministic import (
+        _make_operator_state,
+        _try_activate_skill,
+    )
+    from ark_gamer.simulator.scenario import SimSkill
+
+    expected = {
+        "duration": {"skill_until": True, "ammo_remaining": 0, "skill_unlimited": False},
+        "ammo": {"skill_until": False, "ammo_remaining": 2, "skill_unlimited": False},
+        "passive": {"skill_until": False, "ammo_remaining": 0, "skill_unlimited": True},
+        "toggle": {"skill_until": False, "ammo_remaining": 0, "skill_unlimited": True},
+        "instant": {"skill_until": False, "ammo_remaining": 0, "skill_unlimited": False},
+    }
+    for kind, flags in expected.items():
+        spec = _operator(atk=0, interval=100)
+        spec.skills = [
+            SimSkill(
+                skill_id=kind,
+                name=kind,
+                duration=1,
+                sp_cost=0,
+                sp_type="INCREASE_WITH_TIME",
+                runtime_kind=kind,
+                trigger="SP_FULL",
+                ammo=2,
+                active=True,
+            )
+        ]
+        state = _make_operator_state(spec)
+        _try_activate_skill(state, 0.0, auto=True, enemies=[], operators=[state])
+        assert (state.skill_until > 0) is flags["skill_until"], kind
+        assert state.ammo_remaining == flags["ammo_remaining"], kind
+        assert state.skill_unlimited is flags["skill_unlimited"], kind
+
+
+def test_channel_holds_movement_until_it_ends() -> None:
+    enemy = _enemy(
+        hp=1000,
+        speed=1.0,
+        channel_duration=0.5,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    progress: dict[float, float] = {}
+    bus = HookBus()
+
+    def on_tick(event) -> None:
+        if event["enemies"]:
+            progress[round(event["time"], 3)] = event["enemies"][0].progress
+
+    bus.on("tick", on_tick)
+    scenario = SimScenario(
+        scenario_id="channel",
+        life=5,
+        max_time_s=0.7,
+        operators=[],
+        enemies=[enemy],
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert progress[0.4] == pytest.approx(0.0)
+    assert progress[0.6] > 0.0
+
+
+def test_status_catalog_has_minimal_behavior() -> None:
+    import random
+
+    from ark_gamer.simulator.deterministic import _apply_status, _make_enemy_state
+    from ark_gamer.simulator.kits import OnHitStatus
+
+    fields = {
+        "cold": "cold_until",
+        "slow": "slow_until",
+        "bind": "bind_until",
+        "sluggish": "bind_until",
+        "silence": "silence_until",
+        "disarm": "disarm_until",
+        "stealth": "stealth_until",
+        "camou": "camou_until",
+        "invulnerable": "invulnerable_until",
+        "levitate": "levitate_until",
+        "groundbind": "groundbind_until",
+        "attract": "bind_until",
+        "taunt": "taunt_until",
+        "weaken": "atk_debuff_until",
+        "fragile": "fragile_until",
+        "palsy": "palsy_until",
+        "tremble": "tremble_until",
+    }
+    for key, field in fields.items():
+        enemy = _make_enemy_state(_enemy(hp=1000, speed=0), 0.0)
+        events: set[str] = set()
+        _apply_status(
+            enemy,
+            OnHitStatus(key=key, duration=1.0, value=0.3),
+            0.0,
+            random.Random(0),
+            events,
+        )
+        assert f"status:{key}" in events, key
+        assert getattr(enemy, field) > 0, (key, field)
+
+
+def test_status_immunity_and_resistance() -> None:
+    import random
+
+    from ark_gamer.simulator.deterministic import (
+        _apply_status,
+        _enemy_damage_scale,
+        _make_enemy_state,
+    )
+    from ark_gamer.simulator.kits import OnHitStatus
+
+    enemy = _make_enemy_state(_enemy(hp=1000, speed=0), 0.0)
+    enemy.spec.status_immunities = ["stun"]
+    events: set[str] = set()
+    _apply_status(enemy, OnHitStatus(key="stun", duration=1.0), 0.0, random.Random(0), events)
+    assert "status:immune:stun" in events
+    assert enemy.stun_until == -1.0
+    enemy.spec.status_resist = 0.5
+    _apply_status(enemy, OnHitStatus(key="freeze", duration=1.0), 0.0, random.Random(0), events)
+    assert enemy.freeze_until == pytest.approx(0.5)
+    enemy.invulnerable_until = 1.0
+    assert _enemy_damage_scale(enemy, 0.0) == 0.0
+    enemy.invulnerable_until = -1.0
+    enemy.fragile_until = 1.0
+    enemy.fragile_scale = 0.5
+    assert _enemy_damage_scale(enemy, 0.0) == pytest.approx(1.5)
+
+
+def test_stealth_enemy_is_only_targeted_by_its_blocker() -> None:
+    operator = _operator(atk=100, block=0, col=1)
+    stealth = _enemy(
+        hp=1000,
+        enemy_id="stealth",
+        speed=0,
+        stealth_duration=10.0,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    visible = _enemy(
+        hp=1000,
+        enemy_id="visible",
+        speed=0,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)],
+    )
+    damaged: list[str] = []
+    bus = HookBus()
+    bus.on(
+        "damaged",
+        lambda event: damaged.append(
+            getattr(getattr(event.get("target"), "spec", None), "enemy_id", "")
+        ),
+    )
+    scenario = SimScenario(
+        scenario_id="stealth",
+        life=1,
+        max_time_s=0.05,
+        operators=[operator],
+        enemies=[stealth, visible],
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert damaged
+    assert damaged[0] == "visible"
 
 
 def test_default_tick_is_one_thirtieth() -> None:
@@ -358,6 +734,7 @@ def test_charged_skill_uses_multiple_charges() -> None:
             init_sp=2,
             max_charges=2,
             sp_type="INCREASE_WITH_TIME",
+            skill_type="AUTO",
             active=True,
         )
     ]

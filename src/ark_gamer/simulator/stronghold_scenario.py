@@ -270,6 +270,8 @@ def build_scenario_from_observation(
                 aggro_seq=int(piece.get("aggro_seq") or piece.get("deploy_seq") or board_index),
                 sub_profession=sub_profession,
                 target_priority=profile.target_priority,
+                position_type=str(chess_record.get("position") or "MELEE").upper(),
+                block_radius_scale=float(chess_record.get("blockRadiusScale") or 1.0),
                 hit_times=profile.hit_times,
                 splash_radius=profile.splash_radius,
                 splash_ratio=profile.splash_ratio,
@@ -360,6 +362,7 @@ def build_scenario_from_observation(
             SimEnemy(
                 enemy_id=enemy_key,
                 name=str(preview.get("name") or enemy_key),
+                rank=str(enemy_record.get("rank") or "NORMAL").upper(),
                 hp=float(preview.get("hp_now") or preview.get("hp") or stats.get("maxHp") or 1),
                 atk=float(preview.get("atk_now") or preview.get("atk") or stats.get("atk") or 0),
                 defense=float(preview.get("def") or stats.get("def") or 0),
@@ -385,6 +388,12 @@ def build_scenario_from_observation(
                     preview.get("apply_way") or enemy_record.get("applyWay") or "MELEE"
                 ).upper(),
                 damage_type=str(preview.get("dmg") or "phys"),
+                damage_cap=max(0.0, float(stats.get("damageCap") or 0)),
+                status_resist=max(
+                    0.0,
+                    min(1.0, float(stats.get("statusResist") or 0)),
+                ),
+                status_immunities=sorted(_immunity_names(enemy_record, stats)),
                 spawn_at_s=float(preview.get("at_s") or 0),
                 count=max(1, int(preview.get("count") or 1)),
                 leak_damage=max(0, int(preview.get("boss_lp") or 1)),
