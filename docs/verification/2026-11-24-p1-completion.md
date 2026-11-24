@@ -120,9 +120,9 @@ INFO_CHECK → BAND_DRAFT → BATTLE_CHECK → ROUND_START
 ## 5. 验证
 
 ```text
-pytest: 319 passed
+pytest: 336 passed
 ruff check: All checks passed
-ruff format --check: 170 files already formatted
+ruff format --check: 185 files already formatted
 mypy (simulator/data/meta): Success
 ```
 

@@ -17,9 +17,11 @@ from pathlib import Path
 from typing import Any
 
 from ark_gamer.decision.pipeline import DecisionPipeline
+from ark_gamer.errors import DataValidationError
 from ark_gamer.sandbox.mcp_transport import McpToolTransport
 from ark_gamer.sandbox.stronghold import map_stronghold_observation, to_stronghold_action
 from ark_gamer.schemas.action import EndPreparationAction
+from ark_gamer.simulator.enemy_generator import seed_from_battle_id
 from ark_gamer.training import ActionTypeBandit, TrainingStep, TrajectoryWriter
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -261,6 +263,11 @@ async def run(args: argparse.Namespace) -> int:
             battle = raw.get("battle") or {}
             last_result = battle.get("lastResult")
             last_result = last_result if isinstance(last_result, dict) else {}
+            battle_id = str(last_result.get("battleId") or "")
+            try:
+                match_seed = seed_from_battle_id(battle_id) if battle_id else None
+            except DataValidationError:
+                match_seed = None
             killed = int(last_result.get("killed") or 0)
             total = int(last_result.get("total") or 0)
             leaks = max(0, total - killed)
@@ -285,6 +292,8 @@ async def run(args: argparse.Namespace) -> int:
                     life_before=life_before,
                     life_after=life_after,
                     battle=last_result,
+                    battle_id=battle_id,
+                    match_seed=match_seed,
                 )
             )
             log(f"policy after round {baseline_round}: {policy.weights}", log_path)

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from ark_gamer.decision.candidates import ScoredAction
 from ark_gamer.schemas.action import BuyAction, RefreshAction
+from ark_gamer.simulator.enemy_generator import seed_from_battle_id
 from ark_gamer.training import ActionTypeBandit, TrainingStep, TrajectoryWriter, read_steps
 
 
@@ -19,6 +20,23 @@ def test_bandit_reranks_and_updates() -> None:
     assert bandit.weights["buy"] > before
     bandit.update("buy", reward=-5.0)
     assert bandit.weights["buy"] < before + 1.0
+
+
+def test_trajectory_records_match_seed(tmp_path: Path) -> None:
+    path = tmp_path / "trajectory.jsonl"
+    writer = TrajectoryWriter(path)
+    battle_id = "1ksvgob-1.1.1.n:test"
+    writer.append(
+        TrainingStep(
+            episode="e",
+            round=1,
+            battle_id=battle_id,
+            match_seed=seed_from_battle_id(battle_id),
+        )
+    )
+    step = read_steps(path)[0]
+    assert step.battle_id == battle_id
+    assert step.match_seed == seed_from_battle_id(battle_id)
 
 
 def test_bandit_save_load(tmp_path: Path) -> None:

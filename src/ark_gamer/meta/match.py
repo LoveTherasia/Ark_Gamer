@@ -12,12 +12,14 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from ..data.rules import version_rules
 from ..data.stronghold_data import StrongholdData
 from ..data.versions import resolve_mode_id
 from ..simulator.boss import boss_max_hp, pair_players
 from ..simulator.enemy_generator import Bounty, Rng, derive_seed, setup_match_waves
 from .bands import BandCommandState, BandCommandSystem, band_ids, start_lp
 from .bonds import BondState, BondSystem
+from .bots import BotController
 from .drafts import (
     SpCard,
     SpDraft,
@@ -91,6 +93,9 @@ class MatchPlayer:
     perfect_rounds: int = 0
     gold_spent: int = 0
     eliminated_round: int | None = None
+    connected: bool = True
+    last_seen: float = 0.0
+    ai_takeover: bool = False
 
     def bounty_cards(self) -> list[Bounty]:
         return [bounty for bounty in self.bounties if bounty.rounds > 0]
@@ -123,6 +128,10 @@ class MatchSimulator:
         self.seed = int(seed) & 0xFFFFFFFF
         self.players = [player for player in players]
         self.timer_scale = max(0.01, float(timer_scale))
+        self.bots = {
+            player.player_id: BotController(self.seed + index, player.player_id)
+            for index, player in enumerate(self.players)
+        }
         human_count = sum(1 for player in self.players if not player.is_bot)
         self.solo = bool(solo) if solo is not None else human_count <= 1
         self.solo_untimed = human_count <= 1
@@ -143,6 +152,8 @@ class MatchSimulator:
         self.match_result: dict[str, Any] | None = None
         self.replay = ReplayRecorder()
         self.replay_frames: list[dict[str, Any]] = []
+        self.replay_events: list[dict[str, Any]] = []
+        self.replay_id = f"replay-{self.seed}"
         self.wave_template_id: str | None = None
         self.stage_id: str | None = None
         self.sp_draft: SpDraft | None = None
@@ -175,6 +186,7 @@ class MatchSimulator:
         self.hidden_round = int(self.mode.get("hiddenRound") or 0)
         self.sp_rounds = {int(value) for value in self.mode.get("spRounds") or []}
         self.timers = data.config.get("timers") or {}
+        self.rules = version_rules(data.config)
         self.economy = Economy(data, self.mode_id, solo=self.solo)
         self.pool = SharedPool(data, coop_multiplier=1 if self.solo else 2)
         self.bonds = BondSystem(data, mode_id=self.mode_id)
@@ -183,11 +195,22 @@ class MatchSimulator:
         self.bond_groups: list[list[str]] = []
         for seat, player in enumerate(self.players):
             player.seat = seat
-            player.inventory = Inventory(data)
+            player.inventory = Inventory(
+                data,
+                equipment_size=5 if self.rules.equip_hand else 0,
+            )
             player.roster = Roster(data)
             player.shop.upgrade_price = self.economy.upgrade_price_for(player.shop.level)
 
     # ------------------------------------------------------------------ helpers
+    def record_event(self, kind: str, **payload: Any) -> dict[str, Any]:
+        event = {"seq": len(self.replay_events), "kind": kind, **payload}
+        self.replay_events.append(event)
+        return event
+
+    def drain_events(self, since: int = 0) -> list[dict[str, Any]]:
+        return self.replay_events[max(0, since) :]
+
     @classmethod
     def from_room(cls, data: StrongholdData, room: Any) -> MatchSimulator:
         players = [
@@ -230,6 +253,67 @@ class MatchSimulator:
         alive = self.alive_players()
         return bool(alive) and all(bool(getattr(player, flag)) for player in alive)
 
+    def set_connected(self, player_id: str, connected: bool, *, now: float | None = None) -> bool:
+        player = self.player(player_id)
+        current = self.now if now is None else now
+        if connected and not player.connected and current - player.last_seen > 600:
+            return False
+        player.connected = connected
+        player.last_seen = current
+        if not connected and player.is_bot:
+            player.ai_takeover = True
+        return True
+
+    def takeover(self, player_id: str, enabled: bool = True) -> bool:
+        player = self.player(player_id)
+        player.ai_takeover = enabled
+        return True
+
+    def _bot_controlled(self, player: MatchPlayer) -> bool:
+        return player.is_bot or player.ai_takeover or not player.connected
+
+    def _auto_band(self, player: MatchPlayer) -> None:
+        bot = self.bots[player.player_id]
+        allowed = band_ids(self.data, self.mode_id)
+        taken = {
+            other.band_id
+            for other in self.players
+            if other.player_id != player.player_id and other.band_id
+        }
+        band_id = bot.pick_band(self.data, taken, allowed=allowed)
+        if band_id:
+            self._apply_band(player, band_id)
+
+    def _auto_sp(self, player: MatchPlayer) -> None:
+        if self.sp_draft is None:
+            self.finish_sp_draft()
+            return
+        card_idx = self.bots[player.player_id].pick_card(
+            list(self.sp_draft.cards),
+            set(self.sp_taken),
+        )
+        if card_idx is None:
+            self.finish_sp_draft()
+        else:
+            self.pick_sp_card(player.player_id, card_idx)
+
+    def _auto_disconnected(self) -> None:
+        for player in self.alive_players():
+            if not self._bot_controlled(player):
+                continue
+            if self.phase is MatchPhase.INFO_CHECK and not player.info_ready:
+                self.confirm_info(player.player_id)
+            elif self.phase is MatchPhase.BAND_DRAFT:
+                current = self._current_band_player()
+                if current is player:
+                    self._auto_band(player)
+            elif self.phase is MatchPhase.SP_DRAFT:
+                current = self._sp_turn_player()
+                if current is player:
+                    self._auto_sp(player)
+            elif self.phase is MatchPhase.PREP and not player.ready:
+                self.set_ready(player.player_id)
+
     def _band_turn_player(self) -> MatchPlayer | None:
         while self.band_turn < len(self.band_order):
             player = self.player(self.band_order[self.band_turn])
@@ -253,7 +337,7 @@ class MatchSimulator:
         self.phase = MatchPhase.INFO_CHECK
         self.draw_disabled_bonds()
         for player in self.players:
-            player.info_ready = player.is_bot
+            player.info_ready = player.is_bot or player.ai_takeover or not player.connected
             player.status = "ready" if player.info_ready else "deciding"
         self._set_deadline(float(self.timers.get("infoCheck") or 25))
         self._after_info_check()
@@ -304,6 +388,8 @@ class MatchSimulator:
             return
         player.status = "deciding"
         self._set_deadline(float(self.timers.get("bandTurn") or 50) if self._timed() else None)
+        if self._bot_controlled(player):
+            self._auto_band(player)
 
     def focus_band(self, player_id: str, band_id: str | None) -> bool:
         if self.phase is not MatchPhase.BAND_DRAFT:
@@ -511,6 +597,8 @@ class MatchSimulator:
         first = self.sp_turn == 0
         seconds = float(self.timers.get("spFirst" if first else "spTurn") or (30 if first else 16))
         self._set_deadline(seconds if self._timed() else None)
+        if self._bot_controlled(player):
+            self._auto_sp(player)
 
     def pick_sp_card(self, player_id: str, idx: int) -> bool:
         if self.phase is not MatchPhase.SP_DRAFT or not self.sp_draft:
@@ -648,7 +736,7 @@ class MatchSimulator:
         row = (self.mode.get("rounds") or {}).get(str(self.round)) or {}
         seconds = row.get("prepTimeData") or row.get("prepTime") or 300
         for player in self.alive_players():
-            player.ready = player.is_bot
+            player.ready = player.is_bot or player.ai_takeover or not player.connected
             player.status = "ready" if player.ready else "acting"
             self.commands.begin_prep(player.command, self.round)
         self._set_deadline(float(seconds))
@@ -832,6 +920,12 @@ class MatchSimulator:
     def finish(self) -> None:
         self.phase = MatchPhase.RESULT
         self.deadline = 0.0
+        self.record_event(
+            "result",
+            round=self.round,
+            teamLp=self.team_lp,
+            bossHp=self.boss_hp,
+        )
         self.match_result = build_match_result(self.data, self)
         self.result = list(self.match_result.get("players") or [])
         for player in self.players:
@@ -844,6 +938,7 @@ class MatchSimulator:
         self.now += max(0.0, seconds)
         self.replay.record(self)
         self.replay_frames = self.replay.frames
+        self._auto_disconnected()
         if (
             self.boss_overtime
             and self.phase in {MatchPhase.FINAL_ASSAULT, MatchPhase.HIDDEN_CORE}
@@ -1011,7 +1106,10 @@ class MatchSimulator:
     # ------------------------------------------------------------------ economy / inventory
     def _inventory(self, player: MatchPlayer) -> Inventory:
         if player.inventory is None:
-            player.inventory = Inventory(self.data)
+            player.inventory = Inventory(
+                self.data,
+                equipment_size=5 if self.rules.equip_hand else 0,
+            )
         return player.inventory
 
     def add_funds(self, player_id: str, amount: float, *, pending: bool = False) -> float:

@@ -1,0 +1,674 @@
+[
+  {
+    "enemy_id": "enemy_10003_trwlpl_2",
+    "skill_id": "Devour",
+    "prefab": "Devour",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_10003_trwlpl_2",
+    "skill_id": "Eat",
+    "prefab": "Eat",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_10003_trwlpl_2",
+    "skill_id": "InitEat",
+    "prefab": "InitEat",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_10042_prtrop",
+    "skill_id": "BuildBridge",
+    "prefab": "BuildBridge",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_10042_prtrop_2",
+    "skill_id": "BuildBridge",
+    "prefab": "BuildBridge",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_10065_ftzlc",
+    "skill_id": "onfire",
+    "prefab": "onfire",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_10081_mpplai",
+    "skill_id": "ChangeToB",
+    "prefab": "ChangeToB",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_10081_mpplai",
+    "skill_id": "ChangeToC",
+    "prefab": "ChangeToC",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_10081_mpplai",
+    "skill_id": "ChangeToD",
+    "prefab": "ChangeToD",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_10087_hlchgr",
+    "skill_id": "ForeverEnhance",
+    "prefab": "ForeverEnhance",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_10098_crhro",
+    "skill_id": "read",
+    "prefab": "read",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_10099_crvln",
+    "skill_id": "read",
+    "prefab": "read",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_10116_ymgtop",
+    "skill_id": "BeginAnim",
+    "prefab": "BeginAnim",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_10116_ymgtop",
+    "skill_id": "EndAnim",
+    "prefab": "EndAnim",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_10116_ymgtop",
+    "skill_id": "SwitchModeTrigger",
+    "prefab": "SwitchModeTrigger",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_10127_rkmbst_2",
+    "skill_id": "M1Start",
+    "prefab": "M1Start",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_10141_xdpeng_2",
+    "skill_id": "switch",
+    "prefab": "switch",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_10163_mnctur_2",
+    "skill_id": "rush",
+    "prefab": "rush",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_10163_mnctur_2",
+    "skill_id": "rushEndNormal",
+    "prefab": "rushEndNormal",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_1209_sfden",
+    "skill_id": "InvisibleShield",
+    "prefab": "InvisibleShield",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_1209_sfden_2",
+    "skill_id": "InvisibleShield",
+    "prefab": "InvisibleShield",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_1223_dmech",
+    "skill_id": "charge_gunctrl",
+    "prefab": "charge_gunctrl",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_1223_dmech_2",
+    "skill_id": "charge_gunctrl",
+    "prefab": "charge_gunctrl",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_1272_nhtank",
+    "skill_id": "PollutedRangedAtk",
+    "prefab": "PollutedRangedAtk",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_1272_nhtank_2",
+    "skill_id": "PollutedRangedAtk",
+    "prefab": "PollutedRangedAtk",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_1288_duskls",
+    "skill_id": "BornAnim",
+    "prefab": "BornAnim",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_1288_duskls_2",
+    "skill_id": "BornAnim",
+    "prefab": "BornAnim",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_1292_duskld",
+    "skill_id": "BornAnim",
+    "prefab": "BornAnim",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_1321_wdarft",
+    "skill_id": "BornBugs",
+    "prefab": "BornBugs",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_1373_ltnhor",
+    "skill_id": "attackTwoTarget",
+    "prefab": "attackTwoTarget",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1373_ltnhor",
+    "skill_id": "attackTwoTarget_enthu",
+    "prefab": "attackTwoTarget_enthu",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1373_ltnhor_2",
+    "skill_id": "attackTwoTarget",
+    "prefab": "attackTwoTarget",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1373_ltnhor_2",
+    "skill_id": "attackTwoTarget_enthu",
+    "prefab": "attackTwoTarget_enthu",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1376_ltndru",
+    "skill_id": "aoeAttack",
+    "prefab": "aoeAttack",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1376_ltndru",
+    "skill_id": "aoeAttack_enthu",
+    "prefab": "aoeAttack_enthu",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1376_ltndru_2",
+    "skill_id": "aoeAttack",
+    "prefab": "aoeAttack",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1376_ltndru_2",
+    "skill_id": "aoeAttack_enthu",
+    "prefab": "aoeAttack_enthu",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1403_gunsho",
+    "skill_id": "CrossAttack",
+    "prefab": "CrossAttack",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1403_gunsho_2",
+    "skill_id": "CrossAttack",
+    "prefab": "CrossAttack",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1425_lrcmra",
+    "skill_id": "triggerAnim",
+    "prefab": "triggerAnim",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_1425_lrcmra_2",
+    "skill_id": "triggerAnim",
+    "prefab": "triggerAnim",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_1431_lrmzrd",
+    "skill_id": "summonFireball",
+    "prefab": "summonFireball",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_1438_dspred",
+    "skill_id": "0",
+    "prefab": "0",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_1502_crowns",
+    "skill_id": "blink",
+    "prefab": "blink",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_1509_mousek",
+    "skill_id": "Mark",
+    "prefab": "Mark",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_1511_mdrock",
+    "skill_id": "occupy",
+    "prefab": "occupy",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_1512_mcmstr",
+    "skill_id": "cuttree",
+    "prefab": "cuttree",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_1513_dekght_2",
+    "skill_id": "TripleAttack",
+    "prefab": "TripleAttack",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1517_xi",
+    "skill_id": "CrossAttack",
+    "prefab": "CrossAttack",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1517_xi",
+    "skill_id": "CrossAttackMark",
+    "prefab": "CrossAttackMark",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1517_xi",
+    "skill_id": "CrossAttackMarkReborn",
+    "prefab": "CrossAttackMarkReborn",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1521_dslily",
+    "skill_id": "Doom",
+    "prefab": "Doom",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1521_dslily",
+    "skill_id": "SummonTentac",
+    "prefab": "SummonTentac",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_1521_dslily",
+    "skill_id": "SummonTentacG1",
+    "prefab": "SummonTentacG1",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_1521_dslily",
+    "skill_id": "SummonTentacG2",
+    "prefab": "SummonTentacG2",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_1525_blkswb",
+    "skill_id": "CircleAttack",
+    "prefab": "CircleAttack",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1525_blkswb",
+    "skill_id": "CircleAttack2",
+    "prefab": "CircleAttack2",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_1535_wlfmster",
+    "skill_id": "WildCalling",
+    "prefab": "WildCalling",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_2004_balloon",
+    "skill_id": "TakeOff",
+    "prefab": "TakeOff",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_2016_csphtm",
+    "skill_id": "blink",
+    "prefab": "blink",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_2085_skzjxd",
+    "skill_id": "Show",
+    "prefab": "Show",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_2085_skzjxd_2",
+    "skill_id": "Show",
+    "prefab": "Show",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_2123_dyjsww",
+    "skill_id": "Blink",
+    "prefab": "Blink",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_2123_dyjsww",
+    "skill_id": "DyjswwSwitch",
+    "prefab": "DyjswwSwitch",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_2123_dyjsww",
+    "skill_id": "GlobalDoom",
+    "prefab": "GlobalDoom",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_2123_dyjsww",
+    "skill_id": "Punishment",
+    "prefab": "Punishment",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_2123_dyjsww",
+    "skill_id": "SummonBranchEnemy",
+    "prefab": "SummonBranchEnemy",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_2124_dyjsfg",
+    "skill_id": "CombatAoe",
+    "prefab": "CombatAoe",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_2135_shkrbt",
+    "skill_id": "Blink",
+    "prefab": "Blink",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_9009_acfort",
+    "skill_id": "KillOthers",
+    "prefab": "KillOthers",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_9010_acpupp",
+    "skill_id": "BornAnim",
+    "prefab": "BornAnim",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_9013_acstmk",
+    "skill_id": "1",
+    "prefab": "1",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_9013_acstmk_2",
+    "skill_id": "1",
+    "prefab": "1",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_9013_acstmk_2",
+    "skill_id": "3",
+    "prefab": "3",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_9014_acstma",
+    "skill_id": "2",
+    "prefab": "2",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_9015_acstmb",
+    "skill_id": "2",
+    "prefab": "2",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_9016_acstmr",
+    "skill_id": "Boom",
+    "prefab": "Boom",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_9017_achunt",
+    "skill_id": "1",
+    "prefab": "1",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_9017_achunt_2",
+    "skill_id": "1",
+    "prefab": "1",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_9017_achunt_2",
+    "skill_id": "3",
+    "prefab": "3",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_9021_acduml",
+    "skill_id": "1",
+    "prefab": "1",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_9021_acduml_2",
+    "skill_id": "1",
+    "prefab": "1",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_9022_acdumm",
+    "skill_id": "1",
+    "prefab": "1",
+    "disposition": "not_applicable",
+    "reason": "animation/visual/map-only record"
+  },
+  {
+    "enemy_id": "enemy_9023_acdums",
+    "skill_id": "Skill",
+    "prefab": "Skill",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_9024_acsgnt",
+    "skill_id": "Attract",
+    "prefab": "Attract",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_9024_acsgnt",
+    "skill_id": "PowerAttack",
+    "prefab": "PowerAttack",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_9024_acsgnt",
+    "skill_id": "Switch2Giant",
+    "prefab": "Switch2Giant",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_9024_acsgnt",
+    "skill_id": "Switch2Snowy",
+    "prefab": "Switch2Snowy",
+    "disposition": "implemented_existing",
+    "reason": "covered by form/summon/death/status systems"
+  },
+  {
+    "enemy_id": "enemy_9026_acltm",
+    "skill_id": "Sk1",
+    "prefab": "Sk1",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_9027_acfnca",
+    "skill_id": "FalldownImpl",
+    "prefab": "FalldownImpl",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_9027_acfnca",
+    "skill_id": "Launch",
+    "prefab": "Launch",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_9029_acfnc_2",
+    "skill_id": "LaunchArmor",
+    "prefab": "LaunchArmor",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_9032_aclionk",
+    "skill_id": "Suicide",
+    "prefab": "Suicide",
+    "disposition": "long_tail",
+    "reason": "special AI/consume/teleport/shield still pending"
+  },
+  {
+    "enemy_id": "enemy_9037_aceel",
+    "skill_id": "PowerAtk",
+    "prefab": "PowerAtk",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_9037_aceel_2",
+    "skill_id": "PowerAtk",
+    "prefab": "PowerAtk",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  },
+  {
+    "enemy_id": "enemy_9040_accrit",
+    "skill_id": "Critical",
+    "prefab": "Critical",
+    "disposition": "implemented_generic",
+    "reason": "mapped to enemy multi-target/AOE/hit-count"
+  }
+]

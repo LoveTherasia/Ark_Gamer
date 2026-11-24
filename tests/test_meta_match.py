@@ -119,8 +119,9 @@ def test_sp_draft_cards_and_pick() -> None:
     assert 1 <= len(match.sp_draft.cards) <= 6
     current = match._sp_turn_player()
     assert current is not None
-    assert match.pick_sp_card(current.player_id, 0)
-    assert 0 in match.sp_taken
+    available = [card.idx for card in match.sp_draft.cards if card.idx not in match.sp_taken]
+    assert match.pick_sp_card(current.player_id, available[0])
+    assert available[0] in match.sp_taken
 
 
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
@@ -209,6 +210,32 @@ def test_personal_bounty_choice() -> None:
     assert pending is not None
     assert match.pick_personal_choice("p1", 0, str(pending["id"]))
     assert match.player("p1").bounties
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_bot_seat_and_disconnect_auto_ready() -> None:
+    data = load_stronghold_data(ACT3_DATA)
+    match = MatchSimulator(
+        data,
+        seed=13,
+        players=[MatchPlayer("p1"), MatchPlayer("bot", is_bot=True)],
+        solo=False,
+    )
+    match.start()
+    assert match.player("bot").info_ready
+    match.confirm_info("p1")
+    assert match.phase is MatchPhase.BAND_DRAFT
+    bot = match.player("bot")
+    assert bot.band_id
+    match.set_connected("p1", False, now=1.0)
+    assert match.takeover("p1")
+    match.enter_prep()
+    match._auto_disconnected()
+    assert match.player("p1").ready
+    assert not match.set_connected("p1", True, now=700.0)
+    assert not match.player("p1").connected
+    match.set_connected("p1", False, now=800.0)
+    assert match.set_connected("p1", True, now=900.0)
 
 
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")

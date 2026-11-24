@@ -3554,6 +3554,23 @@ class DeterministicBattleSimulator:
                 record_operator_damage_taken(target, hp_damage)
                 record_enemy_damage(enemy, hp_damage)
                 took_damage = took_damage or hp_damage > 0 or absorbed > 0
+                if skill.aoe_radius > 0:
+                    for ally in operators:
+                        if ally is target or ally.hp <= 0:
+                            continue
+                        distance = math.hypot(
+                            ally.spec.position.row - target.spec.position.row,
+                            ally.spec.position.col - target.spec.position.col,
+                        )
+                        if distance <= skill.aoe_radius + 1e-9:
+                            damage_operator(
+                                enemy,
+                                ally,
+                                raw * skill.aoe_ratio,
+                                damage_type,
+                                time_s,
+                            )
+                            combat_events.add("enemy-skill:aoe")
                 reflect = target.kit.talent if target.kit is not None else None
                 if (
                     hp_damage > 0

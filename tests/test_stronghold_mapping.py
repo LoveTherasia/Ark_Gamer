@@ -98,6 +98,23 @@ def test_mapper_accepts_structured_content_wrapper(observation_data: dict) -> No
     assert state.gold == 7
 
 
+def test_maps_room_version_mode_and_seed(observation_data: dict) -> None:
+    data = dict(observation_data)
+    data["room"] = {
+        "roomId": "room-1",
+        "version": "act3autochess@V3_1",
+        "modeId": "mode_single_5",
+    }
+    data["battle"] = {"lastResult": {"battleId": "1ksvgob-1.1.1.n:test"}}
+    state = map_stronghold_observation(data)
+    assert state.room_id == "room-1"
+    assert state.room_version == "act3autochess@V3_1"
+    assert state.mode_id == "mode_single_5"
+    assert state.battle_id == "1ksvgob-1.1.1.n:test"
+    assert state.match_seed == 3434603051
+    assert state.data_version == "act3autochess@V3_1"
+
+
 def test_empty_shop_and_bonds_are_present_not_missing(observation_data: dict) -> None:
     data = dict(observation_data)
     data["shop"] = []

@@ -61,7 +61,10 @@ cli ──► sandbox ──► schemas
 | `simulator/reference.py` | Node 参考模拟桥 | 阶段 1 |
 | `sandbox/stronghold.py` | observation 映射、动作翻译 | 可用；已对真实 0.3.3 服务器验证准备期 |
 | `sandbox/mcp_transport.py` | MCP stdio 客户端（可选依赖） | 已对真实 stronghold-mcp 验证 |
+| `sandbox/mcp_protocol.py` | room.create payload 与 0.4.0 version 能力校验 | 可用；MCP 本身未声明 version |
 | `data/stronghold_data.py` | 版本化 `enemies.json`/`config.json` → `EnemyCatalog`；全量 `StrongholdData` + 知识库 bundle | 可用（默认 act3，兼容 act2） |
+| `data/rules.py` | 0.4.0 `config.version.rules`、61 策略/74 command row、effect schema 校验 | 可用 |
+| `data/manifest.py` | 版本数据 SHA256/行数/commit pin 与校验 | 可用 |
 | `data/versions.py` | 赛季/子版本检测、模式解析、数据目录发现 | 可用 |
 | `data/update_check.py` | 本地数据 vs 官方 `activity_table.json` 更新检查 | 可用 |
 | `data/source_audit.py` | 0.3.3 ↔ PRTS 同赛季字段级核对 | 可用（仅 act2） |
@@ -82,6 +85,8 @@ cli ──► sandbox ──► schemas
 | `meta/items.py` | 装备穿戴、consume_on_equip、退回、合成 | 可用 |
 | `meta/results.py` | m.result、rank、title/trophy/reward、replay | 可用 |
 | `meta/rooms.py` | 房间、座位、准备、观战、版本投票、重连 | 可用（无网络层） |
+| `meta/bots.py` | Bot 策略/机变/商店选择、AI 托管 | 可用 |
+| `meta/replay.py` | 快照、事件流、replay bundle、确定性对拍 | 可用 |
 | `simulator/kits.py` | 干员 Kit 注册表（按 charId）：天赋/技能/攻击 proc | 首批 14 个 |
 | `simulator/token_spawns.py` | 技能召唤物规则：skill_start/skill_end/attack、位置与真实 token 属性 | 5 个示例 |
 | `training/bandit.py` | 动作类型奖励加权策略 | smoke test |

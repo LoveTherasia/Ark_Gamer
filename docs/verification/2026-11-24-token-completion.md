@@ -29,9 +29,9 @@ SIM-22：干员 Token / 召唤物系统。
 ## 3. 验证
 
 ```text
-pytest: 319 passed
+pytest: 336 passed
 ruff check: All checks passed
-ruff format --check: 170 files already formatted
+ruff format --check: 185 files already formatted
 mypy simulator/data: Success
 ```
 

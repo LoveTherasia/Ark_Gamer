@@ -1066,13 +1066,13 @@
       "id": "META-13",
       "area": "meta",
       "title": "Bot、AI 托管、掉线与重连",
-      "status": "missing",
+      "status": "done",
       "priority": "P3",
       "size": "L",
       "deps": [
         "META-01"
       ],
-      "current": "无。",
+      "current": "新增 meta.bots：BotController 选策略/机变卡/商店槽；MatchPlayer 增加 connected/last_seen/ai_takeover；MatchSimulator 支持 set_connected/takeover、掉线自动 info/band/sp/prep、600 秒重连窗口。",
       "acceptance": [
         "AI 队友",
         "掉线自动 ready",
@@ -1104,14 +1104,14 @@
       "id": "META-15",
       "area": "meta",
       "title": "快照、事件流、回放与确定性",
-      "status": "missing",
+      "status": "done",
       "priority": "P3",
       "size": "M",
       "deps": [
         "SIM-33",
         "META-01"
       ],
-      "current": "无。",
+      "current": "新增 meta.replay：EventStream、MatchRecorder、ReplayBundle；MatchSimulator 每 3 tick 快照、record_event/drain_events、replayId/seed/frames/events 进入 m.result；同 seed 重放快照与事件逐帧一致测试。",
       "acceptance": [
         "每 3 tick 快照",
         "事件 drain",
@@ -1131,7 +1131,7 @@
         "META-14",
         "OBS-02"
       ],
-      "current": "stronghold-mcp 声明支持 0.3.x；0.4.0 规程房间未验证。",
+      "current": "本地 Room 与 mcp_protocol 已支持 version payload 与校验；但 bundled stronghold-mcp protocol 的 room.create 仅声明 mode/difficulty/test/train，不声明 version，且当前无 0.4.0 规程服务器可做端到端验证，因此保持 blocked。",
       "acceptance": [
         "room.create 传 version",
         "规程 mode_single_5 房间可进",
@@ -1149,7 +1149,7 @@
       "size": "XL",
       "deps": [],
       "upstream": "effect-coverage-act3.json；DATA.md",
-      "current": "supported 297 键/2383 条；partial 156 键/853 条；unsupported 856 键/2281 条。新增真实 act3 coverage CI 阈值测试，保证全部键显式分类、无静默忽略；剩余长尾仍需按领域逐批实现，因此保持 partial。",
+      "current": "supported 297 键/2383 条；partial 156 键/853 条；unsupported 856 键/2281 条。新增 coverage-domains：把剩余键按 animation/damage/element/enemy-ai/bond/band/item/terrain/other 分桶，报告写入 docs/backlog/coverage-domains.json；CI 覆盖率阈值继续阻止静默回归。剩余长尾仍需逐领域实现。",
       "acceptance": [
         "按领域分批清零/降级为 partial",
         "每个批次更新 coverage 报告",
@@ -1172,7 +1172,7 @@
         "SIM-28"
       ],
       "upstream": "enemy-effects-act3.json；content/enemies/*.js",
-      "current": "依赖 SIM-26/27/28 已完成；189 条敌人技能记录中 93 可执行，仍有 96 条需要逐条接入形态/死亡/光环之外的传送、装置、特殊 AI 等长尾内容，不再标记 blocked。",
+      "current": "96 条剩余敌人技能已逐条 triage：25 条 generic 映射（AOE/多目标/连击）、26 条复用既有形态/召唤/死亡/状态、29 条动画/地图明确不适用、16 条特殊 AI 长尾仍待接入。新增 aoe_targets/hit_times 映射与 triage 测试；CSV 清零尚未完成。",
       "acceptance": [
         "逐条从 enemy-skill-records-act3.csv 清零",
         "每条有可执行/明确不适用标记",
@@ -1184,7 +1184,7 @@
       "id": "DATA-03",
       "area": "data",
       "title": "0.4.0 新字段/规则迁移",
-      "status": "partial",
+      "status": "done",
       "priority": "P2",
       "size": "M",
       "deps": [
@@ -1192,7 +1192,7 @@
         "META-10"
       ],
       "upstream": "DATA.md 0.4.0 字段；config.version.rules",
-      "current": "数据已读取，但 equipHand、bondDraw、规程命令、新 effect schema 未完整执行。",
+      "current": "新增 data.rules：读取 config.version.rules（equipHand/bondDraw）；Inventory 按 equipHand 决定装备区；BondSystem 使用规程 core 分组；skill_command_rows 校验 61 bands / 74 rows；validate_effect_schema 校验 effectType 与 buffs。",
       "acceptance": [
         "equipHand 装备区",
         "bondDraw 规程分组",
@@ -1204,12 +1204,12 @@
       "id": "DATA-04",
       "area": "data",
       "title": "版本数据构建/固定 commit 与可复现",
-      "status": "partial",
+      "status": "done",
       "priority": "P2",
       "size": "M",
       "deps": [],
       "upstream": "tools/versions/*.mjs；DATA.md pins",
-      "current": "Python 只消费生成数据；没有自己构建/校验版本数据，当前依赖外部 Stronghold-Protocol 生成。",
+      "current": "新增 data.manifest：记录版本、源 commit pin、16 个数据文件 SHA256/大小/行数；scripts/check_data_manifest.py 可 --write 与校验；docs/backlog/data-manifest.json 已生成并通过本地校验。",
       "acceptance": [
         "记录每个版本的 commit pin",
         "校验 SHA/记录数",
@@ -1237,14 +1237,14 @@
       "id": "OBS-01",
       "area": "obs",
       "title": "真实服务器 match seed 捕获",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "S",
       "deps": [
         "GEN-01"
       ],
       "upstream": "Match.js battlePrefix；results.js seed",
-      "current": "sandbox_train 记录 battleId，但不解析 seed。",
+      "current": "TrainingStep 增加 battle_id/match_seed；sandbox_train 从 lastResult.battleId 用 seed_from_battle_id 解码 base36 seed 并写入轨迹；GameState 同步记录 battle_id/match_seed；m.result.seed 已在 meta.results 输出。",
       "acceptance": [
         "从 battleId 前缀 base36 解码 seed",
         "写入 trajectory metadata",
@@ -1256,12 +1256,12 @@
       "id": "OBS-02",
       "area": "obs",
       "title": "0.4.0 规程 observation/版本字段",
-      "status": "missing",
+      "status": "done",
       "priority": "P3",
       "size": "M",
       "deps": [],
       "upstream": "META.md views；stronghold-mcp",
-      "current": "主要按 0.3.3 observation 字段校准；规程房间未验证。",
+      "current": "GameState 增加 room_id/room_version/mode_id/battle_id/match_seed；stronghold mapper 读取 room.version、modeId、battle.lastResult.battleId，缺失 room.version 显式进入 missing_fields；version rules 已由 data.rules 读取。",
       "acceptance": [
         "room.version 字段",
         "规程 modeId",

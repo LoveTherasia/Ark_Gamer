@@ -1,0 +1,110 @@
+# 剩余九项收尾（2026-11-24）
+
+## 1. 结果
+
+本轮处理剩余 9 项：
+
+```text
+完成    OBS-01 / OBS-02 / DATA-03 / DATA-04 / META-13 / META-15
+部分    DATA-01 / DATA-02
+阻塞    META-16
+```
+
+总进度：
+
+```text
+66 / 69 done
+partial 2（DATA-01、DATA-02）
+blocked 1（META-16）
+```
+
+## 2. OBS-01 match seed
+
+- `TrainingStep` 增加 `battle_id`、`match_seed`。
+- `sandbox_train` 从 `battle.lastResult.battleId` 调用 `seed_from_battle_id()` 解码 base36 seed。
+- `GameState` 增加 `battle_id` / `match_seed`。
+- `m.result.seed` 已输出。
+- 测试覆盖 battleId 解码与轨迹写入。
+
+## 3. OBS-02 规程 observation
+
+- `GameState` 增加 `room_id`、`room_version`、`mode_id`、`battle_id`、`match_seed`。
+- stronghold mapper 读取 `room.version`、`room.modeId`、`battle.lastResult.battleId`。
+- `room.version` 缺失时写入 `missing_fields`。
+- 测试覆盖 room/version/mode/seed 映射。
+
+## 4. DATA-03 0.4.0 规则
+
+- 新增 `data.rules`：读取 `config.version.rules` 的 `equipHand`、`bondDraw`。
+- `Inventory` 按 `equipHand` 决定 5 格装备区。
+- `BondSystem` 使用规程 core 分组。
+- 校验 61 个策略 / 74 条 command row。
+- `validate_effect_schema()` 校验 `effectType` 与 `buffs`。
+- 测试覆盖规则、band 行数和 effect schema。
+
+## 5. DATA-04 版本数据 manifest
+
+- 新增 `data.manifest`：版本、源 commit pin、16 个数据文件 SHA256、大小、行数。
+- `scripts/check_data_manifest.py --write` 生成，默认校验。
+- `docs/backlog/data-manifest.json` 已生成并通过校验。
+- 测试覆盖 manifest 与本地数据一致。
+
+## 6. META-13 Bot / 掉线 / 重连
+
+- 新增 `meta.bots.BotController`：选策略、机变卡、商店槽。
+- `MatchPlayer` 增加 `connected`、`last_seen`、`ai_takeover`。
+- `MatchSimulator` 增加 `set_connected`、`takeover`、掉线自动确认/选策略/选卡/准备。
+- 600 秒重连窗口。
+- 测试覆盖 bot seat、AI takeover、掉线 auto-ready、重连窗口。
+
+## 7. META-15 快照 / 事件 / 回放
+
+- 新增 `meta.replay`：`EventStream`、`MatchRecorder`、`ReplayBundle`。
+- MatchSimulator 每 3 tick 快照；支持 `record_event` / `drain_events`。
+- `m.result.replay` 输出 `replayId`、`seed`、`frames`、`events`。
+- 同 seed 重放快照/事件逐帧一致测试。
+
+## 8. DATA-02 敌人技能 triage
+
+96 条剩余记录逐条分类：
+
+```text
+implemented_generic   25
+implemented_existing  26
+not_applicable        29
+long_tail             16
+```
+
+- 新增 AOE/多目标/连击 prefab 映射。
+- 新增 `docs/backlog/enemy-skill-triage.json`。
+- 16 条特殊 AI 仍为长尾，因此 DATA-02 保持 partial。
+
+## 9. DATA-01 覆盖率分域
+
+- 新增 `simulator.coverage_domains`。
+- 剩余 unsupported 键按 animation / damage / element / enemy-ai / bond / band / item / terrain / other 分桶。
+- 生成 `docs/backlog/coverage-domains.json`。
+- CI 覆盖率阈值继续阻止静默回归；856 unsupported 键仍需逐领域实现，因此保持 partial。
+
+## 10. META-16 阻塞说明
+
+- 本地 Room 与 `mcp_protocol` 已支持 `version` payload 和校验。
+- 但 bundled stronghold-mcp 的 `room.create` 协议只声明 `mode` / `difficulty` / `test` / `train`，不声明 `version`。
+- 当前没有可用的 0.4.0 规程服务器做端到端验证。
+- 因此 META-16 保持 blocked，并已记录证据。
+
+## 11. 验证
+
+```text
+pytest: 336 passed
+ruff check: All checks passed
+ruff format --check: 185 files already formatted
+mypy (simulator/data/meta): Success
+```
+
+全流程（seed=1）：
+
+```text
+真实生命 28：rounds_played=12 life_remaining=0
+压力生命 999：rounds_played=14 life_remaining=948
+```

@@ -358,6 +358,33 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
         if not isinstance(summon_key, str):
             summon_key = None
         atk_scale = float(bb.get("atk_scale") or bb.get("damage_scale") or 1.0)
+        prefab = str(raw.get("prefabKey") or raw.get("skillId") or "")
+        multi_target_prefabs = {
+            "aoeAttack",
+            "aoeAttack_enthu",
+            "CombatAoe",
+            "CircleAttack",
+            "CircleAttack2",
+            "CrossAttack",
+            "CrossAttackMark",
+            "CrossAttackMarkReborn",
+        }
+        double_target_prefabs = {"attackTwoTarget", "attackTwoTarget_enthu"}
+        aoe_prefabs = {"aoeAttack", "aoeAttack_enthu", "CombatAoe", "CircleAttack", "CircleAttack2"}
+        triple_prefabs = {"TripleAttack"}
+        max_targets = int(bb.get("max_target") or 1)
+        if prefab in multi_target_prefabs:
+            max_targets = max(max_targets, 3)
+        if prefab in double_target_prefabs:
+            max_targets = max(max_targets, 2)
+        hit_times = int(bb.get("times") or 1)
+        if prefab in triple_prefabs:
+            hit_times = max(hit_times, 3)
+        aoe_radius = 0.0
+        aoe_ratio = 1.0
+        if prefab in aoe_prefabs:
+            aoe_radius = max(0.0, float(bb.get("range_radius") or 1.0))
+            aoe_ratio = max(0.0, min(1.0, float(bb.get("damage_scale") or 0.5)))
         stun = float(bb.get("stun") or bb.get("attack@stun") or 0.0)
         freeze = float(bb.get("freeze") or bb.get("attack@freeze") or 0.0)
         sleep = float(bb.get("sleep") or bb.get("attack@sleep") or 0.0)
@@ -378,8 +405,10 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                 sp_cost=max(0, int(raw.get("spCost") or 0)),
                 duration=max(0.0, float(raw.get("duration") or bb.get("duration") or 0.0)),
                 atk_scale=max(0.0, atk_scale),
-                max_targets=max(1, int(bb.get("max_target") or 1)),
-                hit_times=max(1, int(bb.get("times") or 1)),
+                max_targets=max(1, max_targets),
+                hit_times=max(1, hit_times),
+                aoe_radius=aoe_radius,
+                aoe_ratio=aoe_ratio,
                 stun=max(0.0, stun),
                 freeze=max(0.0, freeze),
                 sleep=max(0.0, sleep),

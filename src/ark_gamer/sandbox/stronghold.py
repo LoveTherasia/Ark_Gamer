@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
-from ..errors import StrongholdActionError, StrongholdError
+from ..errors import DataValidationError, StrongholdActionError, StrongholdError
 from ..schemas.action import (
     Action,
     BuyAction,
@@ -51,6 +51,7 @@ from ..schemas.state import (
     WaveEnemy,
     WaveSpec,
 )
+from ..simulator.enemy_generator import seed_from_battle_id
 
 DEFAULT_STRONGHOLD_BOARD = BoardSpec.from_inclusive_region(9, 12, 2, 10)
 
@@ -270,14 +271,40 @@ def map_stronghold_observation(
     deploy_limit = _first_int(me, ("deploy_cap", "deployCap", "deploy_limit", "deployLimit"))
 
     confidence = max(0.3, 1.0 - 0.05 * len(set(missing)))
+    room = _as_dict(obs.get("room"))
+    room_version = _first_str(room, ("version", "dataVersion", "data_version"))
+    room_id = _first_str(room, ("roomId", "room_id", "id"))
+    mode_id = (
+        _first_str(room, ("modeId", "mode_id", "mode"))
+        or _first_str(setup, ("modeId", "mode_id", "mode"))
+        or _first_str(obs, ("modeId", "mode_id", "mode"))
+        or ""
+    )
+    if room and not room_version:
+        missing.append("room.version")
     data_version = (
-        _first_str(setup, ("dataVersion", "data_version", "version"))
+        room_version
+        or _first_str(setup, ("dataVersion", "data_version", "version"))
         or _first_str(obs, ("data_version", "dataVersion"))
         or "unknown"
     )
+    battle = _as_dict(obs.get("battle"))
+    last_result = _as_dict(battle.get("lastResult"))
+    battle_id = _first_str(last_result, ("battleId", "battle_id"))
+    match_seed: int | None = None
+    if battle_id:
+        try:
+            match_seed = seed_from_battle_id(battle_id)
+        except DataValidationError:
+            match_seed = None
 
     return GameState(
         data_version=data_version,
+        room_id=room_id or "",
+        room_version=room_version or "",
+        mode_id=mode_id,
+        battle_id=battle_id or "",
+        match_seed=match_seed,
         source=source,
         phase=phase,
         round=_first_int(obs, ("round",), 0) or 0,

@@ -116,6 +116,11 @@ class GameState(SchemaModel):
 
     schema_version: str = SCHEMA_VERSION
     data_version: str = "unknown"
+    room_id: str = ""
+    room_version: str = ""
+    mode_id: str = ""
+    battle_id: str = ""
+    match_seed: int | None = Field(default=None, ge=0)
     source: SourceKind = SourceKind.MANUAL
 
     phase: Phase = Phase.PREPARATION

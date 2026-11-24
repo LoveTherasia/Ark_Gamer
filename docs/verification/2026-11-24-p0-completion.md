@@ -91,9 +91,9 @@ unsupported 856 键 / 2281 条
 ## 4. 验证
 
 ```text
-pytest: 319 passed
+pytest: 336 passed
 ruff check: All checks passed
-ruff format --check: 170 files already formatted
+ruff format --check: 185 files already formatted
 mypy simulator/data: Success
 ```
 

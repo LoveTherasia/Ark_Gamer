@@ -181,7 +181,9 @@ def build_match_result(
         "reason": reason,
         "players": rows,
         "replay": {
+            "replayId": getattr(match, "replay_id", ""),
             "seed": match.seed,
             "frames": list(getattr(match, "replay_frames", [])),
+            "events": list(getattr(match, "replay_events", [])),
         },
     }

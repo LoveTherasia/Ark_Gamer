@@ -21,6 +21,8 @@ class TrainingStep(SchemaModel):
     life_before: int | None = None
     life_after: int | None = None
     battle: dict[str, Any] = Field(default_factory=dict)
+    battle_id: str = ""
+    match_seed: int | None = None
 
 
 class TrajectoryWriter:
