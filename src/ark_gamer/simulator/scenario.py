@@ -72,6 +72,9 @@ class SimSkill(SchemaModel):
     damage_type: str | None = None
     element: str = ""
     element_damage: float = Field(default=0.0, ge=0)
+    element_gauge_ratio: float = Field(default=0.0, ge=0)
+    element_of_damage: bool = False
+    ep_break_duration: float = Field(default=0.0, ge=0)
     max_targets: int = Field(default=1, ge=1)
     atk_pct: float = 0.0
     atk_flat: float = 0.0

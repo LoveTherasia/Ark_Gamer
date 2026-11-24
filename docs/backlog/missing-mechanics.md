@@ -263,11 +263,11 @@ python scripts/backlog.py render
     - [ ] replacedCount float32/banker rounding
     - [ ] timing 重算并保持窗口
 
-- [ ] **DATA-01 — 剩余 blackboard 键（1012 个 partial/unsupported）**
+- [ ] **DATA-01 — 剩余 blackboard 长尾（842 unsupported / 2200 条）**
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：supported 297 键/2383 条；partial 455 键/1572 条；unsupported 557 键/1562 条。damage 与 animation 领域已全部降级为 partial（damage 采用通用伤害字段解释；animation 按项目范围不需要执行）；coverage-domains 分域报告与 CI 阈值继续阻止静默回归。剩余 unsupported 为非伤害领域长尾，因此保持 partial。
+  - 当前状态：supported 305 键/2446 条；partial 162 键/871 条；unsupported 842 键/2200 条。本轮已实现策略经济钩子（give_coin_in_round / coin_carry_over / gain_bond_char_per_round / 刷新与购买钩子 / 盟约层数）、元素损伤附着（ep_damage_ratio + 附带…损伤）、敌人死亡分裂与死亡爆炸，并让 summon/death-spawn 通过 spawn_catalog 解析。剩余 bond / terrain / enemy-ai / other 仍为长尾，保持 partial；coverage-domains.json 与 CI 阈值继续阻止回归。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告

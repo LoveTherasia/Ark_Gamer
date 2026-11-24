@@ -83,11 +83,15 @@ long_tail             0
 ## 9. DATA-01 覆盖率分域
 
 - 新增 `simulator.coverage_domains`。
-- damage 领域 unsupported = 0，全部降级为 partial（通用伤害字段解释）。
-- animation 领域按项目范围不需要执行，降级为 partial。
-- 当前 supported 297 键 / 2383 条；partial 455 键 / 1572 条；unsupported 557 键 / 1562 条。
-- 生成 `docs/backlog/coverage-domains.json`。
-- CI 覆盖率阈值继续阻止静默回归；非伤害领域长尾仍需逐领域实现，因此 DATA-01 保持 partial。
+- 本轮不再把未实现键统一标成 partial，恢复真实 `supported / partial / unsupported`。
+- 已实现并接入真实规则：
+  - 策略（band）经济/休整期钩子：老鲤 `give_coin_in_round`、坎诺特 `coin_carry_over`、哈洛德 `gain_bond_char_per_round`、贾维 `refresh_shop_count_gain_coin_bond_char_chess`、玛恩纳购买资金、休露丝首购价格、余/华法琳盟约层数。
+  - 元素损伤：技能描述“附带…损伤” + `ep_damage_ratio` 时，命中按真实规则累积元素条并触发爆发。
+  - 敌人死亡：`DeadSpawn.*` 死亡分裂；`DeadBoom.*` 死亡爆炸（攻速 debuff 未实现，记 partial）。
+  - 召唤与死亡分裂的子敌人通过 `spawn_catalog` 解析，不再要求子敌人已在当前波次。
+- 当前 supported 305 键 / 2446 条；partial 162 键 / 871 条；unsupported 842 键 / 2200 条。
+- 生成 `docs/backlog/coverage-domains.json`；CI 阈值继续阻止回归。
+- DATA-01 保持 partial：bond / terrain / enemy-ai / other 仍有大量未实现键。
 
 ## 10. META-16 阻塞说明
 

@@ -36,7 +36,7 @@
 - ✅ P0 战斗机制：22/24 完成。30Hz 完整帧顺序、Hook Bus、四类伤害与限伤/生命流失、地形与部署合法性、多地图寻路、敌人远程弹道/前摇/channel、完整索敌、阻挡与释放、重量与推拉、SP/技能触发/runtime kind、62 个子职业、141 个干员 kit 与 smoke；剩余 DATA-01 blackboard 长尾（partial）与 DATA-02 敌人技能（partial，SIM-26/27/28 已完成）。
 - ✅ P1 全部完成（24/24）：SIM-05 地图装置、SIM-08 可选中、SIM-10 穿透/暴击/闪避/格挡、SIM-11 护盾/伤判链、SIM-12 治疗/孤立、SIM-14 状态叠加、SIM-15 元素 gauge、SIM-19 技能结束、SIM-22 Token、SIM-25 技能调度、SIM-26 形态切换、SIM-27 死亡爆炸/分裂/召唤、SIM-28 敌人光环/区域伤害、SIM-29 恐惧/诱导/隐匿恢复/传送、SIM-31 投射物/回环、SIM-32 DP 经济与再部署、SIM-33 战斗结果统计、GEN-05 悬赏敌人、META-01 Match 状态机、META-02 策略指令、META-03 机变、META-04 悬赏/商店/战术决策、TEST-04 覆盖阈值。
 - ✅ Meta 与多人玩法：META-05..12/14、SIM-30/34/35/36 已完成。
-- ✅ 剩余收尾：OBS-01/02、DATA-02/03/04、META-13/15 已完成；总进度 67/69。仅剩 DATA-01 数据长尾与 META-16（外部 MCP 不支持 version）阻塞。
+- ✅ 剩余收尾：OBS-01/02、DATA-02/03/04、META-13/15 已完成；DATA-01 仍为 partial（band/element/enemy-ai 已有新实现）；总进度 67/69。仅剩 META-16（外部 MCP 房间流程）阻塞。
 - 🟡 0.4.0 数据已接入读取与更新检查；技能/效果规则仍在按 0.3.3 引擎迁移，组队与真实规程房间流程未验证。
 
 验收：
@@ -72,7 +72,7 @@
 - 🟡 4 干员（16/32）优于 2 干员 lower（9/32），但与 split（14/32）接近；lower/upper 仍未解决，不能作为真实通关结论。
 - ✅ 数据已实际进入引擎：雷蛇「反击电弧」、战术防御、装备/盟约数值、敌人技能与眩晕状态均有 `applied_effects` 记录。
 - ✅ 效果覆盖记录（0.3.3）：924 个键/4422 条；supported 227 键/1996 条，partial 117/761，unsupported 580/1665。
-- ✅ 效果覆盖记录（当前规程）：1309 个键/5517 条；supported 297 键/2383 条，partial 455/1572，unsupported 557/1562；damage 与 animation 领域 unsupported 已清零并降级为 partial。
+- ✅ 效果覆盖记录（当前规程）：1309 个键/5517 条；supported 305 键/2446 条，partial 162/871，unsupported 842/2200；band 经济钩子、元素损伤附着、敌人死亡分裂/爆炸已接入。
 - 🟡 召唤、元素 gauge、地图装置、弹道和多段伤判链已接入；持续地形（blower/mire/coldWind）与 turret 攻击仍是长尾。
 - ❌ 没有可用 `train=True` 秒算训练房；真实训练用普通 solo 房间，每回合约 30–60 秒。
 

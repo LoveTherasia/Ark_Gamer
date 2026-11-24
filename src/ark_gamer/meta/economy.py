@@ -47,6 +47,7 @@ class ShopState:
     frozen: bool = False
     free_refreshes: int = 0
     refreshes: int = 0
+    refreshes_round: int = 0
     buys: int = 0
     sells: int = 0
     spent_this_round: float = 0.0
@@ -131,8 +132,10 @@ class Economy:
         round_number: int,
         pool: SharedPool,
         rng: Rng,
+        *,
+        income_override: int | None = None,
     ) -> int:
-        income = self.income(round_number)
+        income = self.income(round_number) if income_override is None else int(income_override)
         pending = float(getattr(player, "pending_funds", 0.0) or 0.0)
         player.funds = max(0, int(player.funds) + income + pending)
         if hasattr(player, "pending_funds"):
@@ -141,6 +144,7 @@ class Economy:
         if round_number > 1:
             shop.upgrade_price = max(0, shop.upgrade_price - 1)
         shop.spent_this_round = 0.0
+        shop.refreshes_round = 0
         self.roll_shop(player, pool, rng, keep_frozen=True)
         return income
 
@@ -212,6 +216,8 @@ class Economy:
         slot_index: int,
         pool: SharedPool,
         inventory: Inventory,
+        *,
+        price_override: int | None = None,
     ) -> dict[str, Any]:
         shop: ShopState = player.shop
         if slot_index < 0 or slot_index >= len(shop.slots):
@@ -221,7 +227,7 @@ class Economy:
             return {"ok": False, "reason": "bad_target"}
         if slot.sold:
             return {"ok": False, "reason": "sold_out"}
-        price = slot.price
+        price = max(0, int(price_override if price_override is not None else slot.price))
         if player.funds + 1e-9 < price:
             return {"ok": False, "reason": "no_funds"}
         piece: Piece | None = None
@@ -264,6 +270,7 @@ class Economy:
             shop.spent_total += price
         shop.frozen = False
         shop.refreshes += 1
+        shop.refreshes_round += 1
         self.roll_shop(player, pool, rng, keep_frozen=False)
         return {"ok": True, "reason": None, "price": price, "free": free}
 

@@ -17,6 +17,8 @@ from ..schemas.common import GridPosition
 from .effects import (
     band_effects,
     bond_effect,
+    enemy_catalog_keys,
+    enemy_death_effects,
     enemy_skills,
     enemy_talent_effects,
     equipment_effect,
@@ -365,13 +367,15 @@ def build_scenario_from_observation(
         enemy_record = enemies_data.get(enemy_key) or {}
         stats = enemy_record.get("stats") or {}
         path = _lane_for_gate(lanes, preview.get("gate"))
+        atk_value = float(preview.get("atk_now") or preview.get("atk") or stats.get("atk") or 0)
+        death_explosion, death_spawns = enemy_death_effects(enemy_record, attack=atk_value)
         enemies.append(
             SimEnemy(
                 enemy_id=enemy_key,
                 name=str(preview.get("name") or enemy_key),
                 rank=str(enemy_record.get("rank") or "NORMAL").upper(),
                 hp=float(preview.get("hp_now") or preview.get("hp") or stats.get("maxHp") or 1),
-                atk=float(preview.get("atk_now") or preview.get("atk") or stats.get("atk") or 0),
+                atk=atk_value,
                 defense=float(preview.get("def") or stats.get("def") or 0),
                 res=float(preview.get("res") or stats.get("res") or 0),
                 element_res=float(preview.get("element_res") or stats.get("elementDmgRes") or 0),
@@ -407,8 +411,52 @@ def build_scenario_from_observation(
                 path=path,
                 skills=enemy_skills(enemy_record),
                 talents=enemy_talent_effects(enemy_record),
+                death_explosion=death_explosion,
+                death_spawns=death_spawns,
             )
         )
+
+    if not enemies:
+        raise DataValidationError("observation has no next_enemies to simulate")
+
+    catalog: dict[str, SimEnemy] = {}
+    pending = [
+        key
+        for enemy in enemies
+        for key in enemy_catalog_keys(enemies_data.get(enemy.enemy_id) or {})
+    ]
+    for _ in range(3):
+        next_pending: list[str] = []
+        for key in pending:
+            if key in catalog or any(enemy.enemy_id == key for enemy in enemies):
+                continue
+            record = enemies_data.get(key)
+            if not isinstance(record, dict):
+                continue
+            stats = record.get("stats") or {}
+            attack = float(stats.get("atk") or 0)
+            explosion, spawns = enemy_death_effects(record, attack=attack)
+            catalog[key] = SimEnemy(
+                enemy_id=key,
+                name=str(record.get("name") or key),
+                rank=str(record.get("rank") or "NORMAL").upper(),
+                hp=float(stats.get("maxHp") or 1),
+                atk=attack,
+                defense=float(stats.get("def") or 0),
+                res=float(stats.get("res") or 0),
+                element_res=float(stats.get("elementDmgRes") or 0),
+                speed=float(stats.get("moveSpeed") or 1),
+                attack_interval=float(stats.get("bat") or 1.5),
+                apply_way=str(record.get("applyWay") or "MELEE").upper(),
+                damage_type=str(stats.get("dmgType") or "phys"),
+                path=list(enemies[0].path),
+                skills=enemy_skills(record),
+                talents=enemy_talent_effects(record),
+                death_explosion=explosion,
+                death_spawns=spawns,
+            )
+            next_pending.extend(enemy_catalog_keys(record))
+        pending = next_pending
 
     if not enemies:
         raise DataValidationError("observation has no next_enemies to simulate")
@@ -420,6 +468,7 @@ def build_scenario_from_observation(
         max_time_s=_max_time(config, mode_id, round_number),
         operators=operators,
         enemies=enemies,
+        spawn_catalog=list(catalog.values()),
         notes=[
             f"built from stronghold observation mode={mode_id} round={round_number}",
             (

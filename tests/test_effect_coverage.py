@@ -51,7 +51,7 @@ def test_effect_coverage_classifies_known_and_unknown_keys(tmp_path: Path) -> No
     assert keys["hp_ratio"]["status"] == "partial"
     assert keys["1.atk"]["status"] == "supported"
     assert report["summary"]["supported_entries"] >= 3
-    assert report["summary"]["partial_entries"] >= 2
+    assert report["summary"]["partial_entries"] >= 1
     assert report["summary"]["unsupported_entries"] >= 1
 
 

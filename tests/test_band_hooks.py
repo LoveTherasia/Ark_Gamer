@@ -1,0 +1,151 @@
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from ark_gamer.data import load_stronghold_data
+from ark_gamer.meta.band_hooks import BandHooks
+from ark_gamer.meta.inventory import Inventory
+from ark_gamer.meta.match import MatchPlayer, MatchSimulator
+from ark_gamer.simulator.enemy_generator import Rng
+
+ACT3_DATA = (
+    Path(__file__).resolve().parents[1]
+    / ".external"
+    / "Stronghold-Protocol"
+    / "data"
+    / "versions"
+    / "act3autochess-v3_1"
+)
+
+CHESS = {
+    "c1": {"tier": 1, "bonds": ["alpha"], "visible": True},
+    "c2": {"tier": 2, "bonds": ["beta"], "visible": True},
+    "c3": {"tier": 2, "bonds": ["alpha"], "visible": True},
+}
+
+
+def _data(buff_rows: list[tuple[str, dict]]) -> object:
+    base = load_stronghold_data(ACT3_DATA)
+    band = {
+        "band_test": {
+            "bandId": "band_test",
+            "buffs": [{"key": key, "bb": bb} for key, bb in buff_rows],
+        }
+    }
+    return replace(
+        base,
+        bands=band,
+        chess=CHESS,
+        bonds={"alpha": {}, "beta": {"noStack": True}},
+    )
+
+
+def _hooks(buff_rows: list[tuple[str, dict]]) -> BandHooks:
+    return BandHooks(_data(buff_rows), "band_test")
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_band_income_override_and_carry_over() -> None:
+    hooks = _hooks(
+        [
+            ("give_coin_in_round", {"round": 3, "coin": 15}),
+            ("coin_carry_over", {"capital": 10, "interest": 2, "max": 5}),
+        ]
+    )
+    assert hooks.income(round_number=3, base_income=5, funds=0).income == 15
+    assert hooks.income(round_number=2, base_income=5, funds=30).income == 10
+    assert hooks.income(round_number=2, base_income=5, funds=9).income == 5
+    assert "give_coin_in_round" in hooks.income(round_number=3, base_income=5, funds=0).applied
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_band_round_and_prep_grants() -> None:
+    hooks = _hooks(
+        [
+            ("gain_bond_char_per_round", {"round": 2, "preround": 3, "bond": "alpha"}),
+            ("preparation_start_gain_chess_from_round", {"round": 3, "chess": "c1"}),
+            ("preparation_start_gain_chess_every_n_round", {"round": 2, "chess": "c2"}),
+        ]
+    )
+    assert hooks.round_start_grants(2, shop_level=4)[0].bond == "alpha"
+    assert hooks.round_start_grants(2, shop_level=4)[0].max_tier == 4
+    assert hooks.round_start_grants(3, shop_level=4) == []
+    assert hooks.round_start_grants(5, shop_level=4)[0].bond == "alpha"
+    prep = hooks.prep_start_grants(3)
+    assert [grant.chess_id for grant in prep] == ["c1"]
+    assert [grant.chess_id for grant in hooks.prep_start_grants(4)] == ["c2"]
+    assert hooks.prep_start_grants(5) == []
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_band_refresh_buy_and_price_hooks() -> None:
+    hooks = _hooks(
+        [
+            (
+                "refresh_shop_count_gain_coin_bond_char_chess",
+                {"refresh_count": 2, "bond": "alpha", "max_count": 1},
+            ),
+            (
+                "round_start_gain_coin_by_bond_char_chess_buy",
+                {"count": 2, "max_count": 3, "bond": "alpha"},
+            ),
+            ("first_buy_in_round_char_price_change", {"price": 1, "bond": "alpha"}),
+        ]
+    )
+    assert hooks.refresh_grants(refreshes_this_round=2, shop_level=3, used_this_round=0)
+    assert hooks.refresh_grants(refreshes_this_round=3, shop_level=3, used_this_round=0) == []
+    assert hooks.refresh_grants(refreshes_this_round=2, shop_level=3, used_this_round=1) == []
+    assert hooks.buy_pending_funds("c1", used_this_round=0) == 2
+    assert hooks.buy_pending_funds("c1", used_this_round=2) == 1
+    assert hooks.buy_pending_funds("c2", used_this_round=0) == 0
+    assert hooks.buy_price("c1", 3) == 1
+    assert hooks.buy_price("c2", 3) is None
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_band_layer_grants() -> None:
+    hooks = _hooks(
+        [
+            (
+                "round_start_bond_check_gain_layer",
+                {"round": 8, "factioncount": 1, "count1": 36, "count2": 12},
+            ),
+            ("prep_finish_char_bond_add_layer", {"layer": 2}),
+        ]
+    )
+    grants = hooks.round_start_layers(8, active_bonds={"alpha": True})
+    assert [(grant.bond_id, grant.layers) for grant in grants] == [("alpha", 36)]
+    grants = hooks.round_start_layers(8, active_bonds={"alpha": True, "beta": True})
+    assert [(grant.bond_id, grant.layers) for grant in grants] == [("alpha", 12)]
+
+    data = _data([("prep_finish_char_bond_add_layer", {"layer": 2})])
+    inventory = Inventory(data)  # type: ignore[arg-type]
+    first = inventory.add_chess("c1")
+    second = inventory.add_chess("c2")
+    assert first is not None and second is not None
+    assert inventory.move_to_board(first.uid, "0,0")
+    assert inventory.move_to_board(second.uid, "0,1")
+    prep = BandHooks(data, "band_test").prep_end_layers(inventory, Rng(1))  # type: ignore[arg-type]
+    assert [(grant.bond_id, grant.layers) for grant in prep] == [("alpha", 2), ("beta", 2)]
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_match_applies_band_income_and_refresh_grant() -> None:
+    data = _data(
+        [
+            ("give_coin_in_round", {"round": 2, "coin": 9}),
+            ("refresh_shop_count_gain_coin_bond_char_chess", {"refresh_count": 1, "bond": "alpha"}),
+        ]
+    )
+    match = MatchSimulator(data, seed=1, players=[MatchPlayer("p1")])  # type: ignore[arg-type]
+    player = match.player("p1")
+    player.band_id = "band_test"
+    match.start_round(2)
+    assert player.funds == 9
+    player.funds = 50
+    assert match.refresh_shop("p1")["ok"]
+    assert player.inventory is not None
+    assert player.inventory.hand_count == 1

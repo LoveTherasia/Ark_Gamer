@@ -17,6 +17,7 @@ from ..data.stronghold_data import StrongholdData
 from ..data.versions import resolve_mode_id
 from ..simulator.boss import boss_max_hp, pair_players
 from ..simulator.enemy_generator import Bounty, Rng, derive_seed, setup_match_waves
+from .band_hooks import BandGrant, BandHooks, BandLayerGrant
 from .bands import BandCommandState, BandCommandSystem, band_ids, start_lp
 from .bonds import BondState, BondSystem
 from .bots import BotController
@@ -86,6 +87,9 @@ class MatchPlayer:
     command: BandCommandState = field(default_factory=BandCommandState)
     personal_choice: dict[str, Any] | None = None
     shop: ShopState = field(default_factory=ShopState)
+    band_refresh_grants: int = 0
+    band_pending_grants: int = 0
+    band_bought_round: int = 0
     inventory: Inventory | None = None
     roster: Roster | None = None
     seat: int = 0
@@ -167,6 +171,7 @@ class MatchSimulator:
         self.unite_plan: dict[str, list[str]] | None = None
         self.unite_plan_object: Any = None
         self.commands = BandCommandSystem(data)
+        self._band_hook_cache: dict[str, BandHooks] = {}
         self._seed_rng = Rng(derive_seed(self.seed, "match"))
         self._band_rng = Rng(derive_seed(self.seed, "band:draft"))
         self._sp_rng = Rng(derive_seed(self.seed, "sp:draft"))
@@ -540,13 +545,43 @@ class MatchSimulator:
             player.ready = False
             player.status = "acting"
             player.rounds_survived = max(player.rounds_survived, round_number - 1)
+            player.band_refresh_grants = 0
+            player.band_pending_grants = 0
+            player.band_bought_round = 0
             self.commands.begin_prep(player.command, round_number)
+            hooks = self._band_hooks(player)
+            income = self.economy.income(round_number)
+            if hooks is not None:
+                income_result = hooks.income(
+                    round_number=round_number,
+                    base_income=income,
+                    funds=player.funds,
+                )
+                income = income_result.income
+                for key in income_result.applied:
+                    player.effects.append(f"band:{key}")
             self.economy.start_round(
                 player,
                 round_number,
                 self.pool,
                 self._shop_rng,
+                income_override=income,
             )
+            if hooks is not None:
+                self._apply_band_grants(
+                    player,
+                    hooks.round_start_grants(round_number, shop_level=player.shop.level),
+                )
+                self._apply_band_layers(
+                    player,
+                    hooks.round_start_layers(
+                        round_number,
+                        active_bonds={
+                            bond_id: state.active
+                            for bond_id, state in self.bond_state(player.player_id).items()
+                        },
+                    ),
+                )
         self._set_deadline(2.0 if not is_boss else 0.0)
 
     def after_round_start(self) -> None:
@@ -739,6 +774,10 @@ class MatchSimulator:
             player.ready = player.is_bot or player.ai_takeover or not player.connected
             player.status = "ready" if player.ready else "acting"
             self.commands.begin_prep(player.command, self.round)
+        for player in self.alive_players():
+            hooks = self._band_hooks(player)
+            if hooks is not None:
+                self._apply_band_grants(player, hooks.prep_start_grants(self.round))
         self._set_deadline(float(seconds))
         self._after_prep()
 
@@ -763,6 +802,13 @@ class MatchSimulator:
         if self.phase is not MatchPhase.PREP:
             return
         self.phase = MatchPhase.COMBAT
+        for player in self.alive_players():
+            hooks = self._band_hooks(player)
+            if hooks is not None:
+                self._apply_band_layers(
+                    player,
+                    hooks.prep_end_layers(self._inventory(player), self._shop_rng),
+                )
         row = (self.mode.get("rounds") or {}).get(str(self.round)) or {}
         seconds = row.get("combatTimeLimit") or row.get("levelMaxPlayTime") or 60
         for player in self.alive_players():
@@ -1104,6 +1150,53 @@ class MatchSimulator:
         )
 
     # ------------------------------------------------------------------ economy / inventory
+    def _band_hooks(self, player: MatchPlayer) -> BandHooks | None:
+        if not player.band_id:
+            return None
+        hooks = self._band_hook_cache.get(player.band_id)
+        if hooks is None:
+            hooks = BandHooks(self.data, player.band_id)
+            self._band_hook_cache[player.band_id] = hooks
+        return hooks
+
+    def _roll_bond_chess(self, bond: str, max_tier: int | None) -> str | None:
+        tier = 6 if max_tier is None else max(1, min(6, int(max_tier)))
+
+        def matches(chess_id: str, _entry: dict[str, int]) -> bool:
+            raw = self.data.chess.get(chess_id) or {}
+            return bond in (raw.get("bonds") or [])
+
+        chosen = self.pool.roll(self._shop_rng, max_tier=tier, filter_fn=matches)
+        return str(chosen) if chosen is not None else None
+
+    def _apply_band_grants(self, player: MatchPlayer, grants: list[BandGrant]) -> None:
+        for grant in grants:
+            for _ in range(min(10, max(0, grant.count))):
+                if grant.kind == "chess":
+                    chess_id = grant.chess_id
+                else:
+                    chosen = self._roll_bond_chess(grant.bond, grant.max_tier)
+                    if chosen is None:
+                        break
+                    chess_id = chosen
+                if chess_id:
+                    self.add_chess(player.player_id, chess_id)
+
+    def _apply_band_layers(
+        self,
+        player: MatchPlayer,
+        grants: list[BandLayerGrant],
+    ) -> None:
+        for grant in grants:
+            if grant.layers <= 0:
+                continue
+            self.add_bond_layers(
+                player.player_id,
+                grant.bond_id,
+                grant.layers,
+                require_active=True,
+            )
+
     def _inventory(self, player: MatchPlayer) -> Inventory:
         if player.inventory is None:
             player.inventory = Inventory(
@@ -1123,11 +1216,56 @@ class MatchSimulator:
 
     def buy_slot(self, player_id: str, slot: int) -> dict[str, Any]:
         player = self.player(player_id)
-        return self.economy.buy(player, slot, self.pool, self._inventory(player))
+        hooks = self._band_hooks(player)
+        slot_row = player.shop.slots[slot] if 0 <= slot < len(player.shop.slots) else None
+        price: int | None = None
+        discounted = False
+        if (
+            hooks is not None
+            and slot_row is not None
+            and slot_row.kind == "chess"
+            and player.band_bought_round != self.round
+        ):
+            price = hooks.buy_price(slot_row.item_id, slot_row.price)
+            discounted = price is not None
+        result = self.economy.buy(
+            player,
+            slot,
+            self.pool,
+            self._inventory(player),
+            price_override=price,
+        )
+        if (
+            result.get("ok")
+            and hooks is not None
+            and slot_row is not None
+            and slot_row.kind == "chess"
+        ):
+            if discounted:
+                player.band_bought_round = self.round
+            bonus = hooks.buy_pending_funds(
+                slot_row.item_id,
+                used_this_round=player.band_pending_grants,
+            )
+            if bonus > 0:
+                self.add_funds(player_id, bonus, pending=True)
+                player.band_pending_grants += bonus
+        return result
 
     def refresh_shop(self, player_id: str) -> dict[str, Any]:
         player = self.player(player_id)
-        return self.economy.refresh(player, self.pool, self._shop_rng)
+        result = self.economy.refresh(player, self.pool, self._shop_rng)
+        if result.get("ok"):
+            hooks = self._band_hooks(player)
+            if hooks is not None:
+                grants = hooks.refresh_grants(
+                    refreshes_this_round=player.shop.refreshes_round,
+                    shop_level=player.shop.level,
+                    used_this_round=player.band_refresh_grants,
+                )
+                self._apply_band_grants(player, grants)
+                player.band_refresh_grants += len(grants)
+        return result
 
     def freeze_shop(self, player_id: str) -> bool:
         return self.economy.toggle_freeze(self.player(player_id))

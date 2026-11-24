@@ -14,6 +14,8 @@ from ..schemas.common import GridPosition
 from .battle_grid import BattleGrid
 from .effects import (
     bond_effect,
+    enemy_catalog_keys,
+    enemy_death_effects,
     enemy_skills,
     enemy_talent_effects,
     select_skill,
@@ -337,6 +339,8 @@ def build_wave_scenario(
         immunity_names = _immunity_names(raw, stats)
         no_displace = any("displace" in name for name in immunity_names)
         unbalance_immune = any("unbalance" in name for name in immunity_names)
+        scaled_atk = float(stats.get("atk") or 0) * scale["atk"]
+        death_explosion, death_spawns = enemy_death_effects(raw, attack=scaled_atk)
         enemies.append(
             SimEnemy(
                 enemy_id=key,
@@ -344,7 +348,7 @@ def build_wave_scenario(
                 owner_player_id=owner_player_id,
                 rank=str(raw.get("rank") or "NORMAL").upper(),
                 hp=float(stats.get("maxHp") or 1) * scale["hp"],
-                atk=float(stats.get("atk") or 0) * scale["atk"],
+                atk=scaled_atk,
                 defense=float(stats.get("def") or 0),
                 res=float(stats.get("res") or 0),
                 element_res=float(stats.get("elementDmgRes") or 0),
@@ -372,8 +376,51 @@ def build_wave_scenario(
                 path=path,
                 skills=enemy_skills(raw),
                 talents=enemy_talent_effects(raw),
+                death_explosion=death_explosion,
+                death_spawns=death_spawns,
             )
         )
+    catalog: dict[str, SimEnemy] = {}
+    pending = [
+        child
+        for enemy in enemies
+        for child in enemy_catalog_keys(data.enemies.get(enemy.enemy_id) or {})
+    ]
+    for _ in range(3):
+        next_pending: list[str] = []
+        for key in pending:
+            if key in catalog or any(enemy.enemy_id == key for enemy in enemies):
+                continue
+            raw = data.enemies.get(key)
+            if not isinstance(raw, dict):
+                continue
+            stats = raw.get("stats") or {}
+            attack = float(stats.get("atk") or 0) * scale["atk"]
+            explosion, spawns = enemy_death_effects(raw, attack=attack)
+            catalog[key] = SimEnemy(
+                enemy_id=key,
+                name=str(raw.get("name") or key),
+                owner_player_id=owner_player_id,
+                rank=str(raw.get("rank") or "NORMAL").upper(),
+                hp=float(stats.get("maxHp") or 1) * scale["hp"],
+                atk=attack,
+                defense=float(stats.get("def") or 0),
+                res=float(stats.get("res") or 0),
+                element_res=float(stats.get("elementDmgRes") or 0),
+                speed=float(stats.get("moveSpeed") or 1) * scale["speed"] * move_multiplier,
+                attack_interval=float(stats.get("bat") or 1.5),
+                attack_windup=float(((raw.get("attackAnim") or {}).get("hit")) or 0),
+                apply_way=str(raw.get("applyWay") or "MELEE").upper(),
+                damage_type=str(stats.get("dmgType") or "phys"),
+                path=paths[0],
+                skills=enemy_skills(raw),
+                talents=enemy_talent_effects(raw),
+                death_explosion=explosion,
+                death_spawns=spawns,
+            )
+            next_pending.extend(enemy_catalog_keys(raw))
+        pending = next_pending
+
     if not enemies:
         raise DataValidationError(f"wave {wave_id} has no usable spawns")
 
@@ -462,6 +509,7 @@ def build_wave_scenario(
         max_time_s=float(wave.get("maxPlayTime") or 60),
         operators=operators,
         enemies=enemies,
+        spawn_catalog=list(catalog.values()),
         devices=_stage_devices(stage),
         terrain=terrain,
         melee_deployable_tiles=melee_deployable,

@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
-from ark_gamer.simulator.effects import skill_from_record
+from ark_gamer.simulator.effects import enemy_death_effects, skill_from_record
 from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.scenario import (
     SimEffect,
     SimEnemy,
+    SimEnemyDeathSpawn,
     SimEnemySkill,
     SimOperator,
     SimScenario,
@@ -140,6 +141,57 @@ def test_skill_charges_with_time_and_activates() -> None:
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert sum(event.count for event in result.kills) == 1
     assert "skill:时间充能" in result.applied_effects
+
+
+def test_attached_element_gauge_bursts() -> None:
+    skill = SimSkill(
+        skill_id="element-gauge",
+        name="灼燃附着",
+        sp_cost=0,
+        duration=30,
+        sp_type="INCREASE_WITH_TIME",
+        element="burn",
+        element_gauge_ratio=1.0,
+    )
+    scenario = SimScenario(
+        scenario_id="element-gauge",
+        life=5,
+        operators=[_operator(skills=[skill])],
+        enemies=[_enemy(hp=100000)],
+        max_time_s=10,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "element:burn" in result.events
+    assert "element:burst:burn" in result.events
+
+
+def test_skill_parser_reads_attached_element_damage() -> None:
+    attached = skill_from_record(
+        {
+            "skillId": "ep-attached",
+            "name": "附着",
+            "skillType": "MANUAL",
+            "duration": 10,
+            "bb": {"ep_damage_ratio": 0.2},
+            "desc": "攻击时附带攻击力20%的灼燃损伤",
+        }
+    )
+    assert attached.element == "burn"
+    assert attached.element_gauge_ratio == 0.2
+    assert attached.element_of_damage is False
+
+    of_damage = skill_from_record(
+        {
+            "skillId": "ep-damage",
+            "name": "伤害比例",
+            "skillType": "MANUAL",
+            "duration": 10,
+            "bb": {"ep_damage_ratio": 0.5},
+            "desc": "造成伤害50%的凋亡损伤",
+        }
+    )
+    assert of_damage.element == "apoptosis"
+    assert of_damage.element_of_damage is True
 
 
 def test_operator_skill_stun_is_recorded() -> None:
@@ -315,6 +367,52 @@ def test_skill_record_splits_percent_and_flat_stats() -> None:
     assert flat.def_pct == 0.0
     assert flat.hp_flat == 5000
     assert flat.hp_pct == 0.0
+
+
+def test_enemy_death_effects_read_official_keys() -> None:
+    explosion, spawns = enemy_death_effects(
+        {
+            "talents": {
+                "bb": {"DeadSpawn.cnt": 2, "DeadSpawn.cnt_add": -1},
+                "bbStr": {"DeadSpawn.enemy_key": "enemy_child"},
+            }
+        }
+    )
+    assert explosion is None
+    assert [(spawn.key, spawn.count) for spawn in spawns] == [("enemy_child", 1)]
+
+    explosion, spawns = enemy_death_effects(
+        {
+            "talents": {
+                "bb": {"DeadBoom.duration": 15, "DeadBoom.attack_speed": -40},
+                "bbStr": {"DeadSpawn.enemy_key": "enemy_child"},
+            }
+        },
+        attack=310,
+    )
+    assert explosion is not None
+    assert explosion.damage == 310
+    assert explosion.damage_type == "arts"
+
+
+def test_enemy_death_spawns_from_catalog() -> None:
+    parent = _enemy(hp=100)
+    parent.death_spawns = [SimEnemyDeathSpawn(key="child", count=1)]
+    child = _enemy(hp=100)
+    child.enemy_id = "child"
+    child.spawn_at_s = 999
+    operator = _operator(atk=1000, interval=0.1)
+    operator.block = 1
+    scenario = SimScenario(
+        scenario_id="death-spawn",
+        life=5,
+        operators=[operator],
+        enemies=[parent],
+        spawn_catalog=[child],
+        max_time_s=1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "enemy:death-spawn:child" in result.events
 
 
 def test_skill_record_runtime_kinds() -> None:

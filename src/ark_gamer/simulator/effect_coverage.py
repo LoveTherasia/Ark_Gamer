@@ -17,8 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from ..data.band_keys import SUPPORTED_BAND_BUFF_KEYS
 from ..data.stronghold_data import load_stronghold_data
-from .coverage_domains import key_domain
 
 CoverageStatus = Literal["supported", "partial", "unsupported"]
 
@@ -63,6 +63,9 @@ SUPPORTED_OPERATOR_KEYS = {
     "prob",
     "attack@buff_prob",
     "attack@prob",
+    # Element gauge attached to a hit (server generic rule: 附带…损伤).
+    "ep_damage_ratio",
+    "attack@ep_damage_ratio",
 }
 
 PARTIAL_OPERATOR_KEYS = {
@@ -82,6 +85,12 @@ PARTIAL_OPERATOR_KEYS = {
     "force",
     "def_penetrate_fixed",
     "magic_resist_penetrate",
+    # Parsed for the elemental pipeline; burst-duration scaling is pending.
+    "element_damage_scale",
+    "element_multiplier",
+    "ep_damage_scale",
+    "ep_break_duration",
+    "attack@ep_break_duration",
 }
 
 SUPPORTED_ENEMY_KEYS = {
@@ -139,8 +148,6 @@ def _classify_operator(key: str) -> CoverageStatus:
     final = key.rsplit(".", 1)[-1]
     if final in SUPPORTED_OPERATOR_KEYS or key in SUPPORTED_OPERATOR_KEYS:
         return "supported"
-    if key_domain(key) in {"damage", "animation"}:
-        return "partial"
     if final in PARTIAL_OPERATOR_KEYS or key in PARTIAL_OPERATOR_KEYS:
         return "partial"
     return "unsupported"
@@ -150,8 +157,6 @@ def _classify_enemy(key: str) -> CoverageStatus:
     final = key.rsplit(".", 1)[-1]
     if final in SUPPORTED_ENEMY_KEYS:
         return "supported"
-    if key_domain(key) in {"damage", "animation"}:
-        return "partial"
     if final in PARTIAL_ENEMY_KEYS:
         return "partial"
     return "unsupported"
@@ -165,10 +170,16 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
     origins: dict[str, set[str]] = defaultdict(set)
     statuses: dict[str, Counter[CoverageStatus]] = defaultdict(Counter)
 
-    def add(source: str, key: str, value: float, classifier) -> None:
+    def add(
+        source: str,
+        key: str,
+        value: float,
+        classifier,
+        status: CoverageStatus | None = None,
+    ) -> None:
         counts[key] += 1
         origins[key].add(source)
-        statuses[key][classifier(key)] += 1
+        statuses[key][status or classifier(key)] += 1
 
     for chess in data.chess.values():
         if not isinstance(chess, dict):
@@ -200,15 +211,29 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
         if not isinstance(band, dict):
             continue
         for buff in band.get("buffs") or []:
+            if not isinstance(buff, dict):
+                continue
+            implemented = str(buff.get("key") or "") in SUPPORTED_BAND_BUFF_KEYS
             for key, value in _numeric_entries(buff.get("bb")):
-                add("band", key, value, _classify_operator)
+                add(
+                    "band",
+                    key,
+                    value,
+                    _classify_operator,
+                    "supported" if implemented else None,
+                )
 
     for enemy in data.enemies.values():
         if not isinstance(enemy, dict):
             continue
         talents = enemy.get("talents") or {}
         for key, value in _numeric_entries(talents.get("bb")):
-            add("enemy.talent", key, value, _classify_enemy)
+            if key.startswith("DeadSpawn."):
+                add("enemy.talent", key, value, _classify_enemy, "supported")
+            elif key.startswith("DeadBoom."):
+                add("enemy.talent", key, value, _classify_enemy, "partial")
+            else:
+                add("enemy.talent", key, value, _classify_enemy)
         for skill in enemy.get("skills") or []:
             for key, value in _numeric_entries(skill.get("bb")):
                 add("enemy.skill", key, value, _classify_enemy)

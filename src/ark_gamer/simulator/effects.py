@@ -9,9 +9,16 @@ silently converted into invented values.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
-from .scenario import SimEffect, SimEnemySkill, SimSkill
+from .scenario import (
+    SimEffect,
+    SimEnemyDeathExplosion,
+    SimEnemyDeathSpawn,
+    SimEnemySkill,
+    SimSkill,
+)
 
 
 def _numeric_bb(raw: Any) -> dict[str, float]:
@@ -109,6 +116,21 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     levitate = _first_number(bb, "attack@levitate", "levitate")
     stun_prob = _first_number(bb, "attack@buff_prob", "attack@prob", "prob")
     ammo = _first_number(bb, "attack@trigger_time", "trigger_time", "ammo")
+    element = ""
+    for marker, element_name in (
+        ("凋亡损伤", "apoptosis"),
+        ("灼燃损伤", "burn"),
+        ("神经损伤", "neural"),
+        ("侵蚀损伤", "erosion"),
+        ("坏死损伤", "necrosis"),
+    ):
+        if marker in desc:
+            element = element_name
+            break
+    element_gauge = _first_number(bb, "attack@ep_damage_ratio", "ep_damage_ratio")
+    element_attached = bool(element) and "附带" in desc and "其他友方" not in desc
+    element_of_damage = re.search(r"伤害\d+(?:\.\d+)?%的[^。，；]{0,3}损伤", desc) is not None
+    ep_break = _first_number(bb, "attack@ep_break_duration", "ep_break_duration")
     magic_res = _first_number(bb, "magic_resistance")
     res_mul = 1.0
     res_flat = 0.0
@@ -155,6 +177,10 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         trigger=str(trigger.get("rawRule") or trigger.get("rule") or "DEFAULT"),
         bb=bb,
         damage_type=_damage_type(desc=desc),
+        element=element,
+        element_gauge_ratio=(max(0.0, float(element_gauge or 0.0)) if element_attached else 0.0),
+        element_of_damage=element_of_damage,
+        ep_break_duration=max(0.0, float(ep_break or 0.0)),
         max_targets=max(1, int(max_targets or 1)),
         atk_pct=atk_pct,
         atk_flat=atk_flat,
@@ -437,6 +463,75 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
             )
         )
     return result
+
+
+def enemy_death_effects(
+    enemy_raw: dict[str, Any],
+    *,
+    attack: float = 0.0,
+) -> tuple[SimEnemyDeathExplosion | None, list[SimEnemyDeathSpawn]]:
+    """Read ``DeadSpawn.*`` / ``DeadBoom.*`` talent keys.
+
+    ``DeadSpawn`` is the death-spawn archetype (the refactor's ``kitDeathSpawn``);
+    ``DeadBoom`` is 沸泉's death blast.  The blast applies an ASPD debuff that is
+    not modeled here, so it is reported as a partial execution by coverage.
+    """
+
+    talents = enemy_raw.get("talents") or {}
+    if not isinstance(talents, dict):
+        return None, []
+    bb = _numeric_bb(talents.get("bb"))
+    strings = talents.get("bbStr") or {}
+    if not isinstance(strings, dict):
+        strings = {}
+    spawn_key = strings.get("DeadSpawn.enemy_key")
+    spawn_count = int(bb.get("DeadSpawn.cnt", 0.0) + bb.get("DeadSpawn.cnt_add", 0.0))
+    spawns: list[SimEnemyDeathSpawn] = []
+    if isinstance(spawn_key, str) and spawn_key and spawn_count > 0:
+        spawns.append(SimEnemyDeathSpawn(key=spawn_key, count=max(1, min(10, spawn_count))))
+    explosion = None
+    if "DeadBoom.attack_speed" in bb or "DeadBoom.duration" in bb:
+        explosion = SimEnemyDeathExplosion(
+            radius=1.25,
+            damage=max(0.0, attack),
+            damage_type="arts",
+        )
+    return explosion, spawns
+
+
+def enemy_catalog_keys(enemy_raw: dict[str, Any]) -> set[str]:
+    """Enemy ids this record can create (``summons`` plus blackboard keys)."""
+
+    keys: set[str] = set()
+    summons = enemy_raw.get("summons")
+    if isinstance(summons, list):
+        keys.update(str(key) for key in summons if isinstance(key, str) and key)
+    talents = enemy_raw.get("talents") or {}
+    strings = talents.get("bbStr") if isinstance(talents, dict) else None
+    if isinstance(strings, dict):
+        for name, value in strings.items():
+            lowered = str(name).lower()
+            if (
+                isinstance(value, str)
+                and value
+                and (lowered.endswith("enemy_key") or lowered.endswith("summon_enemy_key"))
+            ):
+                keys.add(value)
+    for skill in enemy_raw.get("skills") or []:
+        if not isinstance(skill, dict):
+            continue
+        raw_strings = skill.get("bbStr")
+        if not isinstance(raw_strings, dict):
+            continue
+        for name, value in raw_strings.items():
+            lowered = str(name).lower()
+            if (
+                isinstance(value, str)
+                and value
+                and (lowered.endswith("enemy_key") or lowered.endswith("summon_enemy_key"))
+            ):
+                keys.add(value)
+    return keys
 
 
 def band_effects(band_raw: dict[str, Any]) -> list[SimEffect]:

@@ -21,8 +21,7 @@ def test_every_remaining_key_has_a_domain() -> None:
     path = ROOT / "docs" / "backlog" / "coverage-domains.json"
     stored = json.loads(path.read_text(encoding="utf-8"))
     assert stored["domains"] == domains
-    assert "unsupported" not in domains.get("damage", {})
-    assert "unsupported" not in domains.get("animation", {})
+    assert report["summary"]["unsupported_keys"] > 0
 
 
 @pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")

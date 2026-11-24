@@ -3502,7 +3502,11 @@ class DeterministicBattleSimulator:
             summoned = False
             if skill.summon_key:
                 summon_spec = next(
-                    (spec for spec in scenario.enemies if spec.enemy_id == skill.summon_key),
+                    (
+                        spec
+                        for spec in [*scenario.enemies, *scenario.spawn_catalog]
+                        if spec.enemy_id == skill.summon_key
+                    ),
                     None,
                 )
                 if summon_spec is not None:
@@ -3857,6 +3861,24 @@ class DeterministicBattleSimulator:
                 amount=applied,
                 damage_type=projectile.damage_type,
             )
+            if applied > 0 and projectile.active:
+                projectile_skill = source.skill if source is not None else None
+                if (
+                    projectile_skill is not None
+                    and projectile_skill.element_gauge_ratio > 0
+                    and projectile_skill.element
+                ):
+                    gauge = (
+                        applied * projectile_skill.element_gauge_ratio
+                        if projectile_skill.element_of_damage
+                        else source.atk * projectile_skill.element_gauge_ratio
+                    )
+                    apply_element_gauge(
+                        target,
+                        projectile_skill.element,
+                        gauge,
+                        time_s,
+                    )
             if target.hp <= 1e-9:
                 kill(target)
                 bus.emit("kill", source=source, target=target)
@@ -5710,6 +5732,19 @@ class DeterministicBattleSimulator:
                                 amount=applied,
                                 damage_type=hit_damage_type,
                             )
+                            if (
+                                applied > 0
+                                and active
+                                and skill is not None
+                                and skill.element_gauge_ratio > 0
+                                and skill.element
+                            ):
+                                gauge = (
+                                    applied * skill.element_gauge_ratio
+                                    if skill.element_of_damage
+                                    else operator.atk * skill.element_gauge_ratio
+                                )
+                                apply_element_gauge(target, skill.element, gauge, time_s)
                             if target.hp <= 1e-9:
                                 kill(target)
                                 bus.emit("kill", source=operator, target=target)

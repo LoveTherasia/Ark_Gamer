@@ -1,0 +1,282 @@
+"""Passive strategy (band) hooks of ``act3autochess@V3_1``.
+
+Ported from the bundled Stronghold-Protocol 0.4.0 reference implementation
+(``server/sim/content/bands/meta.js``).  The class only decides *what* should
+happen; ``MatchSimulator`` owns the pool, RNG and inventory to execute it.
+
+Every hook is data-driven by the band's official buff key and its ``bb``
+numbers, and unknown keys stay visible through :attr:`unsupported_keys` so the
+coverage report cannot silently claim them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from ..data.band_keys import SUPPORTED_BAND_BUFF_KEYS
+from ..data.stronghold_data import StrongholdData
+from ..simulator.enemy_generator import Rng
+from .inventory import Inventory, Piece
+
+
+def _int(value: Any, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _float(value: Any, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+@dataclass(frozen=True)
+class BandGrant:
+    """One chess grant resolved by the match (``bond`` uses a pool roll)."""
+
+    kind: Literal["chess", "bond"]
+    chess_id: str = ""
+    bond: str = ""
+    count: int = 1
+    max_tier: int | None = None
+
+
+@dataclass(frozen=True)
+class BandIncome:
+    income: int
+    applied: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class BandLayerGrant:
+    bond_id: str
+    layers: int
+
+
+class BandHooks:
+    """Prep/economy hooks of one strategy, parsed from ``data/bands.json``."""
+
+    def __init__(self, data: StrongholdData, band_id: str) -> None:
+        self.data = data
+        self.band_id = band_id
+        raw = data.bands.get(band_id)
+        rows: list[tuple[str, dict[str, Any]]] = []
+        if isinstance(raw, dict):
+            for buff in raw.get("buffs") or []:
+                if not isinstance(buff, dict):
+                    continue
+                bb = buff.get("bb")
+                rows.append((str(buff.get("key") or ""), dict(bb) if isinstance(bb, dict) else {}))
+        self.rows = tuple(rows)
+
+    # ------------------------------------------------------------------ metadata
+    @property
+    def keys(self) -> tuple[str, ...]:
+        return tuple(key for key, _ in self.rows)
+
+    @property
+    def supported_keys(self) -> tuple[str, ...]:
+        return tuple(sorted({key for key in self.keys if key in SUPPORTED_BAND_BUFF_KEYS}))
+
+    @property
+    def unsupported_keys(self) -> tuple[str, ...]:
+        return tuple(sorted({key for key in self.keys if key not in SUPPORTED_BAND_BUFF_KEYS}))
+
+    def _buffs(self, key: str) -> list[dict[str, Any]]:
+        return [bb for name, bb in self.rows if name == key]
+
+    def chess_has_bond(self, chess_id: str, bond: str) -> bool:
+        raw = self.data.chess.get(chess_id)
+        if not isinstance(raw, dict) or not bond:
+            return False
+        return bond in (raw.get("bonds") or [])
+
+    def _any_buff(self, keys: tuple[str, ...]) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        for key in keys:
+            rows.extend(self._buffs(key))
+        return rows
+
+    # ------------------------------------------------------------------ income
+    def income(
+        self,
+        *,
+        round_number: int,
+        base_income: int,
+        funds: float,
+    ) -> BandIncome:
+        """Round income with 老鲤's override and 坎诺特's carry-over interest."""
+
+        income = int(base_income)
+        applied: list[str] = []
+        for bb in self._buffs("give_coin_in_round"):
+            if round_number != _int(bb.get("round"), -1):
+                continue
+            income = max(0, _int(bb.get("coin"), 0))
+            applied.append("give_coin_in_round")
+        for bb in self._buffs("coin_carry_over"):
+            capital = _int(bb.get("capital"), 0)
+            if capital <= 0 or funds + 1e-9 < capital:
+                continue
+            bonus = (_int(funds // capital, 0)) * _int(bb.get("interest"), 0)
+            maximum = _float(bb.get("max"), float("inf"))
+            bonus = int(min(float(bonus), maximum))
+            if bonus > 0:
+                income += int(bonus)
+                applied.append("coin_carry_over")
+        return BandIncome(income=income, applied=tuple(applied))
+
+    # ------------------------------------------------------------------ grants
+    def round_start_grants(self, round_number: int, *, shop_level: int) -> list[BandGrant]:
+        """哈洛德's recurring bond chess at the start of a round."""
+
+        grants: list[BandGrant] = []
+        for bb in self._buffs("gain_bond_char_per_round"):
+            first = _int(bb.get("round"), 1)
+            every = max(1, _int(bb.get("preround"), 1))
+            if round_number < first or (round_number - first) % every != 0:
+                continue
+            bond = str(bb.get("bond") or "")
+            if not bond:
+                continue
+            grants.append(
+                BandGrant(
+                    kind="bond",
+                    bond=bond,
+                    count=max(1, _int(bb.get("count"), 1)),
+                    max_tier=shop_level,
+                )
+            )
+        return grants
+
+    def prep_start_grants(self, round_number: int) -> list[BandGrant]:
+        """Fixed chess grants when the prep phase of a round starts."""
+
+        grants: list[BandGrant] = []
+        for bb in self._buffs("preparation_start_gain_chess_from_round"):
+            if round_number != _int(bb.get("round"), -1):
+                continue
+            chess_id = str(bb.get("chess") or bb.get("chess_id") or "")
+            if chess_id:
+                grants.append(
+                    BandGrant(
+                        kind="chess",
+                        chess_id=chess_id,
+                        count=max(1, _int(bb.get("count"), 1)),
+                    )
+                )
+        for bb in self._buffs("preparation_start_gain_chess_every_n_round"):
+            every = _int(bb.get("round"), 0)
+            chess_id = str(bb.get("chess") or bb.get("chess_id") or "")
+            if every <= 0 or round_number % every != 0 or not chess_id:
+                continue
+            grants.append(
+                BandGrant(
+                    kind="chess",
+                    chess_id=chess_id,
+                    count=max(1, _int(bb.get("count"), 1)),
+                )
+            )
+        return grants
+
+    def refresh_grants(
+        self,
+        *,
+        refreshes_this_round: int,
+        shop_level: int,
+        used_this_round: int,
+    ) -> list[BandGrant]:
+        """贾维's bond chess every ``refresh_count`` manual refreshes."""
+
+        grants: list[BandGrant] = []
+        for bb in self._buffs("refresh_shop_count_gain_coin_bond_char_chess"):
+            every = _int(bb.get("refresh_count"), 0)
+            if every <= 0 or refreshes_this_round % every != 0:
+                continue
+            maximum = _int(bb.get("max_count"), 10**9)
+            if used_this_round >= maximum:
+                continue
+            bond = str(bb.get("bond") or "")
+            if bond:
+                grants.append(BandGrant(kind="bond", bond=bond, max_tier=shop_level))
+        return grants
+
+    def buy_pending_funds(self, chess_id: str, *, used_this_round: int) -> int:
+        """玛恩纳's next-round funds for buying a bond chess."""
+
+        total = 0
+        for bb in self._any_buff(
+            ("round_start_gain_coin_by_bond_char_chess_buy", "buy_bond_char_gain_coin")
+        ):
+            if not self.chess_has_bond(chess_id, str(bb.get("bond") or "")):
+                continue
+            count = max(1, _int(bb.get("count"), 1))
+            maximum = _int(bb.get("max_count"), 10**9)
+            total += max(0, min(count, maximum - used_this_round - total))
+        return total
+
+    def buy_price(self, chess_id: str, base_price: int) -> int | None:
+        """休露丝's first bond-chess price of the round; ``None`` when not applicable."""
+
+        for bb in self._any_buff(
+            ("first_buy_in_round_char_price_change", "round_buy_bond_char_price")
+        ):
+            if not self.chess_has_bond(chess_id, str(bb.get("bond") or "")):
+                continue
+            return max(0, min(base_price, _int(bb.get("price"), 1)))
+        return None
+
+    # ------------------------------------------------------------------ layers
+    def round_start_layers(
+        self,
+        round_number: int,
+        *,
+        active_bonds: Mapping[str, bool],
+    ) -> list[BandLayerGrant]:
+        """余's layer grant at the configured round start."""
+
+        grants: list[BandLayerGrant] = []
+        active = [bond_id for bond_id, is_active in active_bonds.items() if is_active]
+        for bb in self._buffs("round_start_bond_check_gain_layer"):
+            if round_number != _int(bb.get("round"), -1):
+                continue
+            count = (
+                _int(bb.get("count1"), 0)
+                if len(active) == _int(bb.get("factioncount"), 1)
+                else _int(bb.get("count2"), 0)
+            )
+            for bond_id in active:
+                raw = self.data.bonds.get(bond_id) or {}
+                if not isinstance(raw, dict) or raw.get("noStack"):
+                    continue
+                grants.append(BandLayerGrant(bond_id=bond_id, layers=count))
+        return grants
+
+    def prep_end_layers(self, inventory: Inventory, rng: Rng) -> list[BandLayerGrant]:
+        """华法琳's one random operator per distinct board tier gains layers."""
+
+        grants: list[BandLayerGrant] = []
+        for bb in self._buffs("prep_finish_char_bond_add_layer"):
+            layers = _int(bb.get("layer"), 0)
+            if layers <= 0:
+                continue
+            by_tier: dict[int, list[Piece]] = {}
+            for piece in inventory.board.values():
+                if not piece.is_chess:
+                    continue
+                raw = self.data.chess.get(piece.piece_id) or {}
+                tier = _int(raw.get("tier"), 1) if isinstance(raw, dict) else 1
+                by_tier.setdefault(tier, []).append(piece)
+            for tier in sorted(by_tier):
+                piece = rng.pick(by_tier[tier])
+                if piece is None:
+                    continue
+                raw = self.data.chess.get(piece.piece_id) or {}
+                for bond_id in (raw.get("bonds") or []) if isinstance(raw, dict) else []:
+                    grants.append(BandLayerGrant(bond_id=str(bond_id), layers=layers))
+        return grants
