@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import pytest
+
 from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
-from ark_gamer.simulator.effects import enemy_death_effects, skill_from_record
+from ark_gamer.simulator.effects import bond_effect, enemy_death_effects, skill_from_record
 from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.scenario import (
     SimEffect,
@@ -480,3 +482,171 @@ def test_static_talent_flat_def_is_not_a_multiplier() -> None:
     assert taken
     # 10000 - (100 base + 45 flat); the old bug used 100 * (1 + 45)
     assert taken[0] == 9855
+
+
+def test_bond_effect_gates_tier_two_and_layer_milestones() -> None:
+    victoria = {
+        "bondId": "victoriaShip",
+        "thresholds": [3, 6],
+        "bb": {
+            "base_damage_scale": 1.25,
+            "atk_normal_equip": 0.4,
+            "atk_golden_equip": 0.4,
+            "power_bond_char_cnt": 6,
+            "power_def_penetrate": 0.3,
+        },
+    }
+    tier_one = bond_effect(victoria, layers=0, active=True, count=3)
+    assert tier_one is not None
+    assert "atk_normal_equip" not in tier_one.bb
+    assert "def_ignore_pct" not in tier_one.bb
+    tier_two = bond_effect(victoria, layers=0, active=True, count=6)
+    assert tier_two is not None
+    assert tier_two.bb["atk_normal_equip"] == 0.4
+    assert tier_two.bb["def_ignore_pct"] == 0.3
+
+    raid = {
+        "bondId": "raidShip",
+        "thresholds": [2],
+        "bb": {
+            "base_atk": 0.25,
+            "power_bond_stack_cnt": 50,
+            "power_attack_speed": 50,
+        },
+    }
+    low = bond_effect(raid, layers=49, active=True, count=2)
+    assert low is not None and "attack_speed" not in low.bb
+    high = bond_effect(raid, layers=50, active=True, count=2)
+    assert high is not None and high.bb["attack_speed"] == 50
+
+    stead = bond_effect(
+        {"bondId": "steadShip", "thresholds": [3], "bb": {"base_max_hp": 0.1}},
+        layers=0,
+        active=True,
+        count=3,
+    )
+    assert stead is not None and stead.scope == "all"
+    preci = bond_effect(
+        {"bondId": "preciShip", "thresholds": [2, 3], "bb": {"base_atk": 0.1}},
+        layers=0,
+        active=True,
+        count=3,
+    )
+    assert preci is not None and preci.scope == "ranged"
+
+
+def test_bond_equipment_atk_bonus_scales_per_item() -> None:
+    bond = bond_effect(
+        {
+            "bondId": "victoriaShip",
+            "thresholds": [3, 6],
+            "bb": {"atk_normal_equip": 0.4, "atk_golden_equip": 0.4},
+        },
+        layers=0,
+        active=True,
+        count=6,
+    )
+    assert bond is not None
+    equipment = [
+        SimEffect(source_id="item_a", kind="equipment", bb={}),
+        SimEffect(source_id="item_b", kind="equipment", bb={}),
+        SimEffect(source_id="item_c_b", kind="equipment", bb={}),
+    ]
+    operator = _operator(atk=100, interval=100, equipment=equipment)
+    operator.bonds.append(bond)
+    scenario = SimScenario(
+        scenario_id="bond-equipment-atk",
+        life=5,
+        operators=[operator],
+        enemies=[_enemy(hp=250)],
+        max_time_s=0.05,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    # 100 × (1 + 0.4×3 + (0.4+0.4)×1) = 260 → the 250 HP enemy dies.
+    assert sum(event.count for event in result.kills) == 1
+
+
+def test_bond_penetration_ignores_defense() -> None:
+    bond = bond_effect(
+        {
+            "bondId": "preciShip",
+            "thresholds": [2, 3],
+            "bb": {"power_def_penetrate": 0.5, "power_magic_resist_penetrate": 0.5},
+        },
+        layers=0,
+        active=True,
+        count=3,
+    )
+    assert bond is not None
+    operator = _operator(atk=200, interval=100)
+    operator.bonds.append(bond)
+    scenario = SimScenario(
+        scenario_id="bond-penetration",
+        life=5,
+        operators=[operator],
+        enemies=[_enemy(hp=1000, defense=100)],
+        max_time_s=0.05,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.damage_by_type["phys"] == pytest.approx(150.0)
+
+
+def test_swift_bond_maps_to_skill_end_sp_not_revive() -> None:
+    from ark_gamer.simulator.deterministic import _make_operator_state
+
+    swift = bond_effect(
+        {
+            "bondId": "swiftShip",
+            "thresholds": [2],
+            "bb": {"base_prob": 1.0, "prob_per_stack": 0.0, "normal_sp": 12},
+        },
+        layers=0,
+        active=True,
+        count=2,
+    )
+    assert swift is not None
+    spec = _operator()
+    spec.bonds.append(swift)
+    state = _make_operator_state(spec)
+    assert state.skill_end_sp_chance == pytest.approx(1.0)
+    assert state.skill_end_sp_amount == pytest.approx(12.0)
+    assert state.revive_chance == 0.0
+
+    indom = bond_effect(
+        {
+            "bondId": "indomShip",
+            "thresholds": [2],
+            "bb": {"base_prob": 1.0, "prob_per_stack": 0.0},
+        },
+        layers=0,
+        active=True,
+        count=2,
+    )
+    assert indom is not None
+    spec = _operator()
+    spec.bonds.append(indom)
+    state = _make_operator_state(spec)
+    assert state.revive_chance == pytest.approx(1.0)
+    assert state.skill_end_sp_chance == 0.0
+
+
+def test_sunt_bond_applies_atk_to_golden_scope() -> None:
+    from ark_gamer.simulator.deterministic import _make_operator_state
+
+    sunt = bond_effect(
+        {
+            "bondId": "suntShip",
+            "thresholds": [2, 5],
+            "bb": {"power_atk": 0.3, "power_char_cnt": 2, "sp_ratio": 0.7},
+        },
+        layers=0,
+        active=True,
+        count=2,
+    )
+    assert sunt is not None
+    assert sunt.scope == "golden"
+    spec = _operator(atk=100)
+    spec.golden = True
+    spec.bonds.append(sunt)
+    state = _make_operator_state(spec)
+    assert state.atk == pytest.approx(130.0)

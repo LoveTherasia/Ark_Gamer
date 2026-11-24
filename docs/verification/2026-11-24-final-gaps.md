@@ -89,9 +89,14 @@ long_tail             0
   - 元素损伤：技能描述“附带…损伤” + `ep_damage_ratio` 时，命中按真实规则累积元素条并触发爆发。
   - 敌人死亡：`DeadSpawn.*` 死亡分裂；`DeadBoom.*` 死亡爆炸（攻速 debuff 未实现，记 partial）。
   - 召唤与死亡分裂的子敌人通过 `spawn_catalog` 解析，不再要求子敌人已在当前波次。
-- 当前 supported 305 键 / 2446 条；partial 162 键 / 871 条；unsupported 842 键 / 2200 条。
+  - 盟约（bond）休整期钩子：助力 `bond_activated_add_layer`、远见 `bond_layer_gain_coin` 与 `bond_goods_disc_tier2`、奇迹 `bond_refresh_shop_next_free` / `bond_layer_shop_same_tier`。
+  - 盟约战斗规则：`power_bond_char_cnt` 上阶门槛、维多利亚 `atk_normal_equip` / `atk_golden_equip`、精准 `power_def_penetrate` / `power_magic_resist_penetrate`、突击 `power_bond_stack_cnt` 攻速、苏特 `power_atk`（金色干员）、迅捷 `normal_sp`（技能结束回 SP）。
+  - 修复 `base_prob` 混用：迅捷不再被当成不屈的复活概率。
+  - 盟约作用域：稳固/助力作用于所有干员，精准上阶作用于远程，苏特作用于金色干员。
+  - 覆盖聚合改为“混合来源记 partial”，不再用多数票把部分实现标成 supported。
+- 当前 supported 308 键 / 2287 条；partial 181 键 / 1216 条；unsupported 820 键 / 2014 条。
 - 生成 `docs/backlog/coverage-domains.json`；CI 阈值继续阻止回归。
-- DATA-01 保持 partial：bond / terrain / enemy-ai / other 仍有大量未实现键。
+- DATA-01 保持 partial：bond / terrain / enemy-ai / other 仍有长尾（bond 已从 61 条 unsupported 降到 28 条）。
 
 ## 10. META-16 阻塞说明
 

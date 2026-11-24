@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ..data.band_keys import SUPPORTED_BAND_BUFF_KEYS
+from ..data.bond_keys import SUPPORTED_BOND_BUFF_KEYS, UNUSED_BOND_KEYS
 from ..data.stronghold_data import load_stronghold_data
 
 CoverageStatus = Literal["supported", "partial", "unsupported"]
@@ -162,6 +163,16 @@ def _classify_enemy(key: str) -> CoverageStatus:
     return "unsupported"
 
 
+def _combine_status(counter: Counter[CoverageStatus]) -> CoverageStatus:
+    """Aggregate per-source statuses: mixed support is partial, never supported."""
+
+    if counter["supported"] and not counter["partial"] and not counter["unsupported"]:
+        return "supported"
+    if counter["supported"] or counter["partial"]:
+        return "partial"
+    return "unsupported"
+
+
 def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
     """Scan the real data and return a deterministic coverage report."""
 
@@ -204,8 +215,26 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
     for bond in data.bonds.values():
         if not isinstance(bond, dict):
             continue
+        implemented: set[str] = set()
+        for buff in bond.get("buffs") or []:
+            if isinstance(buff, dict) and str(buff.get("key") or "") in SUPPORTED_BOND_BUFF_KEYS:
+                implemented.update(key for key, _ in _numeric_entries(buff.get("bb")))
         for key, value in _numeric_entries(bond.get("bb")):
-            add("bond", key, value, _classify_operator)
+            if key in implemented and key not in UNUSED_BOND_KEYS:
+                status: CoverageStatus | None = "supported"
+            elif key in {"atk_normal_equip", "atk_golden_equip", "power_atk", "normal_sp"}:
+                status = "supported"
+            elif key in {
+                "power_bond_char_cnt",
+                "power_def_penetrate",
+                "power_magic_resist_penetrate",
+                "power_attack_speed",
+                "power_bond_stack_cnt",
+            }:
+                status = "partial"
+            else:
+                status = None
+            add("bond", key, value, _classify_operator, status)
 
     for band in data.bands.values():
         if not isinstance(band, dict):
@@ -213,14 +242,14 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
         for buff in band.get("buffs") or []:
             if not isinstance(buff, dict):
                 continue
-            implemented = str(buff.get("key") or "") in SUPPORTED_BAND_BUFF_KEYS
+            band_implemented = str(buff.get("key") or "") in SUPPORTED_BAND_BUFF_KEYS
             for key, value in _numeric_entries(buff.get("bb")):
                 add(
                     "band",
                     key,
                     value,
                     _classify_operator,
-                    "supported" if implemented else None,
+                    "supported" if band_implemented else None,
                 )
 
     for enemy in data.enemies.values():
@@ -240,7 +269,7 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
 
     rows: list[KeyCount] = []
     for key, count in counts.items():
-        status = statuses[key].most_common(1)[0][0]
+        status = _combine_status(statuses[key])
         rows.append(KeyCount(key=key, count=count, status=status))
     rows.sort(key=lambda row: (-row.count, row.key))
 

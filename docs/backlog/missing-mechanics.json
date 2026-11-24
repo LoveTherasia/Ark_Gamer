@@ -1143,13 +1143,13 @@
     {
       "id": "DATA-01",
       "area": "data",
-      "title": "剩余 blackboard 长尾（842 unsupported / 2200 条）",
+      "title": "剩余 blackboard 长尾（820 unsupported / 2014 条）",
       "status": "partial",
       "priority": "P0",
       "size": "XL",
       "deps": [],
       "upstream": "effect-coverage-act3.json；DATA.md",
-      "current": "supported 305 键/2446 条；partial 162 键/871 条；unsupported 842 键/2200 条。本轮已实现策略经济钩子（give_coin_in_round / coin_carry_over / gain_bond_char_per_round / 刷新与购买钩子 / 盟约层数）、元素损伤附着（ep_damage_ratio + 附带…损伤）、敌人死亡分裂与死亡爆炸，并让 summon/death-spawn 通过 spawn_catalog 解析。剩余 bond / terrain / enemy-ai / other 仍为长尾，保持 partial；coverage-domains.json 与 CI 阈值继续阻止回归。",
+      "current": "supported 308 键/2287 条；partial 181 键/1216 条；unsupported 820 键/2014 条。已实现策略经济钩子、元素损伤附着、敌人死亡分裂/爆炸，以及盟约休整期钩子（助力加层、远见层数资金与永久折扣、奇迹免费刷新/强制商店等级）、盟约上下阶门槛（power_bond_char_cnt）、维多利亚装备攻击、精准穿透、突击层数攻速、苏特精英（金色）攻击、迅捷技能结束回 SP，并修复不屈/迅捷 base_prob 混用。覆盖状态改为混合来源聚合：只要仍有未实现来源就记 partial。剩余 bond / terrain / enemy-ai / other 仍为长尾。",
       "acceptance": [
         "按领域分批清零/降级为 partial",
         "每个批次更新 coverage 报告",

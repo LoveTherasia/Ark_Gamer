@@ -193,8 +193,36 @@ def _piece_bonds(
             bond_data,
             layers=float(bond.get("layers") or 0),
             active=active,
+            count=count,
         )
-        if effect is not None:
+        if effect is not None and effect.scope == "members":
+            effects.append(effect)
+    return effects
+
+
+def _shared_bond_effects(
+    raw: dict[str, Any],
+    bonds_data: dict[str, Any],
+) -> list[Any]:
+    """Bond effects that apply beyond the bond's own members (all / ranged)."""
+
+    effects = []
+    for bond in raw.get("bonds") or []:
+        if not isinstance(bond, dict):
+            continue
+        bond_id = str(bond.get("id") or "")
+        bond_data = bonds_data.get(bond_id)
+        if not isinstance(bond_data, dict):
+            continue
+        count = int(bond.get("count") or 0)
+        active = bool(bond.get("active")) or count >= int(bond_data.get("activeCount") or 0)
+        effect = bond_effect(
+            bond_data,
+            layers=float(bond.get("layers") or 0),
+            active=active,
+            count=count,
+        )
+        if effect is not None and effect.scope != "members":
             effects.append(effect)
     return effects
 
@@ -262,6 +290,7 @@ def build_scenario_from_observation(
                 operator_id=chess_id,
                 char_id=char_id,
                 name=str(piece.get("name") or chess_id),
+                golden=bool(piece.get("golden")) or bool(chess_record.get("isGolden")),
                 hp=float(piece.get("hp") or stats.get("maxHp") or 1),
                 atk=float(piece.get("atk") or stats.get("atk") or 0),
                 defense=float(piece.get("def") or stats.get("def") or 0),
@@ -351,6 +380,19 @@ def build_scenario_from_observation(
                 ),
             )
         )
+
+    if apply_effects:
+        for effect in _shared_bond_effects(raw, bonds_data):
+            for operator in operators:
+                if operator.is_token:
+                    continue
+                applies = (
+                    effect.scope == "all"
+                    or (effect.scope == "ranged" and operator.position_type == "RANGED")
+                    or (effect.scope == "golden" and operator.golden)
+                )
+                if applies:
+                    operator.bonds.append(effect)
 
     band_id = str((raw.get("me") or {}).get("band") or "")
     band = bands_data.get(band_id)

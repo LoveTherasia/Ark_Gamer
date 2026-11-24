@@ -19,6 +19,7 @@ from ..simulator.boss import boss_max_hp, pair_players
 from ..simulator.enemy_generator import Bounty, Rng, derive_seed, setup_match_waves
 from .band_hooks import BandGrant, BandHooks, BandLayerGrant
 from .bands import BandCommandState, BandCommandSystem, band_ids, start_lp
+from .bond_hooks import BondHooks
 from .bonds import BondState, BondSystem
 from .bots import BotController
 from .drafts import (
@@ -29,7 +30,7 @@ from .drafts import (
     shop_draft_cards,
     tactic_draft_cards,
 )
-from .economy import Economy, ShopState
+from .economy import Economy, ShopSlot, ShopState
 from .inventory import Inventory
 from .items import EquipmentSystem
 from .loadout import Roster
@@ -90,6 +91,8 @@ class MatchPlayer:
     band_refresh_grants: int = 0
     band_pending_grants: int = 0
     band_bought_round: int = 0
+    bond_layer_coins: dict[str, int] = field(default_factory=dict)
+    bond_discount_tier: dict[str, int] = field(default_factory=dict)
     inventory: Inventory | None = None
     roster: Roster | None = None
     seat: int = 0
@@ -172,6 +175,7 @@ class MatchSimulator:
         self.unite_plan_object: Any = None
         self.commands = BandCommandSystem(data)
         self._band_hook_cache: dict[str, BandHooks] = {}
+        self._bond_hook_cache: dict[str, BondHooks] = {}
         self._seed_rng = Rng(derive_seed(self.seed, "match"))
         self._band_rng = Rng(derive_seed(self.seed, "band:draft"))
         self._sp_rng = Rng(derive_seed(self.seed, "sp:draft"))
@@ -582,6 +586,7 @@ class MatchSimulator:
                         },
                     ),
                 )
+            self._settle_bond_layers(player)
         self._set_deadline(2.0 if not is_boss else 0.0)
 
     def after_round_start(self) -> None:
@@ -778,6 +783,7 @@ class MatchSimulator:
             hooks = self._band_hooks(player)
             if hooks is not None:
                 self._apply_band_grants(player, hooks.prep_start_grants(self.round))
+            self._settle_bond_layers(player)
         self._set_deadline(float(seconds))
         self._after_prep()
 
@@ -809,6 +815,9 @@ class MatchSimulator:
                     player,
                     hooks.prep_end_layers(self._inventory(player), self._shop_rng),
                 )
+        for player in self.alive_players():
+            self._apply_deput_layers(player)
+            self._settle_bond_layers(player)
         row = (self.mode.get("rounds") or {}).get(str(self.round)) or {}
         seconds = row.get("combatTimeLimit") or row.get("levelMaxPlayTime") or 60
         for player in self.alive_players():
@@ -1197,6 +1206,113 @@ class MatchSimulator:
                 require_active=True,
             )
 
+    def _bond_hooks(self, bond_id: str) -> BondHooks:
+        hooks = self._bond_hook_cache.get(bond_id)
+        if hooks is None:
+            hooks = BondHooks(self.data, bond_id)
+            self._bond_hook_cache[bond_id] = hooks
+        return hooks
+
+    def _settle_bond_layers(self, player: MatchPlayer) -> None:
+        """Pay layer milestones once per reached step (远见/奇迹) and latch discounts."""
+
+        for bond_id, state in self.bond_state(player.player_id).items():
+            if not state.active:
+                continue
+            hooks = self._bond_hooks(bond_id)
+            step, coins = hooks.layer_coin()
+            if step > 0 and coins > 0:
+                due = state.layers // step
+                paid = player.bond_layer_coins.get(bond_id, 0)
+                if due > paid:
+                    self.add_funds(player.player_id, (due - paid) * coins)
+                    player.bond_layer_coins[bond_id] = due
+                    self.record_event(
+                        "bond:layer-coin",
+                        player_id=player.player_id,
+                        bond_id=bond_id,
+                        coins=(due - paid) * coins,
+                    )
+            tiers = hooks.discount_tiers()
+            if tiers:
+                reached = sum(1 for layer in tiers if state.layers >= layer)
+                if reached > player.bond_discount_tier.get(bond_id, 0):
+                    player.bond_discount_tier[bond_id] = reached
+                    self.record_event(
+                        "bond:discount",
+                        player_id=player.player_id,
+                        bond_id=bond_id,
+                        tier=reached,
+                    )
+
+    def _apply_deput_layers(self, player: MatchPlayer) -> None:
+        state = self.bond_state(player.player_id).get("deputShip")
+        if state is None or not state.active:
+            return
+        layers = self._bond_hooks("deputShip").activated_layers(state.tier)
+        if layers <= 0:
+            return
+        for bond_id, other in self.bond_state(player.player_id).items():
+            if other.active:
+                self.add_bond_layers(
+                    player.player_id,
+                    bond_id,
+                    layers,
+                    require_active=True,
+                )
+
+    def _bond_price_discount(self, player: MatchPlayer, chess_id: str) -> int:
+        state = self.bond_state(player.player_id).get("visiShip")
+        if state is None or not state.active:
+            return 0
+        tier = player.bond_discount_tier.get("visiShip", 0)
+        if tier <= 0:
+            return 0
+        raw = self.data.chess.get(chess_id) or {}
+        if "visiShip" not in (raw.get("bonds") or []):
+            return 0
+        return tier * self._bond_hooks("visiShip").discount_amount()
+
+    def _after_bond_refresh(self, player: MatchPlayer, *, was_free: bool) -> None:
+        state = self.bond_state(player.player_id).get("miraShip")
+        if state is None or not state.active:
+            return
+        hooks = self._bond_hooks("miraShip")
+        force_layer = hooks.mira_force_tier_layer()
+        if force_layer > 0 and state.layers >= force_layer:
+            slot_index = next(
+                (
+                    index
+                    for index, slot in enumerate(player.shop.slots)
+                    if slot is not None and slot.kind == "chess" and not slot.sold
+                ),
+                None,
+            )
+            if slot_index is not None:
+                chess_id = self.pool.roll(self._shop_rng, tier=player.shop.level)
+                if chess_id is not None:
+                    player.shop.slots[slot_index] = ShopSlot(
+                        "chess",
+                        str(chess_id),
+                        self.economy.chess_price(str(chess_id)),
+                        frozen=player.shop.frozen,
+                    )
+                    self.record_event(
+                        "bond:mira:force-tier",
+                        player_id=player.player_id,
+                        chess_id=str(chess_id),
+                    )
+        if was_free or player.shop.free_refreshes > 0:
+            return
+        chance = hooks.mira_free_chance(state.layers)
+        if chance > 0 and self._shop_rng.chance(chance):
+            player.shop.free_refreshes += 1
+            self.record_event(
+                "bond:mira:free-refresh",
+                player_id=player.player_id,
+                chance=chance,
+            )
+
     def _inventory(self, player: MatchPlayer) -> Inventory:
         if player.inventory is None:
             player.inventory = Inventory(
@@ -1218,6 +1334,7 @@ class MatchSimulator:
         player = self.player(player_id)
         hooks = self._band_hooks(player)
         slot_row = player.shop.slots[slot] if 0 <= slot < len(player.shop.slots) else None
+        self._settle_bond_layers(player)
         price: int | None = None
         discounted = False
         if (
@@ -1228,6 +1345,11 @@ class MatchSimulator:
         ):
             price = hooks.buy_price(slot_row.item_id, slot_row.price)
             discounted = price is not None
+        if slot_row is not None and slot_row.kind == "chess":
+            bond_discount = self._bond_price_discount(player, slot_row.item_id)
+            if bond_discount > 0:
+                base_price = price if price is not None else slot_row.price
+                price = max(0, base_price - bond_discount)
         result = self.economy.buy(
             player,
             slot,
@@ -1265,6 +1387,7 @@ class MatchSimulator:
                 )
                 self._apply_band_grants(player, grants)
                 player.band_refresh_grants += len(grants)
+            self._after_bond_refresh(player, was_free=bool(result.get("free")))
         return result
 
     def freeze_shop(self, player_id: str) -> bool:
@@ -1364,13 +1487,16 @@ class MatchSimulator:
             self._inventory(player),
             player.bond_layers,
         ).get(bond_id)
-        return self.bonds.add_layers(
+        added = self.bonds.add_layers(
             player.bond_layers,
             bond_id,
             count,
             require_active=require_active,
             active=bool(state and state.active),
         )
+        if added:
+            self._settle_bond_layers(player)
+        return added
 
     def merge_count(self, player_id: str, chess_id: str) -> int:
         inventory = self._inventory(self.player(player_id))

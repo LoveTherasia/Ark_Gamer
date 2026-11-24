@@ -308,19 +308,74 @@ def bond_effect(
     *,
     layers: float,
     active: bool,
+    count: int = 0,
 ) -> SimEffect | None:
-    """Build a bond effect; layer-scaled base fields stay explicit."""
+    """Build a bond effect, gated by the official upper-tier thresholds.
+
+    ``power_bond_char_cnt`` is the data's upper-tier threshold; ``count`` is the
+    number of distinct members on the board.  Tier-2-only keys are removed at
+    tier 1, and layer milestones (``power_bond_stack_cnt``) gate their values.
+    """
 
     if not active:
         return None
     bb = _numeric_bb(bond_raw.get("bb"))
     if not bb:
         return None
+    thresholds = sorted(
+        int(value)
+        for value in (bond_raw.get("thresholds") or [])
+        if isinstance(value, (int, float))
+    )
+    if not thresholds:
+        active_count = bond_raw.get("activeCount")
+        if isinstance(active_count, (int, float)):
+            thresholds = [int(active_count)]
+    tier = sum(1 for threshold in thresholds if count >= threshold)
+    upper = int(bb.get("power_bond_char_cnt") or 0)
+    if upper > 0 and count >= upper:
+        tier = max(tier, 2)
+    if tier < 2:
+        for key in (
+            "atk_normal_equip",
+            "atk_golden_equip",
+            "power_def_penetrate",
+            "power_magic_resist_penetrate",
+        ):
+            bb.pop(key, None)
+    else:
+        if "atk_normal_equip" in bb:
+            bb["atk_normal_equip"] = float(bb["atk_normal_equip"])
+        if "atk_golden_equip" in bb:
+            bb["atk_golden_equip"] = float(bb["atk_golden_equip"])
+        if "power_def_penetrate" in bb:
+            bb["def_ignore_pct"] = bb.pop("power_def_penetrate")
+        if "power_magic_resist_penetrate" in bb:
+            bb["res_ignore_pct"] = bb.pop("power_magic_resist_penetrate")
+    milestone = bb.pop("power_bond_stack_cnt", None)
+    if milestone is not None:
+        if layers + 1e-9 >= float(milestone) and "power_attack_speed" in bb:
+            bb["attack_speed"] = bb.pop("power_attack_speed")
+        else:
+            bb.pop("power_attack_speed", None)
+    bond_id = str(bond_raw.get("bondId") or "")
+    scope = "members"
+    if bond_id in {"steadShip", "deputShip"}:
+        scope = "all"
+    elif bond_id == "suntShip":
+        scope = "golden"
+        if "power_atk" in bb:
+            bb["atk"] = bb.pop("power_atk")
+        bb.pop("sp_ratio", None)
+        bb.pop("ex_char_cnt", None)
+    elif bond_id == "preciShip" and tier >= 2:
+        scope = "ranged"
     return SimEffect(
-        source_id=str(bond_raw.get("bondId") or ""),
+        source_id=bond_id,
         name=str(bond_raw.get("name") or ""),
         desc=str(bond_raw.get("desc") or ""),
         kind="bond",
+        scope=scope,
         layers=max(0.0, float(layers)),
         bb=bb,
     )

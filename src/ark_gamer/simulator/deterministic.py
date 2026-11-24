@@ -175,9 +175,13 @@ class _OperatorState:
     self_damage_per_sec: float = 0.0
     sp_recovery: float = 0.0
     sp_gain_on_damage: float = 0.0
+    skill_end_sp_chance: float = 0.0
+    skill_end_sp_amount: float = 0.0
     bonus_initial_sp: float = 0.0
     damage_mult: float = 1.0
     damage_taken_mult: float = 1.0
+    static_def_ignore_pct: float = 0.0
+    static_res_ignore_pct: float = 0.0
     hp_regen: float = 0.0
     hp_regen_ratio: float = 0.0
     shield: float = 0.0
@@ -846,6 +850,8 @@ def _attacker_penetration(
     res_flat = spec.res_ignore_flat
     res_pct = spec.res_ignore_pct
     if isinstance(source, _OperatorState):
+        def_pct += source.static_def_ignore_pct
+        res_pct += source.static_res_ignore_pct
         if active and skill_kit is not None:
             def_flat += skill_kit.def_ignore_flat
             res_flat += skill_kit.res_ignore_flat
@@ -1048,9 +1054,15 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     sp_gain = 0.0
     initial_sp = 0.0
     revive_chance = 0.0
+    skill_end_sp_chance = 0.0
+    skill_end_sp_amount = 0.0
     hp_regen = 0.0
     hp_regen_ratio = 0.0
     taunt = 0
+    equip_atk_normal = 0.0
+    equip_atk_golden = 0.0
+    def_ignore_pct = 0.0
+    res_ignore_pct = 0.0
 
     def _pct_or_flat(value: float) -> tuple[float, float]:
         if abs(value) > 5:
@@ -1103,6 +1115,18 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
             elif key == "taunt_level":
                 taunt += int(value)
                 applied = True
+            elif key == "atk_normal_equip":
+                equip_atk_normal += value
+                applied = True
+            elif key == "atk_golden_equip":
+                equip_atk_golden += value
+                applied = True
+            elif key == "def_ignore_pct":
+                def_ignore_pct += value
+                applied = True
+            elif key == "res_ignore_pct":
+                res_ignore_pct += value
+                applied = True
             elif key == "damage_scale":
                 if value > 0:
                     damage_mult *= value
@@ -1117,7 +1141,15 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
                 hp_regen_ratio += max(0.0, value)
                 applied = True
             elif key == "base_prob" and effect.kind == "bond":
-                revive_chance = value + float(bb.get("prob_per_stack", 0.0)) * effect.layers
+                if effect.source_id == "swiftShip":
+                    skill_end_sp_chance = (
+                        value + float(bb.get("prob_per_stack", 0.0)) * effect.layers
+                    )
+                elif effect.source_id == "indomShip":
+                    revive_chance = value + float(bb.get("prob_per_stack", 0.0)) * effect.layers
+                applied = True
+            elif key == "normal_sp" and effect.kind == "bond" and effect.source_id == "swiftShip":
+                skill_end_sp_amount += max(0.0, value)
                 applied = True
             elif key == "self_damage_per_sec":
                 self_damage += max(0.0, value)
@@ -1135,6 +1167,21 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
             state.applied.append(f"{effect.kind}:{effect.name or effect.source_id}")
 
     state.atk = state.atk * atk_mult + atk_flat
+    if equip_atk_normal or equip_atk_golden:
+        equipped = state.spec.equipment
+        normal = len(equipped)
+        golden = sum(1 for item in equipped if item.source_id.endswith("_b"))
+        state.atk *= (
+            1.0 + equip_atk_normal * normal + (equip_atk_normal + equip_atk_golden) * golden
+        )
+    state.static_def_ignore_pct = min(
+        1.0,
+        max(0.0, state.static_def_ignore_pct + def_ignore_pct),
+    )
+    state.static_res_ignore_pct = min(
+        1.0,
+        max(0.0, state.static_res_ignore_pct + res_ignore_pct),
+    )
     new_max_hp = state.max_hp * hp_mult + hp_flat
     if new_max_hp > state.max_hp:
         state.hp += new_max_hp - state.max_hp
@@ -1154,6 +1201,8 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     state.sp_gain_on_damage += sp_gain
     state.bonus_initial_sp += initial_sp
     state.revive_chance = max(state.revive_chance, revive_chance)
+    state.skill_end_sp_chance = max(state.skill_end_sp_chance, skill_end_sp_chance)
+    state.skill_end_sp_amount = max(state.skill_end_sp_amount, skill_end_sp_amount)
     state.hp_regen += hp_regen
     state.hp_regen_ratio += hp_regen_ratio
 
@@ -5271,6 +5320,13 @@ class DeterministicBattleSimulator:
                         operator.hp = min(operator.max_hp, operator.hp + amount)
                         record_unit_healing(operator, amount)
                         combat_events.add("talent:skill-end-heal")
+                    if (
+                        operator.skill_end_sp_chance > 0
+                        and operator.skill_end_sp_amount > 0
+                        and rng.random() < operator.skill_end_sp_chance
+                    ):
+                        _gain_sp(operator, operator.skill_end_sp_amount, time_s)
+                        combat_events.add("bond:skill-end-sp")
                     _revert_skill_stats(operator)
                     if operator.skill is not None and operator.skill.skill_type.upper() == "MANUAL":
                         operator.cast_ready_at = time_s + 3.0

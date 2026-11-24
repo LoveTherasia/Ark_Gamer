@@ -44,6 +44,7 @@ class SimEffect(SchemaModel):
     name: str = ""
     desc: str = ""
     kind: str = "effect"
+    scope: str = "members"
     layers: float = Field(default=0.0, ge=0)
     bb: dict[str, Any] = Field(default_factory=dict)
 
@@ -316,6 +317,7 @@ class SimOperator(SchemaModel):
     char_id: str = ""
     name: str = ""
     is_token: bool = False
+    golden: bool = False
     token_id: str = ""
     owner_operator_id: str = ""
     remove_with_owner: bool = True

@@ -437,6 +437,8 @@ def build_wave_scenario(
     ]
     for index, operator in enumerate(operators):
         operator.aggro_seq = index
+    for operator, (chess_id, _, _) in zip(operators, placements, strict=True):
+        operator.golden = bool((data.chess.get(chess_id) or {}).get("isGolden"))
     if apply_effects and apply_bonds:
         counts = Counter(
             str(bond_id)
@@ -454,12 +456,22 @@ def build_wave_scenario(
                 bond_data,
                 layers=float(layer_values.get(bond_id, 0)),
                 active=True,
+                count=count,
             )
             if effect is None:
                 continue
             for operator, (chess_id, _, _) in zip(operators, placements, strict=True):
+                if operator.is_token:
+                    continue
                 raw = data.chess.get(chess_id) or {}
-                if bond_id in (raw.get("bonds") or []):
+                member = bond_id in (raw.get("bonds") or [])
+                applies = (
+                    effect.scope == "all"
+                    or (effect.scope == "ranged" and operator.position_type == "RANGED")
+                    or (effect.scope == "golden" and operator.golden)
+                    or (effect.scope == "members" and member)
+                )
+                if applies:
                     operator.bonds.append(effect)
     seed_note = f" match_seed={match_seed}" if match_seed is not None else ""
     seed_id = f"-seed{match_seed}" if match_seed is not None else ""

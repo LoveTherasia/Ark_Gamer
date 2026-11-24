@@ -74,8 +74,14 @@ def test_act3_effect_coverage_keeps_every_key_visible() -> None:
     report = effect_coverage(ACT3_DATA)
     summary = report["summary"]
     assert summary["keys"] >= 1000
-    assert summary["supported_keys"] >= 297
-    assert summary["supported_entries"] >= 2383
+    assert summary["supported_keys"] >= 300
+    assert summary["supported_entries"] >= 2200
     assert summary["partial_keys"] + summary["unsupported_keys"] > 0
+    assert (
+        summary["supported_entries"]
+        + summary["partial_entries"]
+        + summary["unsupported_entries"]
+        == summary["entries"]
+    )
     assert all(row["status"] in {"supported", "partial", "unsupported"} for row in report["keys"])
     assert summary["keys"] == len(report["keys"])
