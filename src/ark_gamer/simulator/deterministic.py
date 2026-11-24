@@ -2434,6 +2434,7 @@ class DeterministicBattleSimulator:
             enemy: _EnemyState,
             time_s: float,
         ) -> tuple[int, SimEnemySkill] | None:
+            best: tuple[tuple[int, int], int, SimEnemySkill] | None = None
             for index, skill in enumerate(enemy.spec.skills):
                 if time_s + 1e-9 < enemy.skill_next[index]:
                     continue
@@ -2458,9 +2459,12 @@ class DeterministicBattleSimulator:
                     or skill.damage_resistance != 0
                     or skill.heal_ratio > 0
                 )
-                if attack_capable or buff_capable:
-                    return index, skill
-            return None
+                if not (attack_capable or buff_capable):
+                    continue
+                key = (skill.priority, -index)
+                if best is None or key > best[0]:
+                    best = (key, index, skill)
+            return None if best is None else (best[1], best[2])
 
         def enemy_skill_attack(
             enemy: _EnemyState,
@@ -2476,7 +2480,9 @@ class DeterministicBattleSimulator:
                 return False
             index, skill = chosen
             enemy.skill_sp[index] = 0.0
-            enemy.skill_next[index] = time_s + max(0.0, skill.cooldown)
+            enemy.skill_next[index] = (
+                time_s + frame_seconds(skill.duration) + frame_seconds(max(0.0, skill.cooldown))
+            )
             combat_events.add(f"enemy-skill:{skill.name or skill.prefab_key or skill.skill_id}")
             buffed = _apply_enemy_buff(enemy, skill, time_s)
             if skill.heal_ratio > 0:

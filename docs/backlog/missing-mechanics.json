@@ -489,14 +489,14 @@
       "id": "SIM-25",
       "area": "sim",
       "title": "敌人技能调度：占用攻击间隔、优先级、冷却",
-      "status": "partial",
+      "status": "done",
       "priority": "P1",
       "size": "M",
       "deps": [
         "SIM-24"
       ],
       "upstream": "SIM.md §1.2 attackTurnSkill；content/enemies.js",
-      "current": "敌人技能按 spCost/cooldown 简单触发，可能与普通攻击分离；没有攻击槽位/优先级。",
+      "current": "敌人技能占用普通攻击槽位；多技能就绪时按 data priority 选择（同优先级按记录顺序）；冷却从技能 duration 结束后开始计时；普通攻击与技能互斥，并有优先级测试。",
       "acceptance": [
         "攻击型技能占用一次攻击槽位",
         "多个就绪技能按数据优先级选择",

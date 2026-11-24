@@ -12,6 +12,7 @@ from ark_gamer.simulator.scenario import (
     SimEnemyDeathExplosion,
     SimEnemyDeathSpawn,
     SimEnemyRebirth,
+    SimEnemySkill,
     SimOperator,
     SimScenario,
 )
@@ -653,6 +654,44 @@ def test_enemy_aura_skips_flying_or_stealth_when_configured() -> None:
     assert ground_hp < 1000
     assert flyer_hp == 1000
     assert hidden_hp == 1000
+
+
+def test_enemy_skill_priority_and_end_cooldown() -> None:
+    enemy = _enemy(
+        hp=10000,
+        speed=0,
+        range_radius=3,
+        apply_way="RANGED",
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    enemy.skills = [
+        SimEnemySkill(
+            skill_id="low",
+            name="low",
+            damage=1,
+            priority=1,
+            duration=1,
+            cooldown=100,
+        ),
+        SimEnemySkill(
+            skill_id="high",
+            name="high",
+            damage=1,
+            priority=2,
+            duration=1,
+            cooldown=100,
+        ),
+    ]
+    scenario = SimScenario(
+        scenario_id="enemy-skill-priority",
+        life=5,
+        max_time_s=0.2,
+        operators=[_operator(hp=10000, atk=0, interval=100)],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "enemy-skill:high" in result.applied_effects
+    assert "enemy-skill:low" not in result.applied_effects
 
 
 def test_default_tick_is_one_thirtieth() -> None:

@@ -374,6 +374,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                 name=str(raw.get("name") or raw.get("prefabKey") or ""),
                 cooldown=max(0.0, float(raw.get("cooldown") or 0.0)),
                 init_cooldown=max(0.0, float(raw.get("initCooldown") or 0.0)),
+                priority=int(raw.get("priority") or 0),
                 sp_cost=max(0, int(raw.get("spCost") or 0)),
                 duration=max(0.0, float(raw.get("duration") or bb.get("duration") or 0.0)),
                 atk_scale=max(0.0, atk_scale),

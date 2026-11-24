@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 30，partial 11，blocked 1，done 27
+- 状态：missing 30，partial 10，blocked 1，done 28
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -419,11 +419,11 @@ python scripts/backlog.py render
     - [ ] 召唤师/战术家/工匠/陷阱师至少各一个示例
     - [ ] token 结果计入击杀/治疗/伤害统计
 
-- [ ] **SIM-25 — 敌人技能调度：占用攻击间隔、优先级、冷却**
-  - 状态：`partial` · 优先级：`P1` · 规模：`M` · 领域：`sim`
+- [x] **SIM-25 — 敌人技能调度：占用攻击间隔、优先级、冷却**
+  - 状态：`done` · 优先级：`P1` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-24`
   - 上游依据：SIM.md §1.2 attackTurnSkill；content/enemies.js
-  - 当前状态：敌人技能按 spCost/cooldown 简单触发，可能与普通攻击分离；没有攻击槽位/优先级。
+  - 当前状态：敌人技能占用普通攻击槽位；多技能就绪时按 data priority 选择（同优先级按记录顺序）；冷却从技能 duration 结束后开始计时；普通攻击与技能互斥，并有优先级测试。
   - 验收：
     - [ ] 攻击型技能占用一次攻击槽位
     - [ ] 多个就绪技能按数据优先级选择

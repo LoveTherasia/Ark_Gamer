@@ -5,8 +5,9 @@
 - SIM-26 敌人转阶段、重生、形态切换
 - SIM-27 死亡分裂、死亡爆炸、死亡召唤
 - SIM-28 敌人光环、伤害区域、污染/毒雾
+- SIM-25 敌人技能调度：攻击槽位、优先级、冷却
 
-三项均为 P1，且解除 DATA-02 的依赖阻塞。
+四项均为 P1。
 
 ## 2. SIM-26 形态切换
 
@@ -78,10 +79,18 @@ affects_stealth
 - 可配置不对空、不对隐匿；
 - 事件：`enemy:aura`。
 
+## 4.5 SIM-25 敌人技能调度
+
+- `SimEnemySkill.priority` 从数据 `priority` 读取。
+- 多个技能就绪时按 `priority` 选择；相同 priority 按记录顺序。
+- 攻击型技能占用一次普通攻击槽位，成功释放后本次普通攻击取消。
+- 冷却从技能 `duration` 结束后开始计算。
+- 普通攻击与技能互斥、优先级均有测试。
+
 ## 5. 验证
 
 ```text
-pytest: 256 passed
+pytest: 257 passed
 ruff check: All checks passed
 ruff format --check: 141 files already formatted
 mypy simulator/data: Success
