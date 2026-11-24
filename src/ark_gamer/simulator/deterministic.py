@@ -161,6 +161,16 @@ class _OperatorState:
     token_stack_timer: float = 0.0
     token_stack_block: int = 0
     token_fatal_stack_loss: bool = False
+    token_split_every: int = 0
+    token_split_duration: float = 0.0
+    token_steal_atk: float = 0.0
+    token_steal_atk_max: float = 0.0
+    token_steal_def: float = 0.0
+    token_steal_def_max: float = 0.0
+    token_is_clone: bool = False
+    token_attack_count: int = 0
+    token_stolen_atk: float = 0.0
+    token_stolen_def: float = 0.0
     counter_ready_at: float = 0.0
     stun_until: float = -1.0
     freeze_until: float = -1.0
@@ -2214,14 +2224,20 @@ class DeterministicBattleSimulator:
                         None,
                     )
                     if owner is not None:
-                        spawn_tokens(
-                            owner,
-                            "death_spawn",
-                            "",
-                            time_s_state[0],
-                            spawns=death_template.death_spawns,
-                            position_override=operator.spec.position,
-                        )
+                        offsets = ((0, 0), (0, 1), (1, 0), (0, -1))
+                        for index, spawn in enumerate(death_template.death_spawns):
+                            d_row, d_col = offsets[index % len(offsets)]
+                            spawn_tokens(
+                                owner,
+                                "death_spawn",
+                                "",
+                                time_s_state[0],
+                                spawns=[spawn],
+                                position_override=GridPosition(
+                                    row=operator.spec.position.row + d_row,
+                                    col=operator.spec.position.col + d_col,
+                                ),
+                            )
                         combat_events.add("token:death-spawn")
                 if (
                     operator.spec.auto_respawn
@@ -2411,7 +2427,7 @@ class DeterministicBattleSimulator:
             spawns: list[SimTokenSpawn] | None = None,
             position_override: GridPosition | None = None,
         ) -> None:
-            nonlocal token_serial
+            nonlocal token_serial, dp, dp_spent
             for spawn in spawns if spawns is not None else owner.spec.token_spawns:
                 if spawns is None and (spawn.trigger != trigger or spawn.skill_id != skill_id):
                     continue
@@ -2467,6 +2483,12 @@ class DeterministicBattleSimulator:
                         continue
                     if spawn.deploy_limit > 0 and existing_count >= spawn.deploy_limit:
                         break
+                    if scenario.economy_enabled and spawn.deploy_cost > 0:
+                        if dp + 1e-9 < spawn.deploy_cost:
+                            combat_events.add(f"token:deploy-failed:{spawn.token_id}")
+                            continue
+                        dp -= spawn.deploy_cost
+                        dp_spent += spawn.deploy_cost
                     token_serial += 1
                     copy_target = None
                     if spawn.copy_owner_stats:
@@ -2563,6 +2585,13 @@ class DeterministicBattleSimulator:
                     state.token_stack_interval = spawn.stack_interval
                     state.token_stack_block = spawn.stack_block
                     state.token_fatal_stack_loss = spawn.fatal_stack_loss
+                    state.token_split_every = spawn.split_every
+                    state.token_split_duration = spawn.split_duration
+                    state.token_steal_atk = spawn.steal_atk
+                    state.token_steal_atk_max = spawn.steal_atk_max
+                    state.token_steal_def = spawn.steal_def
+                    state.token_steal_def_max = spawn.steal_def_max
+                    state.token_is_clone = spawn.is_clone
                     if spawn.stack_block > 0:
                         state.block = spawn.stack_block
                     operators.append(state)
@@ -3286,6 +3315,66 @@ class DeterministicBattleSimulator:
                     )
                 )
                 combat_events.add("kit:zone")
+
+        def apply_token_steal(token: _OperatorState, target: _EnemyState) -> None:
+            if not token.spec.is_token or token.token_steal_atk <= 0:
+                return
+            gain_atk = min(
+                token.token_steal_atk,
+                max(0.0, token.token_steal_atk_max - token.token_stolen_atk),
+            )
+            gain_def = min(
+                token.token_steal_def,
+                max(0.0, token.token_steal_def_max - token.token_stolen_def),
+            )
+            if gain_atk <= 0 and gain_def <= 0:
+                return
+            token.token_stolen_atk += gain_atk
+            token.token_stolen_def += gain_def
+            token.atk += gain_atk
+            token.defense += gain_def
+            target.atk = max(0.0, target.atk - gain_atk)
+            target.defense = max(0.0, target.defense - gain_def)
+            combat_events.add("token:steal")
+
+        def spawn_token_clone(token: _OperatorState, time_s: float) -> None:
+            owner = next(
+                (
+                    state
+                    for state in operators
+                    if not state.spec.is_token
+                    and state.spec.operator_id == token.spec.owner_operator_id
+                ),
+                None,
+            )
+            if owner is None:
+                return
+            clone = SimTokenSpawn(
+                token_id=token.spec.token_id,
+                name=token.spec.name,
+                trigger="clone",
+                duration=token.token_split_duration,
+                spawn_mode="adjacent",
+                hp=token.max_hp,
+                atk=token.atk,
+                defense=token.defense,
+                res=token.res,
+                block=token.block,
+                attack_interval=token.spec.attack_interval,
+                range_offsets=token.spec.range_offsets,
+                can_hit_fly=bool(token.spec.can_hit_fly),
+                damage_type=token.spec.damage_type,
+                deploy_limit=0,
+                placeable=False,
+                remove_with_owner=True,
+                token_role="water_copy",
+                copy_stat_scale=1.0,
+                is_clone=True,
+                no_attack=token.spec.no_attack,
+                untargetable=token.spec.untargetable,
+            )
+            spawn_tokens(owner, "clone", "", time_s, spawns=[clone])
+            combat_events.add("token:split")
 
         time_s_state = [0.0]
         projectiles: list[_Projectile] = []
@@ -4544,6 +4633,7 @@ class DeterministicBattleSimulator:
                             )
                             record_enemy_damage_taken(target, applied)
                             record_token_damage(operator, applied)
+                            apply_token_steal(operator, target)
                             combat_events.add(f"damage:{hit_damage_type}")
                             if applied > 0:
                                 on_damage_output(operator, applied, time_s)
@@ -4909,6 +4999,14 @@ class DeterministicBattleSimulator:
                     operator.ammo_remaining -= 1
                 if operator.burst_pending:
                     operator.burst_pending = False
+                if (
+                    operator.spec.is_token
+                    and operator.token_split_every > 0
+                    and not operator.token_is_clone
+                ):
+                    operator.token_attack_count += 1
+                    if operator.token_attack_count % operator.token_split_every == 0:
+                        spawn_token_clone(operator, time_s)
                 operator.next_attack += frame_seconds(_current_interval(operator, time_s))
 
             for operator in list(operators):

@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 30，partial 6，blocked 1，done 32
+- 状态：missing 30，partial 5，blocked 1，done 33
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -408,11 +408,11 @@ python scripts/backlog.py render
     - [ ] 技能结束后的冷却与阻回
     - [ ] 存在技能结束顺序测试
 
-- [ ] **SIM-22 — 干员 Token/召唤物系统**
-  - 状态：`partial` · 优先级：`P1` · 规模：`L` · 领域：`sim`
+- [x] **SIM-22 — 干员 Token/召唤物系统**
+  - 状态：`done` · 优先级：`P1` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-13`, `SIM-21`
   - 上游依据：SIM.md §2、§7；DATA.md tokens.json；content/tokens.js
-  - 当前状态：已支持技能生成与整备区召唤物：对应干员部署后 placeable token 进入整备区，由 SimScenario.summon_placements 表示玩家部署；未部署时不生成单位。W/温蒂的召唤物也走整备区，不随技能自动生成。真实 tokens.json 属性、攻击/阻挡/被治疗、到期移除、刷新、deploy_limit 上限、主人死亡联动移除、respawnTime 自动再部署；触发 skill_start/skill_end/attack/placement/battle_start。token 自身 atk_scale/stun/max_target、闪避、taunt、生命流失、落地护盾与落地震眩/伤害、地雷/残影爆炸、光环（攻击/防御/减伤/技力）与友方护盾已执行；SimulationResult.token_stats 记录 token 独立击杀/伤害/治疗。复杂 token：狼群层数/阻挡/额外攻击/致命掉层、流形复制最近友方 90% 属性、废品战车死亡残骸、重构体生命流失、海嗣 25 秒倒计时与不可选中、healFree 禁疗、device 不攻击；流形分裂/偷取、残骸四格铺开、DP 费用仍为长尾。黑键 S2 为技能生成；整备区示例：夜莺/白铁/浊心斯卡蒂/伺夜/缪尔赛思/涤火杰西卡/机械师/W/温蒂。酒神/可露希尔等非当前卫戍协议重点干员暂不接入；不实现手动召回/整备区 UI。干员 lost warning 保留为诊断，不参与训练。
+  - 当前状态：已支持技能生成与整备区 summon：placeable token 由 SimScenario.summon_placements 部署；真实属性、攻击/阻挡/被治疗、到期移除、刷新、deploy_limit、主人死亡联动、respawnTime 自动再部署、触发 skill_start/skill_end/attack/placement/battle_start、token 独立统计。复杂 Token：狼群层数/阻断/致命掉层、流形复制最近友方 90% 属性并支持 ranged split（每 10 次攻击克隆，持续 25 秒）与 melee steal（每次 +10 ATK/DEF，上限 250）、废品战车死亡生成四格残骸、重构体生命流失、海嗣 25 秒倒计时与不可选中、healFree 禁疗、device 不攻击；token deploy_cost 支持 DP 扣费。手动召回/整备区 UI 仍按项目范围不实现。
   - 验收：
     - [ ] token 作为独立单位生成，拥有属性/技能/天赋
     - [ ] 支持部署限制、持有上限、召回/死亡/再部署

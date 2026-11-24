@@ -71,9 +71,9 @@ scheduled callbacks / timers
 ## 4. 验证
 
 ```text
-pytest: 266 passed
+pytest: 268 passed
 ruff check: All checks passed
-ruff format --check: 145 files already formatted
+ruff format --check: 146 files already formatted
 mypy simulator/data: Success
 ```
 

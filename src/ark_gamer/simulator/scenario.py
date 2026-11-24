@@ -147,6 +147,7 @@ class SimTokenSpawn(SchemaModel):
     name: str = ""
     trigger: str = "skill_start"
     skill_id: str = ""
+    deploy_cost: float = Field(default=0.0, ge=0)
     count: int = Field(default=1, ge=1)
     duration: float = Field(default=0.0, ge=0)
     spawn_mode: str = "adjacent"
@@ -194,6 +195,13 @@ class SimTokenSpawn(SchemaModel):
     token_role: str = ""
     copy_owner_stats: bool = False
     copy_stat_scale: float = Field(default=1.0, ge=0)
+    split_every: int = Field(default=0, ge=0)
+    split_duration: float = Field(default=0.0, ge=0)
+    steal_atk: float = Field(default=0.0, ge=0)
+    steal_atk_max: float = Field(default=0.0, ge=0)
+    steal_def: float = Field(default=0.0, ge=0)
+    steal_def_max: float = Field(default=0.0, ge=0)
+    is_clone: bool = False
     stack_max: int = Field(default=1, ge=1)
     stack_interval: float = Field(default=0.0, ge=0)
     stack_block: int = Field(default=0, ge=0)

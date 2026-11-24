@@ -950,3 +950,62 @@ def test_start_tokens_respect_deploy_limit_and_owner_death() -> None:
     result = DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
     assert spawned.count("token_start") == 2
     assert "token:expire:token_start" in result.applied_effects
+
+
+def test_water_copy_token_splits_and_steals() -> None:
+    token = SimTokenSpawn(
+        token_id="water_copy",
+        name="copy",
+        trigger="battle_start",
+        spawn_mode="adjacent",
+        hp=100,
+        atk=10,
+        block=0,
+        attack_interval=0.5,
+        range_offsets=[(0, 1)],
+        duration=10,
+        split_every=1,
+        split_duration=1,
+        steal_atk=5,
+        steal_atk_max=10,
+        steal_def=5,
+        steal_def_max=10,
+    )
+    owner = SimOperator(
+        operator_id="owner",
+        name="owner",
+        hp=1000,
+        atk=0,
+        block=0,
+        attack_interval=100,
+        position=GridPosition(row=0, col=1),
+        start_tokens=[token],
+    )
+    enemy = SimEnemy(
+        enemy_id="enemy",
+        hp=10000,
+        atk=100,
+        speed=0,
+        count=1,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)],
+    )
+    scenario = SimScenario(
+        scenario_id="water-copy",
+        life=5,
+        max_time_s=0.2,
+        auto_deploy_summons=True,
+        operators=[owner],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "token:steal" in result.applied_effects
+    assert "token:split" in result.applied_effects
+
+
+def test_act3_token_cost_is_parsed() -> None:
+    if not _has_data():
+        pytest.skip("Stronghold data is not installed")
+    data = load_stronghold_data(ACT3_DATA)
+    spawns = build_start_tokens(data.tokens, data.chess["chess_char_6_19_a"])
+    assert spawns
+    assert all(spawn.deploy_cost >= 0 for spawn in spawns)

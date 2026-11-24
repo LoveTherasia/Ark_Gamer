@@ -106,6 +106,7 @@ TOKEN_ROLES: dict[str, dict[str, Any]] = {
         "token_role": "cart",
         "block": 1,
         "death_spawn": True,
+        "death_spawn_count": 4,
     },
     "token_10050_monstr_prosts": {
         "token_role": "reconstruction",
@@ -200,6 +201,16 @@ def _token_talent_fields(raw: dict[str, Any]) -> dict[str, float]:
             prob = bb.get("prob")
             if isinstance(prob, (int, float)) and "闪避" in desc:
                 result["dodge"] = float(prob)
+            for key in ("steal_atk", "steal_atk_max", "steal_def", "steal_def_max"):
+                value = bb.get(key)
+                if isinstance(value, (int, float)):
+                    result[key] = float(value)
+            split_every = bb.get("mlyss_wtrman_t_2[range].max_stack_cnt")
+            if isinstance(split_every, (int, float)):
+                result["split_every"] = float(split_every)
+                interval = bb.get("interval")
+                if isinstance(interval, (int, float)):
+                    result["split_duration"] = float(interval)
             drain = bb.get("hp_ratio")
             if isinstance(drain, (int, float)) and "流失" in desc:
                 result["hp_drain_ratio"] = float(drain)
@@ -256,6 +267,18 @@ def _wreck_spawn(raw: dict[str, Any], token_id: str) -> SimTokenSpawn:
     )
 
 
+def _death_spawn_list(
+    raw: dict[str, Any],
+    token_id: str,
+    role: dict[str, Any],
+) -> list[SimTokenSpawn]:
+    if not role.get("death_spawn"):
+        return []
+    return [
+        _wreck_spawn(raw, token_id) for _ in range(max(1, int(role.get("death_spawn_count") or 1)))
+    ]
+
+
 def build_token_spawns(
     tokens_data: dict[str, Any],
     char_id: str,
@@ -281,6 +304,7 @@ def build_token_spawns(
             name=str(raw.get("name") or token_id),
             trigger=str(rule.get("trigger") or "skill_start"),
             skill_id=skill_id,
+            deploy_cost=float(stats.get("cost") or 0),
             count=int(rule.get("count") or 1),
             duration=float(
                 role.get("duration") or rule.get("duration") or talent_fields.get("duration") or 0.0
@@ -332,13 +356,25 @@ def build_token_spawns(
             token_role=str(role.get("token_role") or ""),
             copy_owner_stats=bool(role.get("copy_owner_stats")),
             copy_stat_scale=float(role.get("copy_stat_scale") or 1.0),
+            split_every=int(talent_fields.get("split_every") or role.get("split_every") or 0),
+            split_duration=float(
+                talent_fields.get("split_duration") or role.get("split_duration") or 0.0
+            ),
+            steal_atk=float(talent_fields.get("steal_atk") or role.get("steal_atk") or 0.0),
+            steal_atk_max=float(
+                talent_fields.get("steal_atk_max") or role.get("steal_atk_max") or 0.0
+            ),
+            steal_def=float(talent_fields.get("steal_def") or role.get("steal_def") or 0.0),
+            steal_def_max=float(
+                talent_fields.get("steal_def_max") or role.get("steal_def_max") or 0.0
+            ),
             stack_max=int(role.get("stack_max") or 1),
             stack_interval=float(role.get("stack_interval") or 0.0),
             stack_block=int(role.get("stack_block") or 0),
             fatal_stack_loss=bool(role.get("fatal_stack_loss")),
             untargetable=bool(role.get("untargetable")),
             no_heal=bool(role.get("no_heal")),
-            death_spawns=([_wreck_spawn(raw, token_id)] if role.get("death_spawn") else []),
+            death_spawns=_death_spawn_list(raw, token_id, role),
         )
     ]
 
@@ -385,6 +421,7 @@ def build_start_tokens(
                 name=str(raw.get("name") or token_id),
                 trigger="battle_start",
                 skill_id="",
+                deploy_cost=float(stats.get("cost") or 0),
                 count=count_value,
                 duration=float(
                     role.get("duration")
@@ -439,7 +476,7 @@ def build_start_tokens(
                 fatal_stack_loss=bool(role.get("fatal_stack_loss")),
                 untargetable=bool(role.get("untargetable")),
                 no_heal=bool(role.get("no_heal") or "healFree" in (raw.get("abnormal") or [])),
-                death_spawns=([_wreck_spawn(raw, token_id)] if role.get("death_spawn") else []),
+                death_spawns=_death_spawn_list(raw, token_id, role),
             )
         )
     return result
