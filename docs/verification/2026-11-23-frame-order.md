@@ -30,27 +30,34 @@
 Python 模拟器当前执行的顺序：
 
 ```text
-定时器 / Token 过期 / 生成 / 召唤物部署
+定时器 / Token 过期 / 敌人 spawn / 召唤物部署
+→ DP 累积
 → 敌人 buff 过期、DoT、友方光环、HP 回复、固定 zone
 → 敌人攻击 → 敌人移动 → 阻挡获取/释放
+→ 敌人格索引（按需解析）
 → 干员技能 tick（启动、结束、流失）→ 干员攻击
 → 自伤 / 移动创伤
+→ rates（仅显示）
+→ 敌方投射物飞行与命中
+→ token 自动再部署
+→ Boss 池占位
 → tick hook
+→ release hook
 → 结束判定 → time += 1/30
 ```
 
 关键对齐点：
 
-- 敌人在干员之前行动；同一帧内敌人先攻击，干员即使本帧被打死也不会
-  再出手；
+- 敌人在干员之前开始攻击；远程弹道在干员行动后命中；
 - HP 回复属于 buff 阶段，发生在敌人攻击之前；
-- `tick` hook 在战斗结算后触发，看到的是本帧最终状态；
+- `tick` hook 在战斗、投射物和再部署结算后触发；
 - 攻击间隔统一用 `frame_seconds()` 对齐到 30Hz；1.25s = 38 tick；
-- 敌人 `attackWindup` 到期才结算，前摇期间不移动；
-- 眩晕/冻结/失衡不会释放阻挡，睡眠/恐惧/浮空/`unblockable` 会释放。
+- 敌人 `attackWindup` 到期才发射，前摇期间不移动；
+- 眩晕/冻结/失衡不会释放阻挡，睡眠/恐惧/浮空/`unblockable` 会释放；
+- 本帧移除单位在 tick hook 后触发 `release`。
 
-尚未接入的阶段：DP、弹道飞行、自动再部署、Boss 池同步、定时回调总线。
-它们保持为独立 backlog（SIM-30 / SIM-31 / SIM-32 等），不阻塞当前顺序。
+仍由独立 backlog 跟踪：干员投射物、弹种速度、Boss 共享血池、干员自动再部署
+（SIM-30 / SIM-31 / SIM-32）。
 
 ## 3. 重新寻路
 
@@ -87,9 +94,9 @@ displace:repath-blocked
 ## 4. 验证
 
 ```text
-pytest: 222 passed
+pytest: 235 passed
 ruff check: All checks passed
-ruff format --check: 138 files already formatted
+ruff format --check: 139 files already formatted
 mypy simulator/data: Success
 ```
 
@@ -97,18 +104,20 @@ mypy simulator/data: Success
 
 ```text
 真实生命 28：rounds_played=12 life_remaining=0
-压力生命 999：rounds_played=14 life_remaining=922
+压力生命 999：rounds_played=14 life_remaining=951
 ```
 
-相比上一版压力生命 919，帧顺序、回复阶段和阻挡保持规则的变化使结果
-移动了 3 点生命；这是机制修正后的新基线。更早的验证文档保留当时的
-213 passed / 919 记录，不回写。
+压力生命从 922 变为 951：每回合漏怪损失封顶 10 点，敌方远程攻击改为
+投射物延迟命中。最新帧顺序、生命上限与多地图验证见
+[`2026-11-24-life-cap-frame-order.md`](2026-11-24-life-cap-frame-order.md)。
 
 新增/更新的测试：
 
 - `tests/test_timing.py`
-  - 敌人伤害先于干员攻击、`tick` 最后；
-  - 敌人 0.2s 前摇准确落在第 6 帧；
+  - 敌人发射先于干员攻击，投射物命中在干员与 tick 之间；
+  - 前摇 + 弹道的命中帧；
+  - 眩晕取消前摇后重新前摇；
+  - 敌人 spawn hook 在实际 spawn 帧触发；
   - 技能持续时间按帧结束；
 - `tests/test_deterministic_simulator.py`
   - 静态墙绕行；
@@ -121,8 +130,8 @@ mypy simulator/data: Success
 
 ## 5. 仍缺
 
-- 弹道飞行与命中延迟（SIM-31）；
-- DP / 自动再部署 / 定时回调（SIM-30 / SIM-32）；
+- 干员投射物、弹种速度、AOE/链式/回环（SIM-31）；
+- DP 消耗、撤退返还、干员自动再部署（SIM-32）；
+- Boss 共享血池与阶段同步（SIM-30）；
 - 恐惧/诱导移动后的重新寻路（SIM-29）；
-- 障碍变化后的重寻路（SIM-05，本轮明确不处理）；
-- 官方路线 Bresenham 平滑与多地图 golden fixture（SIM-03 剩余项）。
+- 障碍变化后的重寻路（SIM-05，本轮明确不处理）。

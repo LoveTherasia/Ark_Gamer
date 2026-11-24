@@ -55,6 +55,7 @@ class SimulationResult(SchemaModel):
     kills: list[KillEvent] = Field(default_factory=list)
     leaks: list[LeakEvent] = Field(default_factory=list)
     hp_lost: int = Field(default=0, ge=0)
+    dp_final: float = Field(default=0.0, ge=0)
     surviving_enemies: int = Field(default=0, ge=0)
     damage_by_type: dict[str, float] = Field(default_factory=dict)
     token_stats: list[TokenStats] = Field(default_factory=list)

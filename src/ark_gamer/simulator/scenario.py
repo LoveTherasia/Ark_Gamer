@@ -396,6 +396,10 @@ class SimScenario(SchemaModel):
     enemies: list[SimEnemy] = Field(default_factory=list)
     # Optional ground-passability map: rows of "." (passable) / "#" (blocked).
     terrain: list[str] = Field(default_factory=list)
+    # Deployment points: official waves carry init/perSec/max in waves.json.
+    dp_init: float = Field(default=10, ge=0)
+    dp_per_sec: float = Field(default=1, ge=0)
+    dp_max: float = Field(default=99, ge=0)
     summon_placements: list[SimTokenPlacement] = Field(default_factory=list)
     auto_deploy_summons: bool = False
     notes: list[str] = Field(default_factory=list)

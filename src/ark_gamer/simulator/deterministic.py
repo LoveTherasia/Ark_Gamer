@@ -62,6 +62,10 @@ PULL_UNBALANCE = 1.0
 PULL_UNBALANCE_WEAK = 0.5
 UNBALANCE_MIN = 0.1
 DISPLACE_COLLISION_STUN = 0.5
+# Stronghold Protocol caps a round's life loss regardless of how many leaks occur.
+MAX_ROUND_LIFE_LOSS = 10
+# Enemy ranged shots use the upstream "enemy" projectile speed (tiles/s).
+ENEMY_PROJECTILE_SPEED = 10.0
 
 
 @dataclass
@@ -189,6 +193,7 @@ class _EnemyState:
     speed: float
     interval: float
     max_hp: float
+    spawn_announced: bool = False
     progress: float = 0.0
     row: float = 0.0
     col: float = 0.0
@@ -248,6 +253,18 @@ class _EnemyState:
     blocked_by: _OperatorState | None = None
     pending_target: _OperatorState | None = None
     pending_strike_at: float = 0.0
+
+
+@dataclass
+class _Projectile:
+    """A homing enemy shot settled in the projectile phase."""
+
+    source: _EnemyState
+    target: _OperatorState
+    row: float
+    col: float
+    speed: float = ENEMY_PROJECTILE_SPEED
+    age: float = 0.0
 
 
 def _damage(
@@ -1251,8 +1268,6 @@ class DeterministicBattleSimulator:
         for operator in operators:
             bus.emit("spawn", side="operator", unit=operator)
             bus.emit("deploy", source=operator, time=0.0)
-        for enemy in enemies:
-            bus.emit("spawn", side="enemy", unit=enemy)
 
         rng = random.Random(seed)
         kills: dict[str, int] = {}
@@ -1260,14 +1275,17 @@ class DeterministicBattleSimulator:
         damage_by_type: dict[str, float] = {}
         combat_events: set[str] = set()
         life = scenario.life
+        round_life_lost = 0
+        dp = scenario.dp_init
         token_respawns: list[tuple[float, str, SimTokenSpawn]] = []
+        removed_this_tick: list[tuple[str, object]] = []
         summon_ready: list[tuple[str, SimTokenSpawn]] = []
         summon_placements_applied: set[int] = set()
         token_stats: dict[str, TokenStats] = {}
         warnings = [
             "phase-1 core: numeric talents/equipment/bonds, selected skill, generic "
-            "enemy skills and stun/freeze/sleep/fear are modeled; summons, elements, "
-            "projectiles, map devices and animation timing are not"
+            "enemy skills and stun/freeze/sleep/fear are modeled; ally projectile flight, "
+            "elements, map devices and animation timing are not"
         ]
 
         def token_stat(source: _OperatorState) -> TokenStats | None:
@@ -1691,6 +1709,7 @@ class DeterministicBattleSimulator:
             release(enemy)
             if enemy in enemies:
                 enemies.remove(enemy)
+                removed_this_tick.append(("enemy", enemy))
             kills[enemy.spec.enemy_id] = kills.get(enemy.spec.enemy_id, 0) + 1
 
         def remove_operator(operator: _OperatorState) -> None:
@@ -1734,6 +1753,7 @@ class DeterministicBattleSimulator:
                     held.blocked_by = None
                 operator.blocked.clear()
                 operators.remove(operator)
+                removed_this_tick.append(("token", operator))
                 combat_events.add(f"token:expire:{operator.spec.token_id}")
                 return
             if operator.revive_chance > 0 and not operator.revive_used:
@@ -1758,6 +1778,7 @@ class DeterministicBattleSimulator:
                 held.blocked_by = None
             operator.blocked.clear()
             operators.remove(operator)
+            removed_this_tick.append(("operator", operator))
 
         def handle_lethal(
             operator: _OperatorState,
@@ -2563,12 +2584,32 @@ class DeterministicBattleSimulator:
                 combat_events.add("kit:zone")
 
         time_s_state = [0.0]
+        projectiles: list[_Projectile] = []
 
         def cancel_enemy_windup(enemy: _EnemyState) -> None:
             enemy.pending_target = None
             enemy.pending_strike_at = 0.0
 
         def strike_enemy(enemy: _EnemyState, target: _OperatorState, time_s: float) -> None:
+            if enemy.spec.apply_way != "MELEE" and enemy.spec.range_radius > 0:
+                projectiles.append(
+                    _Projectile(
+                        source=enemy,
+                        target=target,
+                        row=enemy.row,
+                        col=enemy.col,
+                    )
+                )
+                combat_events.add("projectile:enemy")
+                bus.emit("projectile_fire", source=enemy, target=target)
+                return
+            resolve_enemy_strike(enemy, target, time_s)
+
+        def resolve_enemy_strike(
+            enemy: _EnemyState,
+            target: _OperatorState,
+            time_s: float,
+        ) -> None:
             if enemy_skill_attack(enemy, target, time_s):
                 return
             if target.spec.dodge > 0 and rng.random() < min(1.0, target.spec.dodge):
@@ -2664,10 +2705,11 @@ class DeterministicBattleSimulator:
         dt = scenario.tick_s
         while time_s <= scenario.max_time_s + 1e-9:
             time_s_state[0] = time_s
-            # Tick order (SIM.md §1), limited to phases this simulator models:
-            # timers/spawns -> buffs -> enemies (attack, move, block)
-            # -> allies (skill tick, attack) -> tick hook -> end checks.
-            # DP, projectile flight and auto-redeploy remain separate backlog items.
+            # Tick order (SIM.md §1):
+            # scheduled callbacks -> spawns -> DP -> buffs -> enemies (attack,
+            # move, block) -> enemy tile index -> allies (skill tick, attack)
+            # -> rates -> projectiles -> auto-redeploys -> boss pool sync
+            # -> tick hook -> release hooks -> time += TICK -> end checks.
             #
             # Scheduled timers, token expiry and spawns.
             for token in list(operators):
@@ -2677,6 +2719,11 @@ class DeterministicBattleSimulator:
                     and time_s + 1e-9 >= token.spec.expire_at
                 ):
                     remove_operator(token)
+            for enemy in enemies:
+                if not enemy.spawn_announced and enemy.spawn_at <= time_s + 1e-9:
+                    enemy.spawn_announced = True
+                    bus.emit("spawn", side="enemy", unit=enemy)
+                    combat_events.add("spawn:enemy")
             for operator in list(operators):
                 if operator.spec.is_token or operator.summon_ready_done:
                     continue
@@ -2739,26 +2786,6 @@ class DeterministicBattleSimulator:
                             spawns=[spawn],
                         )
                     summon_ready.remove((owner_id, spawn))
-            for respawn_at, owner_id, spawn in list(token_respawns):
-                if time_s + 1e-9 < respawn_at:
-                    continue
-                token_respawns.remove((respawn_at, owner_id, spawn))
-                owner = next(
-                    (
-                        state
-                        for state in operators
-                        if not state.spec.is_token and state.spec.operator_id == owner_id
-                    ),
-                    None,
-                )
-                if owner is not None:
-                    spawn_tokens(
-                        owner,
-                        "respawn",
-                        "",
-                        time_s,
-                        spawns=[spawn],
-                    )
             for token in list(operators):
                 if not token.spec.is_token or token.spec.trap_radius <= 0:
                     continue
@@ -2819,6 +2846,8 @@ class DeterministicBattleSimulator:
                         combat_events.add("status:stun")
                 combat_events.add(f"token:trap:{token.spec.token_id}")
                 remove_operator(token)
+            # DP: accrues every frame until the wave cap.
+            dp = min(scenario.dp_max, dp + scenario.dp_per_sec * dt)
             # Buffs: enemy status expiry, DoT, friendly auras, HP regen and fixed zones.
             for enemy in list(enemies):
                 _expire_enemy_buff(enemy, time_s)
@@ -3153,8 +3182,20 @@ class DeterministicBattleSimulator:
                         count + 1,
                         damage_sum + enemy.spec.leak_damage,
                     )
-                    life = max(0, life - enemy.spec.leak_damage)
-                    bus.emit("leak", enemy=enemy, life_lost=enemy.spec.leak_damage)
+                    life_applied = min(
+                        enemy.spec.leak_damage,
+                        max(0, MAX_ROUND_LIFE_LOSS - round_life_lost),
+                    )
+                    round_life_lost += life_applied
+                    life = max(0, life - life_applied)
+                    if life_applied < enemy.spec.leak_damage:
+                        combat_events.add("life:cap")
+                    bus.emit(
+                        "leak",
+                        enemy=enemy,
+                        life_lost=life_applied,
+                        nominal_life_lost=enemy.spec.leak_damage,
+                    )
 
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
@@ -3193,6 +3234,7 @@ class DeterministicBattleSimulator:
                     for held in list(operator.blocked):
                         release(held)
 
+            # Enemy tile index: _current_tile resolves positions on demand.
             # Allies: skill tick (activation, expiry, drain) then attacks.
             for operator in list(operators):
                 if operator.hp <= 0:
@@ -3944,8 +3986,56 @@ class DeterministicBattleSimulator:
 
             for enemy in list(enemies):
                 tick_rupture(enemy, time_s)
+
+            # Rates are display-only in the upstream loop; no state to settle here.
+            # Projectiles: homing enemy shots move after allies act and settle on arrival.
+            for projectile in list(projectiles):
+                shot_target: _OperatorState = projectile.target
+                if shot_target not in operators or shot_target.hp <= 0:
+                    projectiles.remove(projectile)
+                    continue
+                delta_row = shot_target.spec.position.row - projectile.row
+                delta_col = shot_target.spec.position.col - projectile.col
+                distance = math.hypot(delta_row, delta_col)
+                step = projectile.speed * dt
+                projectile.age += dt
+                if distance <= step:
+                    projectiles.remove(projectile)
+                    combat_events.add("projectile:impact")
+                    bus.emit("projectile_hit", source=projectile.source, target=shot_target)
+                    resolve_enemy_strike(projectile.source, shot_target, time_s)
+                else:
+                    projectile.row += delta_row / distance * step
+                    projectile.col += delta_col / distance * step
+
+            # Auto-redeploys run after projectiles; token respawns are settled here.
+            for respawn_at, owner_id, spawn in list(token_respawns):
+                if time_s + 1e-9 < respawn_at:
+                    continue
+                token_respawns.remove((respawn_at, owner_id, spawn))
+                owner = next(
+                    (
+                        state
+                        for state in operators
+                        if not state.spec.is_token and state.spec.operator_id == owner_id
+                    ),
+                    None,
+                )
+                if owner is not None:
+                    spawn_tokens(
+                        owner,
+                        "respawn",
+                        "",
+                        time_s,
+                        spawns=[spawn],
+                    )
+
+            # Boss pool sync is a no-op until boss phases are modeled.
             # The tick hook observes the fully settled frame, then end checks run.
             bus.emit("tick", time=time_s, operators=operators, enemies=enemies)
+            for side, unit in removed_this_tick:
+                bus.emit("release", side=side, unit=unit)
+            removed_this_tick.clear()
 
             pending = any(enemy.spawn_at > time_s + 1e-9 for enemy in enemies)
             if not enemies and not pending:
@@ -3979,6 +4069,7 @@ class DeterministicBattleSimulator:
             kills=kill_events,
             leaks=leak_events,
             hp_lost=hp_lost,
+            dp_final=round(dp, 6),
             surviving_enemies=len(enemies),
             damage_by_type={key: round(value, 6) for key, value in sorted(damage_by_type.items())},
             token_stats=sorted(token_stats.values(), key=lambda stats: stats.token_id),

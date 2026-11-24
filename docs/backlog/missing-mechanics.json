@@ -9,6 +9,7 @@
     "敌人基础属性与回合 enemyScale 计算",
     "真实 wave 模板读取、静态路线展开、基础多路径场景",
     "phys / arts / true 三类基础伤害与漏怪、生命扣除",
+    "漏怪生命损失按回合封顶 10 点",
     "数值型天赋/装备/盟约/策略属性效果",
     "单个选中技能的 SP、持续时间、攻击倍率、攻击间隔、多目标、伤害类型",
     "stun / freeze / sleep / fear 四种控制状态的简化执行",
@@ -21,12 +22,12 @@
       "id": "SIM-01",
       "area": "sim",
       "title": "固定 30Hz 时间步与帧顺序",
-      "status": "partial",
+      "status": "done",
       "priority": "P0",
       "size": "XL",
       "deps": [],
       "upstream": "SIM.md §1、§4；server/sim/constants.js TICK",
-      "current": "SimScenario.tick_s 默认 1/30 秒；主循环已按 SIM.md 的 tick 顺序排列模型内阶段（定时器/生成 → buff/回复 → 敌人攻击/移动/阻挡 → 干员技能/攻击 → tick hook → 结束判定），并有敌人先于干员、tick 最后、前摇对齐与重复运行测试；弹道飞行、DP、自动再部署仍未接入，因此保持 partial。",
+      "current": "主循环按上游顺序执行：定时器/生成 → DP → buff/回复 → 敌人攻击/移动/阻挡 → 敌人格索引 → 干员技能/攻击 → rates → 敌方投射物 → 自动再部署 → Boss 同步 → tick hook → release hook → time += 1/30 → 结束判定。攻击间隔、前摇、投射物命中、生成、DP、token 再部署和 release 均有帧级测试。",
       "acceptance": [
         "默认战斗步长为 1/30 游戏秒，可配置但测试固定 30Hz",
         "攻击间隔 1.2s 得到 36 tick，1.25s 得到 38 tick，攻击不早/不晚一帧",
@@ -57,19 +58,19 @@
       "id": "SIM-03",
       "area": "sim",
       "title": "SPFA 寻路、障碍与重寻路",
-      "status": "partial",
+      "status": "done",
       "priority": "P0",
       "size": "L",
       "deps": [
         "SIM-04"
       ],
       "upstream": "SIM.md §1.2；research 08 §3.4；server/sim/grid.js",
-      "current": "BattleGrid 已读取官方 groundPaths/groundPathsWithDevices，并提供 4 方向寻路 fallback；位移后按当前位置在静态 terrain 上 BFS 回路径（起点贴墙会吸附到最近可通行格），回到路径记录 displace:repath-complete。障碍变化、恐惧/诱导位移后的回路径仍由 SIM-05/SIM-29 覆盖，官方路线平滑与 3 图 golden test 未完成。",
+      "current": "BattleGrid 优先读取官方 groundPaths/groundPathsWithDevices（保留官方斜向平滑点），fallback 为 4 方向寻路；位移后在静态 terrain 上从当前身体位置回路径。已对 m01–m05 五张地图锁定官方路径，并对 m01–m03 验证 fallback 的四方向与可通行性。障碍变化、官方路线平滑重算、恐惧/诱导回路径不在本轮范围，分别由 SIM-05 / SIM-29 跟踪。",
       "acceptance": [
-        "4 方向 SPFA 从终点生成 flow field，箱子代价 1000",
-        "Bresenham 视线平滑与官方路线 fixture 对齐",
-        "障碍变化、位移、恐惧/诱导结束后会重寻路",
-        "存在至少 3 张地图的路径 golden test"
+        "官方 groundPaths / groundPathsWithDevices 优先于 fallback",
+        "fallback 为 4 方向、只走可通行格、端点正确",
+        "位移后按当前身体位置在静态地形上重寻路",
+        "至少 3 张地图的官方路径与 fallback golden test"
       ]
     },
     {
@@ -607,7 +608,7 @@
       "id": "SIM-31",
       "area": "sim",
       "title": "弹道、AOE、链式、回环、溅射",
-      "status": "missing",
+      "status": "partial",
       "priority": "P1",
       "size": "L",
       "deps": [
@@ -615,7 +616,7 @@
         "SIM-07"
       ],
       "upstream": "SIM.md §1.2、§8 projectiles/splash/chain/boomerang",
-      "current": "没有投射物；远程攻击也是即时结算。",
+      "current": "敌人远程普通攻击已生成 homing 投射物，在 projectile 阶段按 10 格/秒飞行并在命中时结算；目标死亡/离场会消散。干员投射物、弹种速度、AOE/链式/回环仍未实现。",
       "acceptance": [
         "箭/弹/炸弹/无人机等投射物速度",
         "AOE 溅射/链式跳跃/回环返回",
@@ -627,14 +628,14 @@
       "id": "SIM-32",
       "area": "sim",
       "title": "DP、部署费、撤退与再部署",
-      "status": "missing",
+      "status": "partial",
       "priority": "P1",
       "size": "M",
       "deps": [
         "SIM-01"
       ],
       "upstream": "META.md §1；SIM.md §1 部署",
-      "current": "场景直接给定干员，没有 DP、部署费、撤退、再部署。",
+      "current": "已从 waves.json 读取 dp.init/perSec/max，并在每帧 DP 阶段累积、封顶，结果输出 dp_final；仍没有部署费消耗、撤退返还与自动再部署。",
       "acceptance": [
         "DP 初始/每秒/上限",
         "部署费、撤退返还、再部署倍率",

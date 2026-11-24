@@ -30,6 +30,60 @@ def test_battle_grid_reads_stage_tiles_and_paths() -> None:
 
 
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold 0.4.0 data is not installed")
+@pytest.mark.parametrize(
+    "stage_id",
+    [
+        "act3autochess_m01",
+        "act3autochess_m02",
+        "act3autochess_m03",
+        "act3autochess_m04",
+        "act3autochess_m05",
+    ],
+)
+def test_official_ground_paths_are_stable_across_maps(stage_id: str) -> None:
+    data = load_stronghold_data(ACT3_DATA)
+    grid = BattleGrid.from_stage(data.stages[stage_id])
+    assert grid.ground_paths
+    for key, official in grid.ground_paths.items():
+        start_text, end_text = key.split("->")
+        start = tuple(int(value) for value in start_text.split(","))
+        end = tuple(int(value) for value in end_text.split(","))
+        expected = grid.ground_paths_with_devices.get(key, official)
+        path = grid.path_for_route(start, end)  # type: ignore[arg-type]
+        assert path == expected
+        assert path[0] == start
+        assert path[-1] == end
+        assert all(
+            max(abs(first[0] - second[0]), abs(first[1] - second[1])) == 1
+            for first, second in itertools.pairwise(path)
+        )
+        assert all(grid.passable(row, col) for row, col in path)
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold 0.4.0 data is not installed")
+@pytest.mark.parametrize(
+    "stage_id",
+    ["act3autochess_m01", "act3autochess_m02", "act3autochess_m03"],
+)
+def test_grid_fallback_paths_are_four_direction_and_passable(stage_id: str) -> None:
+    data = load_stronghold_data(ACT3_DATA)
+    grid = BattleGrid.from_stage(data.stages[stage_id])
+    key, official = next(iter(grid.ground_paths.items()))
+    start_text, end_text = key.split("->")
+    start = tuple(int(value) for value in start_text.split(","))
+    end = tuple(int(value) for value in end_text.split(","))
+    path = grid.pathfind(start, end)  # type: ignore[arg-type]
+    assert path[0] == start
+    assert path[-1] == end
+    assert all(grid.passable(row, col) for row, col in path)
+    assert all(
+        abs(first[0] - second[0]) + abs(first[1] - second[1]) == 1
+        for first, second in itertools.pairwise(path)
+    )
+    assert len(official) >= 1
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold 0.4.0 data is not installed")
 def test_seeded_scenario_uses_stage_route() -> None:
     scenario = build_wave_scenario(
         ACT3_DATA,

@@ -186,6 +186,49 @@ def test_no_operator_all_leak() -> None:
     assert result.outcome is SimulationOutcome.PARTIAL
 
 
+def test_round_life_loss_is_capped_at_ten() -> None:
+    scenario = SimScenario(
+        scenario_id="life-cap",
+        life=28,
+        operators=[],
+        enemies=[_enemy(count=12, spawn_interval_s=0.05)],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.hp_lost == 10
+    assert result.leaks[0].count == 12
+    assert result.leaks[0].hp_lost == 12
+    assert "life:cap" in result.applied_effects
+    assert result.outcome is SimulationOutcome.PARTIAL
+
+
+def test_round_life_loss_cap_covers_a_large_single_leak() -> None:
+    scenario = SimScenario(
+        scenario_id="life-cap-boss",
+        life=28,
+        operators=[],
+        enemies=[_enemy(leak_damage=15)],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.hp_lost == 10
+    assert result.leaks[0].hp_lost == 15
+    assert "life:cap" in result.applied_effects
+
+
+def test_dp_accrues_on_each_frame() -> None:
+    scenario = SimScenario(
+        scenario_id="dp",
+        life=5,
+        max_time_s=0.5,
+        dp_init=5,
+        dp_per_sec=1,
+        dp_max=99,
+        operators=[_operator(atk=0, block=0)],
+        enemies=[_enemy(hp=1000, speed=0)],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.dp_final == pytest.approx(5 + 16 / 30)
+
+
 def test_block_weight_consumes_capacity() -> None:
     scenario = SimScenario(
         scenario_id="block-weight",

@@ -97,6 +97,17 @@ def test_skill_start_and_end_events_fire() -> None:
     assert seen == ["start", "end"]
 
 
+def test_release_event_fires_after_the_tick_that_removed_a_unit() -> None:
+    bus = HookBus()
+    events: list[str] = []
+    bus.on("kill", lambda event: events.append("kill"))
+    bus.on("release", lambda event: events.append(f"release:{event['side']}"))
+    scenario = _scenario()
+    scenario.enemies[0].hp = 50
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert events == ["kill", "release:enemy"]
+
+
 def test_tick_and_spawn_events_fire() -> None:
     bus = HookBus()
     seen: list[str] = []

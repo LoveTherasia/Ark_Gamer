@@ -379,6 +379,7 @@ def build_wave_scenario(
         if grid is not None
         else []
     )
+    dp = wave.get("dp") or {}
     return SimScenario(
         scenario_id=f"{wave_id}-{resolved_mode}-r{round_number}{seed_id}",
         life=life,
@@ -386,6 +387,9 @@ def build_wave_scenario(
         operators=operators,
         enemies=enemies,
         terrain=terrain,
+        dp_init=float(dp.get("init", 10)),
+        dp_per_sec=float(dp.get("perSec", 1)),
+        dp_max=float(dp.get("max", 99)),
         notes=[
             f"wave={wave_id} mode={resolved_mode} round={round_number} "
             f"version={data.version.version_id}{seed_note}{pick_note}"

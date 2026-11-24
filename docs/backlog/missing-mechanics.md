@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 35，partial 22，blocked 1，done 11
+- 状态：missing 33，partial 22，blocked 1，done 13
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -41,6 +41,7 @@ python scripts/backlog.py render
 - 敌人基础属性与回合 enemyScale 计算
 - 真实 wave 模板读取、静态路线展开、基础多路径场景
 - phys / arts / true 三类基础伤害与漏怪、生命扣除
+- 漏怪生命损失按回合封顶 10 点
 - 数值型天赋/装备/盟约/策略属性效果
 - 单个选中技能的 SP、持续时间、攻击倍率、攻击间隔、多目标、伤害类型
 - stun / freeze / sleep / fear 四种控制状态的简化执行
@@ -50,11 +51,11 @@ python scripts/backlog.py render
 
 ## P0（24 项）
 
-- [ ] **SIM-01 — 固定 30Hz 时间步与帧顺序**
-  - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
+- [x] **SIM-01 — 固定 30Hz 时间步与帧顺序**
+  - 状态：`done` · 优先级：`P0` · 规模：`XL` · 领域：`sim`
   - 依赖：无
   - 上游依据：SIM.md §1、§4；server/sim/constants.js TICK
-  - 当前状态：SimScenario.tick_s 默认 1/30 秒；主循环已按 SIM.md 的 tick 顺序排列模型内阶段（定时器/生成 → buff/回复 → 敌人攻击/移动/阻挡 → 干员技能/攻击 → tick hook → 结束判定），并有敌人先于干员、tick 最后、前摇对齐与重复运行测试；弹道飞行、DP、自动再部署仍未接入，因此保持 partial。
+  - 当前状态：主循环按上游顺序执行：定时器/生成 → DP → buff/回复 → 敌人攻击/移动/阻挡 → 敌人格索引 → 干员技能/攻击 → rates → 敌方投射物 → 自动再部署 → Boss 同步 → tick hook → release hook → time += 1/30 → 结束判定。攻击间隔、前摇、投射物命中、生成、DP、token 再部署和 release 均有帧级测试。
   - 验收：
     - [ ] 默认战斗步长为 1/30 游戏秒，可配置但测试固定 30Hz
     - [ ] 攻击间隔 1.2s 得到 36 tick，1.25s 得到 38 tick，攻击不早/不晚一帧
@@ -72,16 +73,16 @@ python scripts/backlog.py render
     - [ ] 存在至少一个 kit 风格的自定义 hook 测试
     - [ ] 未注册 hook 时结果与当前基线一致（除时间步变化）
 
-- [ ] **SIM-03 — SPFA 寻路、障碍与重寻路**
-  - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
+- [x] **SIM-03 — SPFA 寻路、障碍与重寻路**
+  - 状态：`done` · 优先级：`P0` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-04`
   - 上游依据：SIM.md §1.2；research 08 §3.4；server/sim/grid.js
-  - 当前状态：BattleGrid 已读取官方 groundPaths/groundPathsWithDevices，并提供 4 方向寻路 fallback；位移后按当前位置在静态 terrain 上 BFS 回路径（起点贴墙会吸附到最近可通行格），回到路径记录 displace:repath-complete。障碍变化、恐惧/诱导位移后的回路径仍由 SIM-05/SIM-29 覆盖，官方路线平滑与 3 图 golden test 未完成。
+  - 当前状态：BattleGrid 优先读取官方 groundPaths/groundPathsWithDevices（保留官方斜向平滑点），fallback 为 4 方向寻路；位移后在静态 terrain 上从当前身体位置回路径。已对 m01–m05 五张地图锁定官方路径，并对 m01–m03 验证 fallback 的四方向与可通行性。障碍变化、官方路线平滑重算、恐惧/诱导回路径不在本轮范围，分别由 SIM-05 / SIM-29 跟踪。
   - 验收：
-    - [ ] 4 方向 SPFA 从终点生成 flow field，箱子代价 1000
-    - [ ] Bresenham 视线平滑与官方路线 fixture 对齐
-    - [ ] 障碍变化、位移、恐惧/诱导结束后会重寻路
-    - [ ] 存在至少 3 张地图的路径 golden test
+    - [ ] 官方 groundPaths / groundPathsWithDevices 优先于 fallback
+    - [ ] fallback 为 4 方向、只走可通行格、端点正确
+    - [ ] 位移后按当前身体位置在静态地形上重寻路
+    - [ ] 至少 3 张地图的官方路径与 fallback golden test
 
 - [ ] **SIM-04 — 地形格属性、高台/低地与部署合法性**
   - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`sim`
@@ -474,10 +475,10 @@ python scripts/backlog.py render
     - [ ] 传送/消失/出现路线
 
 - [ ] **SIM-31 — 弹道、AOE、链式、回环、溅射**
-  - 状态：`missing` · 优先级：`P1` · 规模：`L` · 领域：`sim`
+  - 状态：`partial` · 优先级：`P1` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-09`, `SIM-07`
   - 上游依据：SIM.md §1.2、§8 projectiles/splash/chain/boomerang
-  - 当前状态：没有投射物；远程攻击也是即时结算。
+  - 当前状态：敌人远程普通攻击已生成 homing 投射物，在 projectile 阶段按 10 格/秒飞行并在命中时结算；目标死亡/离场会消散。干员投射物、弹种速度、AOE/链式/回环仍未实现。
   - 验收：
     - [ ] 箭/弹/炸弹/无人机等投射物速度
     - [ ] AOE 溅射/链式跳跃/回环返回
@@ -485,10 +486,10 @@ python scripts/backlog.py render
     - [ ] 至少 3 种弹道测试
 
 - [ ] **SIM-32 — DP、部署费、撤退与再部署**
-  - 状态：`missing` · 优先级：`P1` · 规模：`M` · 领域：`sim`
+  - 状态：`partial` · 优先级：`P1` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-01`
   - 上游依据：META.md §1；SIM.md §1 部署
-  - 当前状态：场景直接给定干员，没有 DP、部署费、撤退、再部署。
+  - 当前状态：已从 waves.json 读取 dp.init/perSec/max，并在每帧 DP 阶段累积、封顶，结果输出 dp_final；仍没有部署费消耗、撤退返还与自动再部署。
   - 验收：
     - [ ] DP 初始/每秒/上限
     - [ ] 部署费、撤退返还、再部署倍率

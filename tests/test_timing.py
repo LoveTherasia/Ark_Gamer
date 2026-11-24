@@ -65,7 +65,7 @@ def test_attack_times_are_frame_aligned() -> None:
     assert times[2] == pytest.approx(76 / 30)
 
 
-def test_enemy_actions_settle_before_ally_actions_and_the_tick_hook() -> None:
+def test_enemy_fire_precedes_ally_and_projectile_impact_settles_before_tick() -> None:
     operator = _operator(interval=10)
     operator.atk = 10
     enemy = _enemy(
@@ -92,23 +92,29 @@ def test_enemy_actions_settle_before_ally_actions_and_the_tick_hook() -> None:
 
     bus.on("damaged", on_damaged)
     bus.on("after_attack", lambda event: order.append("ally_attack"))
+    bus.on("projectile_fire", lambda event: order.append("enemy_fire"))
+    bus.on("projectile_hit", lambda event: order.append("enemy_projectile_hit"))
     bus.on("tick", on_tick)
     scenario = SimScenario(
         scenario_id="frame-order",
         life=5,
-        max_time_s=0.1,
+        max_time_s=0.2,
         operators=[operator],
         enemies=[enemy],
     )
     DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
-    assert order[:3] == ["enemy_damage", "ally_attack", "tick"]
+    assert order.index("enemy_fire") < order.index("ally_attack")
+    impact = order.index("enemy_projectile_hit")
+    damage = order.index("enemy_damage")
+    next_tick = order.index("tick", impact)
+    assert impact < damage < next_tick
     assert tick_state
     operator_hp, enemy_hp = tick_state[0]
-    assert operator_hp < 1000
+    assert operator_hp == 1000
     assert enemy_hp < 1000
 
 
-def test_enemy_windup_strike_lands_on_a_frame() -> None:
+def test_enemy_windup_and_projectile_land_on_frames() -> None:
     operator = _operator(interval=100)
     operator.hp = 10000
     operator.atk = 0
@@ -138,14 +144,16 @@ def test_enemy_windup_strike_lands_on_a_frame() -> None:
     scenario = SimScenario(
         scenario_id="windup-frame",
         life=5,
-        max_time_s=0.4,
+        max_time_s=0.5,
         operators=[operator],
         enemies=[enemy],
     )
-    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
     assert strikes
-    assert strikes[0] == 6
-    assert frames[6] == pytest.approx(0.2)
+    assert strikes[0] == 11
+    assert frames[11] == pytest.approx(11 / 30)
+    assert "projectile:enemy" in result.applied_effects
+    assert "projectile:impact" in result.applied_effects
 
 
 def test_enemy_windup_is_cancelled_by_stun() -> None:
@@ -197,8 +205,37 @@ def test_enemy_windup_is_cancelled_by_stun() -> None:
     result = DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
     assert "status:stun" in result.applied_effects
     assert strikes
-    assert strikes[0] == 24
-    assert frames[24] == pytest.approx(0.8)
+    assert strikes[0] == 29
+    assert frames[29] == pytest.approx(29 / 30)
+
+
+def test_enemy_spawn_hook_fires_on_its_spawn_frame() -> None:
+    operator = _operator(interval=100)
+    operator.atk = 0
+    enemy = _enemy(hp=1000, speed=0, spawn_at_s=0.2)
+    spawned: list[int] = []
+    frames: list[float] = []
+    bus = HookBus()
+
+    def on_spawn(event) -> None:
+        if event["side"] == "enemy":
+            spawned.append(len(frames))
+
+    def on_tick(event) -> None:
+        frames.append(event["time"])
+
+    bus.on("spawn", on_spawn)
+    bus.on("tick", on_tick)
+    scenario = SimScenario(
+        scenario_id="spawn-frame",
+        life=5,
+        max_time_s=0.3,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert spawned == [6]
+    assert frames[6] == pytest.approx(0.2)
 
 
 def test_skill_duration_ends_on_a_frame() -> None:
