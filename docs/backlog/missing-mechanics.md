@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 17，partial 4，blocked 1，done 47
+- 状态：missing 4，partial 4，blocked 1，done 60
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -586,143 +586,143 @@ python scripts/backlog.py render
 
 ## P2（17 项）
 
-- [ ] **SIM-30 — Boss 部件、伤害转移、共享血池、配对**
-  - 状态：`missing` · 优先级：`P2` · 规模：`L` · 领域：`sim`
+- [x] **SIM-30 — Boss 部件、伤害转移、共享血池、配对**
+  - 状态：`done` · 优先级：`P2` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-23`, `SIM-26`, `SIM-34`
   - 上游依据：SIM.md §1.2 leader parts；finalAssault.js
-  - 当前状态：Boss 只是普通敌人；没有部件、伤害转移、共享血池或配对。
+  - 当前状态：SimEnemy 增加 part_of/damage_transfer_ratio/shared_pool_id；部位伤害按比例转移给 leader 并写入共享 sink。BossPool 记录共享 HP 与 per-player damage；BossEncounter 提供配对/共享池/Boss 伤害汇总。
   - 验收：
     - [ ] part 伤害按比例转移给 leader
     - [ ] 共享 Boss 血池与多玩家伤害汇总
     - [ ] Final Assault/Hidden Core 配对与加时
     - [ ] Boss 伤害统计
 
-- [ ] **SIM-34 — 多玩家场地、所有权与 LP 归属**
-  - 状态：`missing` · 优先级：`P2` · 规模：`M` · 领域：`sim`
+- [x] **SIM-34 — 多玩家场地、所有权与 LP 归属**
+  - 状态：`done` · 优先级：`P2` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-06`
   - 上游依据：SIM.md §1.2 ownership；META.md §4
-  - 当前状态：单场景单场地；没有 player half、ownerPlayerId、leak attribution。
+  - 当前状态：SimScenario/SimEnemy 增加 owner_player_id；新增 MultiplayerRound/FieldSpec：左右半场、每位玩家独立场地、同一 composition 校验、leaks/LP 归属与 perfect/leaker 列表。
   - 验收：
     - [ ] 左右半场/配对场地
     - [ ] 敌人 ownerPlayerId 与漏怪归属
     - [ ] 多名玩家共享 composition
     - [ ] LP 归属测试
 
-- [ ] **SIM-35 — 联防（Unite）**
-  - 状态：`missing` · 优先级：`P2` · 规模：`M` · 领域：`sim`
+- [x] **SIM-35 — 联防（Unite）**
+  - 状态：`done` · 优先级：`P2` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-34`, `META-01`
   - 上游依据：META.md §4；unite.js
-  - 当前状态：没有联防计划、helper、漏怪分配。
+  - 当前状态：新增 plan_unite/run_unite：从 perfect 玩家选最多 2 名 helper、合并 helper 干员到 leaker 场地、运行联防并把损失归属 leaker；支持无 helper/无 leaker 空结果。
   - 验收：
     - [ ] planUnite helper 选择
     - [ ] 联防波次生成
     - [ ] 漏怪/损失归属
     - [ ] 端到端双人测试
 
-- [ ] **SIM-36 — Final Assault / Hidden Core**
-  - 状态：`missing` · 优先级：`P2` · 规模：`L` · 领域：`sim`
+- [x] **SIM-36 — Final Assault / Hidden Core**
+  - 状态：`done` · 优先级：`P2` · 规模：`L` · 领域：`sim`
   - 依赖：`SIM-30`, `META-01`
   - 上游依据：META.md §1；finalAssault.js
-  - 当前状态：没有最终攻势/隐秘核心流程。
+  - 当前状态：MatchSimulator 增加 FINAL_ASSAULT/HIDDEN_CORE：boss 模板、配对、共享 Boss HP、resolve_boss_damage/共享伤害、Overtime 每秒扣血、Hidden Core 条件与胜负/结算；BossEncounter 可独立运行。
   - 验收：
     - [ ] Boss 配对、共享血池、加时
     - [ ] Hidden Core 条件
     - [ ] Boss 模板与单/双人分支
     - [ ] 结算奖励/评分
 
-- [ ] **META-05 — 商店、金币、升级与刷新**
-  - 状态：`missing` · 优先级：`P2` · 规模：`XL` · 领域：`meta`
+- [x] **META-05 — 商店、金币、升级与刷新**
+  - 状态：`done` · 优先级：`P2` · 规模：`XL` · 领域：`meta`
   - 依赖：`META-01`
   - 上游依据：META.md §1；PlayerState.js
-  - 当前状态：Python 无经济；真实服务器 MCP 可执行购买。
+  - 当前状态：新增 meta.economy：官方 income 表、pending funds、商店槽位/等级、copy-weighted roll、价格、刷新、冻结、升级、购买/出售、hand_full 拒绝；MatchSimulator.start_round 自动发收入并 roll 商店。
   - 验收：
     - [ ] 收入/利息/临时金币
     - [ ] 刷新/冻结/升级/等级上限
     - [ ] 价格与免费刷新
     - [ ] 商店槽位规则
 
-- [ ] **META-06 — 共享卡池、复制、合成、精锐化**
-  - 状态：`missing` · 优先级：`P2` · 规模：`L` · 领域：`meta`
+- [x] **META-06 — 共享卡池、复制、合成、精锐化**
+  - 状态：`done` · 优先级：`P2` · 规模：`L` · 领域：`meta`
   - 依赖：`META-05`
   - 上游依据：META.md §1；pool.js
-  - 当前状态：无卡池/合成。
+  - 当前状态：新增 SharedPool/SharedItemPool：按 tier 复制数、co-op 翻倍、copy-weighted roll、overdraw/debt、售出回池；Inventory 三合一自动精锐化，精锐占 3 份池。
   - 验收：
     - [ ] SharedPool 复制计数
     - [ ] 三合一/精锐化
     - [ ] 售出回池
     - [ ] 多人共享池
 
-- [ ] **META-07 — 手牌、备战席、装备区、溢出区**
-  - 状态：`missing` · 优先级：`P2` · 规模：`L` · 领域：`meta`
+- [x] **META-07 — 手牌、备战席、装备区、溢出区**
+  - 状态：`done` · 优先级：`P2` · 规模：`L` · 领域：`meta`
   - 依赖：`META-05`
   - 上游依据：META.md §1.1；PlayerState.js
-  - 当前状态：只有 observation 字段映射，没有库存模型。
+  - 当前状态：新增 Inventory：10 格手牌、5 格装备区、8 格 board、溢出 temp 与 due 时间；支持 add/remove/find、board/hand 移动、equip/unequip、temp 到期清理和空间不足拒绝。
   - 验收：
     - [ ] 10 手牌 + 装备区 5 格（规程）
     - [ ] 溢出/temp 截止时间
     - [ ] 装备穿戴/卸下/退回
     - [ ] 空间不足拒绝动作
 
-- [ ] **META-08 — 盟约层数、计数、灰禁与分组**
-  - 状态：`missing` · 优先级：`P2` · 规模：`L` · 领域：`meta`
+- [x] **META-08 — 盟约层数、计数、灰禁与分组**
+  - 状态：`done` · 优先级：`P2` · 规模：`L` · 领域：`meta`
   - 依赖：`META-05`
   - 上游依据：META.md §1.1；bondsMeta.js
-  - 当前状态：只读取 bond active/layers 字段；没有计数/激活/灰禁逻辑。
+  - 当前状态：新增 BondSystem：BOARD/BOARD_AND_DECK/BOARD_ALL_CHESS 计数、threshold tier、deputy 变体、mani 调和 +1、layers cap、mode inactive/off、banned chess、规程 core 分组与二选一。
   - 验收：
     - [ ] bondsMeta 计数模式
     - [ ] 层数/激活/阈值
     - [ ] 规程核心盟约二选一/灰 5
     - [ ] 盟约效果派发
 
-- [ ] **META-09 — 装备效果、消耗、退回与合成**
-  - 状态：`missing` · 优先级：`P2` · 规模：`M` · 领域：`meta`
+- [x] **META-09 — 装备效果、消耗、退回与合成**
+  - 状态：`done` · 优先级：`P2` · 规模：`M` · 领域：`meta`
   - 依赖：`META-07`
   - 上游依据：META.md §2.5；items/battle.js
-  - 当前状态：只解析装备数值效果；没有穿戴/消耗/退回/合成。
+  - 当前状态：新增 EquipmentSystem：装备穿戴/卸下、consume_on_equip（金币/盟约层数）、退回整备区、两件同名装备合并为 golden；装备槽容量校验。
   - 验收：
     - [ ] 装备槽与目标校验
     - [ ] consume_on_equip
     - [ ] 退回整备区
     - [ ] 合成/复制规则
 
-- [ ] **META-10 — 干员持有、潜能、练度、模组、自选编队**
-  - 状态：`missing` · 优先级：`P2` · 规模：`L` · 领域：`meta`
+- [x] **META-10 — 干员持有、潜能、练度、模组、自选编队**
+  - 状态：`done` · 优先级：`P2` · 规模：`L` · 领域：`meta`
   - 依赖：`META-05`, `META-08`
   - 上游依据：META.md §1；design/match.md §16
-  - 当前状态：真实 observation 有 loadout 字段，Python 没有本局持有/潜能/练度状态机。
+  - 当前状态：新增 Roster/OwnedOperator：技能与模组选择、等级/潜能、自选 tier 名额、被禁盟约过滤、bring_set；MatchSimulator.recruit_operator/select_* 接入。
   - 验收：
     - [ ] 技能/模组选择
     - [ ] 潜能/练度应用
     - [ ] 自选 5/6 阶名额
     - [ ] 被禁盟约过滤
 
-- [ ] **META-11 — 奖励、评分、奖杯、标题**
-  - 状态：`missing` · 优先级：`P2` · 规模：`M` · 领域：`meta`
+- [x] **META-11 — 奖励、评分、奖杯、标题**
+  - 状态：`done` · 优先级：`P2` · 规模：`M` · 领域：`meta`
   - 依赖：`META-01`
   - 上游依据：META.md §1；results.js
-  - 当前状态：无评分/结算。
+  - 当前状态：新增 results：per-player rank、roundsPassed、victory、title 贪心分配、trophies、reward、score 字段；MatchSimulator.finish 生成完整结算。
   - 验收：
     - [ ] roundsPassed/奖励
     - [ ] titleRule
     - [ ] trophies
     - [ ] 结算视图
 
-- [ ] **META-12 — m.result 结算与 replay**
-  - 状态：`missing` · 优先级：`P2` · 规模：`M` · 领域：`meta`
+- [x] **META-12 — m.result 结算与 replay**
+  - 状态：`done` · 优先级：`P2` · 规模：`M` · 领域：`meta`
   - 依赖：`META-11`, `SIM-33`
   - 上游依据：META.md §1；results.js
-  - 当前状态：Python 只消费真实 battle.lastResult，不构建 m.result。
+  - 当前状态：新增 ReplayRecorder 与 build_match_result：m.result 字段 seed/version/mode/stage/boss/victory/roundsPassed/hidden/players/replay；每 3 tick 记录快照帧，Finish 输出。
   - 验收：
     - [ ] seed/version/stage/boss/players 行
     - [ ] victory/roundsPassed
     - [ ] replay 帧
     - [ ] 与服务器 m.result 字段对齐
 
-- [ ] **META-14 — 多人房间、座位、版本切换**
-  - 状态：`missing` · 优先级：`P2` · 规模：`XL` · 领域：`meta`
+- [x] **META-14 — 多人房间、座位、版本切换**
+  - 状态：`done` · 优先级：`P2` · 规模：`XL` · 领域：`meta`
   - 依赖：`META-01`
   - 上游依据：META.md §1；lobby.js
-  - 当前状态：sandbox adapter 可建房，但 Python 无房间模型。
+  - 当前状态：新增 RoomManager/Room/Seat：创建、加入、观战、准备、开始、版本投票、断线重连窗口、public 快照；MatchSimulator.from_room 从房间生成对局。
   - 验收：
     - [ ] 座位/准备/开始
     - [ ] 版本投票

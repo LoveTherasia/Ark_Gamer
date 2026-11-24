@@ -14,8 +14,10 @@ from typing import Any
 
 from ..data.stronghold_data import StrongholdData
 from ..data.versions import resolve_mode_id
+from ..simulator.boss import boss_max_hp, pair_players
 from ..simulator.enemy_generator import Bounty, Rng, derive_seed, setup_match_waves
 from .bands import BandCommandState, BandCommandSystem, band_ids, start_lp
+from .bonds import BondState, BondSystem
 from .drafts import (
     SpCard,
     SpDraft,
@@ -24,6 +26,12 @@ from .drafts import (
     shop_draft_cards,
     tactic_draft_cards,
 )
+from .economy import Economy, ShopState
+from .inventory import Inventory
+from .items import EquipmentSystem
+from .loadout import Roster
+from .pool import SharedPool
+from .results import ReplayRecorder, build_match_result
 
 
 class MatchPhase(StrEnum):
@@ -51,6 +59,7 @@ class MatchPlayer:
     alive: bool = True
     lp: int = 0
     funds: float = 0.0
+    pending_funds: float = 0.0
     band_id: str = ""
     info_ready: bool = False
     ready: bool = False
@@ -74,6 +83,14 @@ class MatchPlayer:
     perfect: bool = False
     command: BandCommandState = field(default_factory=BandCommandState)
     personal_choice: dict[str, Any] | None = None
+    shop: ShopState = field(default_factory=ShopState)
+    inventory: Inventory | None = None
+    roster: Roster | None = None
+    seat: int = 0
+    kills: int = 0
+    perfect_rounds: int = 0
+    gold_spent: int = 0
+    eliminated_round: int | None = None
 
     def bounty_cards(self) -> list[Bounty]:
         return [bounty for bounty in self.bounties if bounty.rounds > 0]
@@ -115,9 +132,17 @@ class MatchSimulator:
         self.deadline = 0.0
         self.paused = False
         self.team_lp = 0
-        self.boss_hp = 0
-        self.boss_max = 0
+        self.boss_hp: float = 0.0
+        self.boss_max: float = 0.0
+        self.boss_pairs: tuple[tuple[str, ...], ...] = ()
+        self.boss_overtime = False
+        self.boss_round_active = False
+        self.hidden_reached = False
+        self.hidden_cleared = False
         self.result: list[dict[str, Any]] = []
+        self.match_result: dict[str, Any] | None = None
+        self.replay = ReplayRecorder()
+        self.replay_frames: list[dict[str, Any]] = []
         self.wave_template_id: str | None = None
         self.stage_id: str | None = None
         self.sp_draft: SpDraft | None = None
@@ -129,10 +154,12 @@ class MatchSimulator:
         self.band_skips: dict[str, int] = {}
         self.band_focus: dict[str, str] = {}
         self.unite_plan: dict[str, list[str]] | None = None
+        self.unite_plan_object: Any = None
         self.commands = BandCommandSystem(data)
         self._seed_rng = Rng(derive_seed(self.seed, "match"))
         self._band_rng = Rng(derive_seed(self.seed, "band:draft"))
         self._sp_rng = Rng(derive_seed(self.seed, "sp:draft"))
+        self._shop_rng = Rng(derive_seed(self.seed, "shop"))
         self._setup = setup_match_waves(
             data,
             self.seed,
@@ -148,8 +175,39 @@ class MatchSimulator:
         self.hidden_round = int(self.mode.get("hiddenRound") or 0)
         self.sp_rounds = {int(value) for value in self.mode.get("spRounds") or []}
         self.timers = data.config.get("timers") or {}
+        self.economy = Economy(data, self.mode_id, solo=self.solo)
+        self.pool = SharedPool(data, coop_multiplier=1 if self.solo else 2)
+        self.bonds = BondSystem(data, mode_id=self.mode_id)
+        self.items = EquipmentSystem(data)
+        self.disabled_bonds: set[str] = set()
+        self.bond_groups: list[list[str]] = []
+        for seat, player in enumerate(self.players):
+            player.seat = seat
+            player.inventory = Inventory(data)
+            player.roster = Roster(data)
+            player.shop.upgrade_price = self.economy.upgrade_price_for(player.shop.level)
 
     # ------------------------------------------------------------------ helpers
+    @classmethod
+    def from_room(cls, data: StrongholdData, room: Any) -> MatchSimulator:
+        players = [
+            MatchPlayer(
+                player_id=seat.player_id,
+                name=seat.name or seat.player_id,
+                is_bot=seat.is_bot,
+            )
+            for seat in room.seats
+            if not seat.spectator
+        ]
+        human_count = sum(1 for player in players if not player.is_bot)
+        return cls(
+            data,
+            mode_id=room.mode_id,
+            seed=room.seed,
+            players=players,
+            solo=human_count <= 1,
+        )
+
     def _timed(self) -> bool:
         return not self.solo_untimed
 
@@ -193,6 +251,7 @@ class MatchSimulator:
     # ------------------------------------------------------------------ phases
     def start(self) -> None:
         self.phase = MatchPhase.INFO_CHECK
+        self.draw_disabled_bonds()
         for player in self.players:
             player.info_ready = player.is_bot
             player.status = "ready" if player.info_ready else "deciding"
@@ -363,21 +422,45 @@ class MatchSimulator:
         self.sp_draft = None
         self.sp_taken.clear()
         self.team_lp = sum(player.lp for player in self.players)
-        row = (self.mode.get("rounds") or {}).get(str(round_number)) or {}
         is_boss = round_number in {self.boss_round, self.hidden_round}
+        self.boss_round_active = is_boss
         if is_boss:
             self.phase = (
                 MatchPhase.HIDDEN_CORE
                 if round_number == self.hidden_round and round_number != self.boss_round
                 else MatchPhase.FINAL_ASSAULT
             )
-            self.boss_max = int(row.get("levelMaxPlayTime") or 120)
+            self.hidden_reached = round_number == self.hidden_round
+            boss_id = (
+                self._setup.hidden_boss_id
+                if round_number == self.hidden_round
+                else self._setup.boss_id
+            )
+            self.boss_max = int(boss_max_hp(self.data, self.mode_id, boss_id or ""))
             self.boss_hp = self.boss_max
+            self.boss_pairs = pair_players(
+                [player.player_id for player in self.alive_players()],
+                seed=self.seed,
+            )
+            self.boss_overtime = False
+            from ..simulator.enemy_generator import build_generated_wave
+
+            self.wave_template_id = build_generated_wave(
+                self.data,
+                self._setup,
+                round_number,
+            ).template_id
         for player in self.alive_players():
             player.ready = False
             player.status = "acting"
             player.rounds_survived = max(player.rounds_survived, round_number - 1)
             self.commands.begin_prep(player.command, round_number)
+            self.economy.start_round(
+                player,
+                round_number,
+                self.pool,
+                self._shop_rng,
+            )
         self._set_deadline(2.0 if not is_boss else 0.0)
 
     def after_round_start(self) -> None:
@@ -462,7 +545,7 @@ class MatchSimulator:
         if card.family in {"supply", "shop"}:
             item_id = str(card.data.get("id") or card.card_id)
             if item_id:
-                player.items.append(item_id)
+                self.add_item(player.player_id, item_id)
             return
         self._apply_choice_effect(card.card_id, recipients)
 
@@ -491,7 +574,7 @@ class MatchSimulator:
                 elif key == "global_special_choice_gain_equip":
                     count = int(bb.get("count") or 0)
                     for item_id in self._item_pool(bb_str, count):
-                        player.items.append(item_id)
+                        self.add_item(player.player_id, item_id)
                 elif key == "global_special_choice_refresh_free":
                     player.free_refreshes += int(bb.get("count") or 0)
                 elif key == "single_special_choice_gain_bond_chess":
@@ -606,11 +689,89 @@ class MatchSimulator:
         }:
             return
         by_player = {result.player_id: result for result in results}
+        boss_phase = self.boss_round_active and self.phase in {
+            MatchPhase.COMBAT,
+            MatchPhase.FINAL_ASSAULT,
+            MatchPhase.HIDDEN_CORE,
+        }
         for player in self.alive_players():
             result = by_player.get(player.player_id, CombatResult(player.player_id))
             player.leaks = max(0, result.leaks)
             player.damage_dealt = max(0.0, result.damage_dealt)
             player.perfect = result.perfect
+        if boss_phase:
+            damage = 0.0
+            for player in self.alive_players():
+                boss_result = by_player.get(player.player_id)
+                if boss_result is not None:
+                    damage += max(0.0, boss_result.damage_dealt)
+            self.boss_hp = max(0.0, self.boss_hp - damage)
+            if self.boss_hp > 0:
+                self.boss_overtime = True
+            else:
+                self.hidden_cleared = self.hidden_reached
+        self.enter_settle()
+
+    def resolve_boss_damage(self, player_id: str, amount: float) -> float:
+        if not self.boss_round_active:
+            return 0.0
+        applied = min(max(0.0, amount), self.boss_hp)
+        self.boss_hp -= applied
+        player = self.player(player_id)
+        player.damage_dealt += applied
+        if self.boss_hp <= 0:
+            self.hidden_cleared = self.hidden_reached
+        return applied
+
+    def resolve_multiplayer_round(self, round_result: Any) -> None:
+        if self.phase not in {
+            MatchPhase.COMBAT,
+            MatchPhase.FINAL_ASSAULT,
+            MatchPhase.HIDDEN_CORE,
+        }:
+            return
+        fields = getattr(round_result, "fields", {})
+        for player in self.alive_players():
+            field = fields.get(player.player_id)
+            if field is None:
+                continue
+            player.leaks = sum(field.leaks.values())
+            player.damage_dealt = float(
+                getattr(field.result, "damage_by_type", {}).get("phys", 0.0)
+            ) + float(getattr(field.result, "damage_by_type", {}).get("arts", 0.0))
+            player.perfect = player.leaks == 0
+        if self.boss_round_active:
+            damage = sum(
+                float(getattr(field.result, "boss_damage", 0.0)) for field in fields.values()
+            )
+            self.boss_hp = max(0.0, self.boss_hp - damage)
+            if self.boss_hp > 0:
+                self.boss_overtime = True
+            else:
+                self.hidden_cleared = self.hidden_reached
+            self.enter_settle()
+            return
+        leakers = tuple(getattr(round_result, "leakers", ()))
+        helpers = tuple(getattr(round_result, "perfect_players", ()))
+        if leakers and helpers and self.phase is MatchPhase.COMBAT:
+            from ..simulator.unite import plan_unite
+
+            self.phase = MatchPhase.UNITE
+            self.unite_plan = {
+                "leakers": list(leakers),
+                "helpers": list(helpers),
+            }
+            self.unite_plan_object = plan_unite(round_result)
+            return
+        self.enter_settle()
+
+    def resolve_unite(self, unite_result: Any) -> None:
+        if self.phase is not MatchPhase.UNITE:
+            return
+        for player_id, loss in getattr(unite_result, "losses", {}).items():
+            player = self.player(player_id)
+            player.lp = max(0, player.lp - min(10, max(0, int(loss))))
+            player.leaks = 0
         self.enter_settle()
 
     def enter_settle(self) -> None:
@@ -636,6 +797,7 @@ class MatchSimulator:
             if player.lp <= 0:
                 player.alive = False
                 player.status = "dead"
+                player.eliminated_round = self.round
             else:
                 player.status = "done"
         self.team_lp = sum(player.lp for player in self.players)
@@ -648,6 +810,20 @@ class MatchSimulator:
         if not alive:
             self.finish()
             return
+        if self.round == self.boss_round:
+            hidden = self.data.config.get("hiddenCore") or {}
+            minimum = int(hidden.get("minTeamLpExclusive") or 1)
+            can_hidden = (
+                self.boss_hp <= 0 and self.hidden_round > self.boss_round and self.team_lp > minimum
+            )
+            if can_hidden:
+                self.start_round(self.hidden_round)
+            else:
+                self.finish()
+            return
+        if self.round == self.hidden_round:
+            self.finish()
+            return
         if self.round >= self.last_round:
             self.finish()
             return
@@ -656,23 +832,8 @@ class MatchSimulator:
     def finish(self) -> None:
         self.phase = MatchPhase.RESULT
         self.deadline = 0.0
-        ranked = sorted(
-            self.players,
-            key=lambda player: (player.alive, player.lp, player.damage_dealt),
-            reverse=True,
-        )
-        self.result = [
-            {
-                "player_id": player.player_id,
-                "rank": index + 1,
-                "alive": player.alive,
-                "lp": player.lp,
-                "rounds": player.rounds_survived,
-                "damage": player.damage_dealt,
-                "band": player.band_id,
-            }
-            for index, player in enumerate(ranked)
-        ]
+        self.match_result = build_match_result(self.data, self)
+        self.result = list(self.match_result.get("players") or [])
         for player in self.players:
             player.status = "done" if player.alive else "dead"
 
@@ -681,6 +842,16 @@ class MatchSimulator:
         if self.paused or self.phase in {MatchPhase.RESULT, MatchPhase.LOBBY}:
             return
         self.now += max(0.0, seconds)
+        self.replay.record(self)
+        self.replay_frames = self.replay.frames
+        if (
+            self.boss_overtime
+            and self.phase in {MatchPhase.FINAL_ASSAULT, MatchPhase.HIDDEN_CORE}
+            and self.boss_hp > 0
+        ):
+            self.boss_hp = max(0.0, self.boss_hp - max(0.0, seconds))
+            if self.boss_hp <= 0:
+                self.hidden_cleared = self.hidden_reached
         if self.deadline <= 0 or self.now + 1e-9 < self.deadline:
             return
         self.deadline = 0.0
@@ -836,6 +1007,177 @@ class MatchSimulator:
             shop_slots=player.shop_slots,
             deployable_tiles=player.deployable_tiles,
         )
+
+    # ------------------------------------------------------------------ economy / inventory
+    def _inventory(self, player: MatchPlayer) -> Inventory:
+        if player.inventory is None:
+            player.inventory = Inventory(self.data)
+        return player.inventory
+
+    def add_funds(self, player_id: str, amount: float, *, pending: bool = False) -> float:
+        player = self.player(player_id)
+        value = float(amount)
+        if pending:
+            player.pending_funds += value
+        else:
+            player.funds = max(0.0, player.funds + value)
+        return value
+
+    def buy_slot(self, player_id: str, slot: int) -> dict[str, Any]:
+        player = self.player(player_id)
+        return self.economy.buy(player, slot, self.pool, self._inventory(player))
+
+    def refresh_shop(self, player_id: str) -> dict[str, Any]:
+        player = self.player(player_id)
+        return self.economy.refresh(player, self.pool, self._shop_rng)
+
+    def freeze_shop(self, player_id: str) -> bool:
+        return self.economy.toggle_freeze(self.player(player_id))
+
+    def level_up_shop(self, player_id: str) -> dict[str, Any]:
+        return self.economy.level_up(self.player(player_id))
+
+    def sell_piece(self, player_id: str, uid: int) -> dict[str, Any]:
+        player = self.player(player_id)
+        return self.economy.sell(player, uid, self.pool, self._inventory(player))
+
+    def add_chess(self, player_id: str, chess_id: str) -> bool:
+        player = self.player(player_id)
+        piece = self._inventory(player).add_chess(chess_id, allow_temp=True)
+        if piece is None:
+            return False
+        if piece.golden:
+            self.pool.take(chess_id, 3, overdraw=True)
+        else:
+            self.pool.take(chess_id, 1, overdraw=True)
+        return True
+
+    def add_item(self, player_id: str, item_id: str) -> bool:
+        player = self.player(player_id)
+        inventory = self._inventory(player)
+        piece = inventory.add_item(item_id, allow_temp=True)
+        if piece is None:
+            return False
+        if not piece.piece_id.endswith("_b"):
+            self.items.merge(inventory)
+        return True
+
+    def equip_item(self, player_id: str, item_uid: int, operator_uid: int) -> dict[str, Any]:
+        player = self.player(player_id)
+        return self.items.equip(
+            player,
+            self._inventory(player),
+            item_uid,
+            operator_uid,
+        )
+
+    def unequip_item(self, player_id: str, operator_uid: int, item_id: str) -> bool:
+        return self.items.unequip(
+            self._inventory(self.player(player_id)),
+            operator_uid,
+            item_id,
+        )
+
+    def merge_items(self, player_id: str) -> bool:
+        return self.items.merge(self._inventory(self.player(player_id))) is not None
+
+    def draw_disabled_bonds(self) -> dict[str, Any]:
+        draw = self.bonds.draw_disabled(
+            self._band_rng,
+            solo=self.solo,
+            difficulty=str(self.mode.get("difficulty") or "NORMAL"),
+        )
+        self.disabled_bonds = set(draw["drawn"])
+        self.bond_groups = [list(group) for group in draw["groups"]]
+        banned = set(self.disabled_bonds) | self.bonds.inactive
+        self.pool = SharedPool(
+            self.data,
+            banned=banned,
+            coop_multiplier=1 if self.solo else 2,
+        )
+        return draw
+
+    def pick_bond_group(self, index: int) -> bool:
+        if index < 0 or index >= len(self.bond_groups):
+            return False
+        self.disabled_bonds = set(self.bond_groups[index])
+        self.pool = SharedPool(
+            self.data,
+            banned=self.disabled_bonds | self.bonds.inactive,
+            coop_multiplier=1 if self.solo else 2,
+        )
+        return True
+
+    def bond_state(self, player_id: str) -> dict[str, BondState]:
+        player = self.player(player_id)
+        return self.bonds.compute(
+            self._inventory(player),
+            player.bond_layers,
+        )
+
+    def add_bond_layers(
+        self,
+        player_id: str,
+        bond_id: str,
+        count: int,
+        *,
+        require_active: bool = False,
+    ) -> int:
+        player = self.player(player_id)
+        state = self.bonds.compute(
+            self._inventory(player),
+            player.bond_layers,
+        ).get(bond_id)
+        return self.bonds.add_layers(
+            player.bond_layers,
+            bond_id,
+            count,
+            require_active=require_active,
+            active=bool(state and state.active),
+        )
+
+    def merge_count(self, player_id: str, chess_id: str) -> int:
+        inventory = self._inventory(self.player(player_id))
+        from .pool import base_chess_id
+
+        base = base_chess_id(self.data, chess_id)
+        return sum(
+            1
+            for piece in inventory.hand
+            if piece is not None
+            and piece.is_chess
+            and not piece.golden
+            and base_chess_id(self.data, piece.piece_id) == base
+        )
+
+    def move_to_board(self, player_id: str, uid: int, tile_key: str) -> bool:
+        return self._inventory(self.player(player_id)).move_to_board(uid, tile_key)
+
+    def move_to_hand(self, player_id: str, uid: int) -> bool:
+        return self._inventory(self.player(player_id)).move_to_hand(uid)
+
+    def recruit_operator(self, player_id: str, chess_id: str) -> int | None:
+        player = self.player(player_id)
+        if player.roster is None:
+            player.roster = Roster(self.data)
+        inventory = self._inventory(player)
+        piece = inventory.add_chess(chess_id, allow_temp=True)
+        operator = player.roster.add(chess_id)
+        if piece is not None:
+            old_uid = operator.uid
+            operator.uid = piece.uid
+            player.roster.operators.pop(old_uid, None)
+            player.roster.operators[piece.uid] = operator
+        player.operators[operator.uid] = chess_id
+        return operator.uid
+
+    def select_skill(self, player_id: str, uid: int, skill_id: str) -> bool:
+        player = self.player(player_id)
+        return bool(player.roster and player.roster.select_skill(uid, skill_id))
+
+    def select_module(self, player_id: str, uid: int, module_id: str) -> bool:
+        player = self.player(player_id)
+        return bool(player.roster and player.roster.select_module(uid, module_id))
 
     def command_view(self, player_id: str) -> dict[str, Any] | None:
         player = self.player(player_id)

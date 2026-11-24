@@ -35,6 +35,7 @@
 - ✅ 官方出怪生成器：Python 实现 match seed → setup → schedule → pick → 占位符替换，act2/act3 各 15 回合与 JS 对拍一致。
 - ✅ P0 战斗机制：22/24 完成。30Hz 完整帧顺序、Hook Bus、四类伤害与限伤/生命流失、地形与部署合法性、多地图寻路、敌人远程弹道/前摇/channel、完整索敌、阻挡与释放、重量与推拉、SP/技能触发/runtime kind、62 个子职业、141 个干员 kit 与 smoke；剩余 DATA-01 blackboard 长尾（partial）与 DATA-02 敌人技能（partial，SIM-26/27/28 已完成）。
 - ✅ P1 全部完成（24/24）：SIM-05 地图装置、SIM-08 可选中、SIM-10 穿透/暴击/闪避/格挡、SIM-11 护盾/伤判链、SIM-12 治疗/孤立、SIM-14 状态叠加、SIM-15 元素 gauge、SIM-19 技能结束、SIM-22 Token、SIM-25 技能调度、SIM-26 形态切换、SIM-27 死亡爆炸/分裂/召唤、SIM-28 敌人光环/区域伤害、SIM-29 恐惧/诱导/隐匿恢复/传送、SIM-31 投射物/回环、SIM-32 DP 经济与再部署、SIM-33 战斗结果统计、GEN-05 悬赏敌人、META-01 Match 状态机、META-02 策略指令、META-03 机变、META-04 悬赏/商店/战术决策、TEST-04 覆盖阈值。
+- ✅ Meta 与多人玩法：META-05..12/14、SIM-30/34/35/36 已完成；总进度 60/69。剩余 DATA-01/02 数据长尾、DATA-03/04 迁移、OBS-01/02 与 META-13/15/16。
 - 🟡 0.4.0 数据已接入读取与更新检查；技能/效果规则仍在按 0.3.3 引擎迁移，组队与真实规程房间流程未验证。
 
 验收：
@@ -110,9 +111,9 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 303 passed
+pytest: 319 passed
 ruff check: All checks passed
-ruff format --check: 156 files already formatted
+ruff format --check: 170 files already formatted
 mypy (simulator/data/meta modules): Success
 ```
 

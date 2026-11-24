@@ -2025,6 +2025,7 @@ class DeterministicBattleSimulator:
         *,
         seed: int = 0,
         hooks: HookBus | None = None,
+        shared_damage_sink: Callable[[str, float, str], None] | None = None,
     ) -> SimulationResult:
         bus = hooks or HookBus()
         all_states = [_make_operator_state(spec) for spec in scenario.operators]
@@ -3715,6 +3716,32 @@ class DeterministicBattleSimulator:
             target.hp -= applied
             damage_by_type[damage_type] = damage_by_type.get(damage_type, 0.0) + applied
             record_enemy_damage_taken(target, applied)
+            if applied > 0 and shared_damage_sink is not None:
+                if target.spec.shared_pool_id:
+                    shared_damage_sink(
+                        target.spec.shared_pool_id,
+                        applied,
+                        target.spec.owner_player_id or scenario.owner_player_id,
+                    )
+                if target.spec.part_of:
+                    shared_damage_sink(
+                        target.spec.part_of,
+                        applied * target.spec.damage_transfer_ratio,
+                        target.spec.owner_player_id or scenario.owner_player_id,
+                    )
+                    leader = next(
+                        (
+                            enemy
+                            for enemy in enemies
+                            if enemy.spec.enemy_id == target.spec.part_of and enemy.hp > 0
+                        ),
+                        None,
+                    )
+                    if leader is not None:
+                        leader.hp = max(
+                            0.0,
+                            leader.hp - applied * target.spec.damage_transfer_ratio,
+                        )
             combat_events.add(f"damage:{damage_type}")
             if source is not None:
                 record_token_damage(source, applied)
@@ -3782,6 +3809,19 @@ class DeterministicBattleSimulator:
                 damage_by_type.get(projectile.damage_type, 0.0) + applied
             )
             record_enemy_damage_taken(target, applied)
+            if applied > 0 and shared_damage_sink is not None:
+                if target.spec.shared_pool_id:
+                    shared_damage_sink(
+                        target.spec.shared_pool_id,
+                        applied,
+                        target.spec.owner_player_id or scenario.owner_player_id,
+                    )
+                if target.spec.part_of:
+                    shared_damage_sink(
+                        target.spec.part_of,
+                        applied * target.spec.damage_transfer_ratio,
+                        target.spec.owner_player_id or scenario.owner_player_id,
+                    )
             record_token_damage(source, applied)
             combat_events.add(f"damage:{projectile.damage_type}")
             bus.emit(
@@ -5605,6 +5645,33 @@ class DeterministicBattleSimulator:
                                 damage_by_type.get(hit_damage_type, 0.0) + applied
                             )
                             record_enemy_damage_taken(target, applied)
+                            if applied > 0 and shared_damage_sink is not None:
+                                if target.spec.shared_pool_id:
+                                    shared_damage_sink(
+                                        target.spec.shared_pool_id,
+                                        applied,
+                                        target.spec.owner_player_id or scenario.owner_player_id,
+                                    )
+                                if target.spec.part_of:
+                                    shared_damage_sink(
+                                        target.spec.part_of,
+                                        applied * target.spec.damage_transfer_ratio,
+                                        target.spec.owner_player_id or scenario.owner_player_id,
+                                    )
+                                    leader = next(
+                                        (
+                                            enemy
+                                            for enemy in enemies
+                                            if enemy.spec.enemy_id == target.spec.part_of
+                                            and enemy.hp > 0
+                                        ),
+                                        None,
+                                    )
+                                    if leader is not None:
+                                        leader.hp = max(
+                                            0.0,
+                                            leader.hp - applied * target.spec.damage_transfer_ratio,
+                                        )
                             record_token_damage(operator, applied)
                             apply_token_steal(operator, target)
                             combat_events.add(f"damage:{hit_damage_type}")

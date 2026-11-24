@@ -253,7 +253,7 @@ planner_mean_leaks: 0
 ## 9. 测试
 
 ```text
-303 passed
+319 passed
 ```
 
 覆盖：基本阻挡/击杀、block 容量导致漏怪、每回合生命损失封顶 10、无干员全漏、确定性重复结果、路径连续性、spawn 帧、帧顺序（spawn → DP → buff → enemy → ally → projectile → tick/release）、前摇帧对齐与中断、敌人索敌顺序（阻挡→taunt→最后部署）、敌方投射物命中、位移后静态地形回路径与下一帧阻挡、多地图官方/ fallback 路径、技能多目标/法术伤害/SP 充能、天赋/装备/盟约层数、装备自伤、真实 observation → 场景构建、真实数据回合倍率、DEF/RES 穿透/暴击/闪避/格挡、护盾与减伤、状态叠加/免疫/抵抗、元素 gauge/爆发/治疗、地图箱子/传送门、悬赏插入、Match 阶段/策略 draft/机变/悬赏/商店/战术决策。
@@ -262,6 +262,6 @@ planner_mean_leaks: 0
 
 1. 用 0.3.3 真实战斗的逐秒/逐单位数据校准技能开启时机与目标选择，缩小伤害结构误差。
 2. 逐个敌人校准技能/天赋（当前是通用数值模型，不是每个敌人的完整 AI）。
-3. 补齐 blower/mire/coldWind 持续地形、turret 攻击和特殊策略指令的战斗效果。
+3. 补齐 blower/mire/coldWind 持续地形、turret 攻击、DATA-01/02 长尾与部分特殊策略指令效果。
 4. 在 wave5 多路径/多干员场景上做 20–50 episode 稳定性评估。
 5. 误差达到门槛后，才把 Python core 接入训练奖励；之前继续用上游 JS sim。

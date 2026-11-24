@@ -266,6 +266,7 @@ def build_wave_scenario(
     match_seed: int | None = None,
     solo: bool = True,
     bounties: tuple[Bounty, ...] = (),
+    owner_player_id: str = "",
 ) -> SimScenario:
     data = load_stronghold_data(data_dir)
     resolved_mode = resolve_mode_id(data.config, mode_id, version=data.version)
@@ -340,6 +341,7 @@ def build_wave_scenario(
             SimEnemy(
                 enemy_id=key,
                 name=str(raw.get("name") or key),
+                owner_player_id=owner_player_id,
                 rank=str(raw.get("rank") or "NORMAL").upper(),
                 hp=float(stats.get("maxHp") or 1) * scale["hp"],
                 atk=float(stats.get("atk") or 0) * scale["atk"],
@@ -455,6 +457,7 @@ def build_wave_scenario(
             melee_deployable.append(key)
     return SimScenario(
         scenario_id=f"{wave_id}-{resolved_mode}-r{round_number}{seed_id}",
+        owner_player_id=owner_player_id,
         life=life,
         max_time_s=float(wave.get("maxPlayTime") or 60),
         operators=operators,

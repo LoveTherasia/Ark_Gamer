@@ -587,7 +587,7 @@
       "id": "SIM-30",
       "area": "sim",
       "title": "Boss 部件、伤害转移、共享血池、配对",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "L",
       "deps": [
@@ -596,7 +596,7 @@
         "SIM-34"
       ],
       "upstream": "SIM.md §1.2 leader parts；finalAssault.js",
-      "current": "Boss 只是普通敌人；没有部件、伤害转移、共享血池或配对。",
+      "current": "SimEnemy 增加 part_of/damage_transfer_ratio/shared_pool_id；部位伤害按比例转移给 leader 并写入共享 sink。BossPool 记录共享 HP 与 per-player damage；BossEncounter 提供配对/共享池/Boss 伤害汇总。",
       "acceptance": [
         "part 伤害按比例转移给 leader",
         "共享 Boss 血池与多玩家伤害汇总",
@@ -666,14 +666,14 @@
       "id": "SIM-34",
       "area": "sim",
       "title": "多玩家场地、所有权与 LP 归属",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "M",
       "deps": [
         "SIM-06"
       ],
       "upstream": "SIM.md §1.2 ownership；META.md §4",
-      "current": "单场景单场地；没有 player half、ownerPlayerId、leak attribution。",
+      "current": "SimScenario/SimEnemy 增加 owner_player_id；新增 MultiplayerRound/FieldSpec：左右半场、每位玩家独立场地、同一 composition 校验、leaks/LP 归属与 perfect/leaker 列表。",
       "acceptance": [
         "左右半场/配对场地",
         "敌人 ownerPlayerId 与漏怪归属",
@@ -685,7 +685,7 @@
       "id": "SIM-35",
       "area": "sim",
       "title": "联防（Unite）",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "M",
       "deps": [
@@ -693,7 +693,7 @@
         "META-01"
       ],
       "upstream": "META.md §4；unite.js",
-      "current": "没有联防计划、helper、漏怪分配。",
+      "current": "新增 plan_unite/run_unite：从 perfect 玩家选最多 2 名 helper、合并 helper 干员到 leaker 场地、运行联防并把损失归属 leaker；支持无 helper/无 leaker 空结果。",
       "acceptance": [
         "planUnite helper 选择",
         "联防波次生成",
@@ -705,7 +705,7 @@
       "id": "SIM-36",
       "area": "sim",
       "title": "Final Assault / Hidden Core",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "L",
       "deps": [
@@ -713,7 +713,7 @@
         "META-01"
       ],
       "upstream": "META.md §1；finalAssault.js",
-      "current": "没有最终攻势/隐秘核心流程。",
+      "current": "MatchSimulator 增加 FINAL_ASSAULT/HIDDEN_CORE：boss 模板、配对、共享 Boss HP、resolve_boss_damage/共享伤害、Overtime 每秒扣血、Hidden Core 条件与胜负/结算；BossEncounter 可独立运行。",
       "acceptance": [
         "Boss 配对、共享血池、加时",
         "Hidden Core 条件",
@@ -912,13 +912,13 @@
       "id": "META-05",
       "area": "meta",
       "title": "商店、金币、升级与刷新",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "XL",
       "deps": [
         "META-01"
       ],
-      "current": "Python 无经济；真实服务器 MCP 可执行购买。",
+      "current": "新增 meta.economy：官方 income 表、pending funds、商店槽位/等级、copy-weighted roll、价格、刷新、冻结、升级、购买/出售、hand_full 拒绝；MatchSimulator.start_round 自动发收入并 roll 商店。",
       "acceptance": [
         "收入/利息/临时金币",
         "刷新/冻结/升级/等级上限",
@@ -931,13 +931,13 @@
       "id": "META-06",
       "area": "meta",
       "title": "共享卡池、复制、合成、精锐化",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "L",
       "deps": [
         "META-05"
       ],
-      "current": "无卡池/合成。",
+      "current": "新增 SharedPool/SharedItemPool：按 tier 复制数、co-op 翻倍、copy-weighted roll、overdraw/debt、售出回池；Inventory 三合一自动精锐化，精锐占 3 份池。",
       "acceptance": [
         "SharedPool 复制计数",
         "三合一/精锐化",
@@ -950,13 +950,13 @@
       "id": "META-07",
       "area": "meta",
       "title": "手牌、备战席、装备区、溢出区",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "L",
       "deps": [
         "META-05"
       ],
-      "current": "只有 observation 字段映射，没有库存模型。",
+      "current": "新增 Inventory：10 格手牌、5 格装备区、8 格 board、溢出 temp 与 due 时间；支持 add/remove/find、board/hand 移动、equip/unequip、temp 到期清理和空间不足拒绝。",
       "acceptance": [
         "10 手牌 + 装备区 5 格（规程）",
         "溢出/temp 截止时间",
@@ -969,13 +969,13 @@
       "id": "META-08",
       "area": "meta",
       "title": "盟约层数、计数、灰禁与分组",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "L",
       "deps": [
         "META-05"
       ],
-      "current": "只读取 bond active/layers 字段；没有计数/激活/灰禁逻辑。",
+      "current": "新增 BondSystem：BOARD/BOARD_AND_DECK/BOARD_ALL_CHESS 计数、threshold tier、deputy 变体、mani 调和 +1、layers cap、mode inactive/off、banned chess、规程 core 分组与二选一。",
       "acceptance": [
         "bondsMeta 计数模式",
         "层数/激活/阈值",
@@ -988,13 +988,13 @@
       "id": "META-09",
       "area": "meta",
       "title": "装备效果、消耗、退回与合成",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "M",
       "deps": [
         "META-07"
       ],
-      "current": "只解析装备数值效果；没有穿戴/消耗/退回/合成。",
+      "current": "新增 EquipmentSystem：装备穿戴/卸下、consume_on_equip（金币/盟约层数）、退回整备区、两件同名装备合并为 golden；装备槽容量校验。",
       "acceptance": [
         "装备槽与目标校验",
         "consume_on_equip",
@@ -1007,14 +1007,14 @@
       "id": "META-10",
       "area": "meta",
       "title": "干员持有、潜能、练度、模组、自选编队",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "L",
       "deps": [
         "META-05",
         "META-08"
       ],
-      "current": "真实 observation 有 loadout 字段，Python 没有本局持有/潜能/练度状态机。",
+      "current": "新增 Roster/OwnedOperator：技能与模组选择、等级/潜能、自选 tier 名额、被禁盟约过滤、bring_set；MatchSimulator.recruit_operator/select_* 接入。",
       "acceptance": [
         "技能/模组选择",
         "潜能/练度应用",
@@ -1027,13 +1027,13 @@
       "id": "META-11",
       "area": "meta",
       "title": "奖励、评分、奖杯、标题",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "M",
       "deps": [
         "META-01"
       ],
-      "current": "无评分/结算。",
+      "current": "新增 results：per-player rank、roundsPassed、victory、title 贪心分配、trophies、reward、score 字段；MatchSimulator.finish 生成完整结算。",
       "acceptance": [
         "roundsPassed/奖励",
         "titleRule",
@@ -1046,14 +1046,14 @@
       "id": "META-12",
       "area": "meta",
       "title": "m.result 结算与 replay",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "M",
       "deps": [
         "META-11",
         "SIM-33"
       ],
-      "current": "Python 只消费真实 battle.lastResult，不构建 m.result。",
+      "current": "新增 ReplayRecorder 与 build_match_result：m.result 字段 seed/version/mode/stage/boss/victory/roundsPassed/hidden/players/replay；每 3 tick 记录快照帧，Finish 输出。",
       "acceptance": [
         "seed/version/stage/boss/players 行",
         "victory/roundsPassed",
@@ -1085,13 +1085,13 @@
       "id": "META-14",
       "area": "meta",
       "title": "多人房间、座位、版本切换",
-      "status": "missing",
+      "status": "done",
       "priority": "P2",
       "size": "XL",
       "deps": [
         "META-01"
       ],
-      "current": "sandbox adapter 可建房，但 Python 无房间模型。",
+      "current": "新增 RoomManager/Room/Seat：创建、加入、观战、准备、开始、版本投票、断线重连窗口、public 快照；MatchSimulator.from_room 从房间生成对局。",
       "acceptance": [
         "座位/准备/开始",
         "版本投票",

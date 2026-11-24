@@ -508,6 +508,7 @@ class SimEnemyTeleport(SchemaModel):
 class SimEnemy(SchemaModel):
     enemy_id: str = Field(min_length=1)
     name: str = ""
+    owner_player_id: str = ""
     rank: str = "NORMAL"
     hp: float = Field(gt=0)
     atk: float = Field(default=0, ge=0)
@@ -543,6 +544,9 @@ class SimEnemy(SchemaModel):
     apply_way: str = "MELEE"
     damage_type: str = "phys"
     damage_cap: float = Field(default=0.0, ge=0)
+    part_of: str = ""
+    damage_transfer_ratio: float = Field(default=1.0, ge=0, le=1)
+    shared_pool_id: str = ""
     status_resist: float = Field(default=0.0, ge=0, le=1)
     status_immunities: list[str] = Field(default_factory=list)
     stealth_duration: float = Field(default=0.0, ge=0)
@@ -573,6 +577,7 @@ class SimEnemy(SchemaModel):
 
 class SimScenario(SchemaModel):
     scenario_id: str = Field(min_length=1)
+    owner_player_id: str = ""
     life: int = Field(default=1, ge=1)
     max_time_s: float = Field(default=60.0, gt=0)
     # Official battle time unit: one frame = 1/30 game second.

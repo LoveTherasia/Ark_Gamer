@@ -209,3 +209,49 @@ def test_personal_bounty_choice() -> None:
     assert pending is not None
     assert match.pick_personal_choice("p1", 0, str(pending["id"]))
     assert match.player("p1").bounties
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_boss_round_shared_pool_and_hidden_core() -> None:
+    data = load_stronghold_data(ACT3_DATA)
+    match = MatchSimulator(data, seed=12, players=[MatchPlayer("p1")])
+    match.start()
+    match.confirm_info("p1")
+    match.finish_band_draft()
+    match.after_battle_check()
+    player = match.player("p1")
+    player.lp = 28
+    match.start_round(match.boss_round)
+    assert match.phase in {MatchPhase.FINAL_ASSAULT, MatchPhase.HIDDEN_CORE}
+    assert match.boss_max > 0
+    assert match.boss_pairs
+    match.after_round_start()
+    assert match.phase is MatchPhase.PREP
+    match.set_ready("p1")
+    assert match.phase is MatchPhase.COMBAT
+    applied = match.resolve_boss_damage("p1", match.boss_hp)
+    assert applied > 0
+    assert match.boss_hp == 0
+    match.resolve_combat([])
+    assert match.phase is MatchPhase.SETTLE
+    match.after_settle()
+    assert match.phase in {MatchPhase.RESULT, MatchPhase.HIDDEN_CORE}
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_match_from_room_and_disabled_bonds() -> None:
+    data = load_stronghold_data(ACT3_DATA)
+    from ark_gamer.meta.rooms import RoomManager
+
+    manager = RoomManager()
+    room = manager.create("host", version="act3autochess@V3_1")
+    assert manager.join(room.room_id, "p2")
+    assert room.set_ready("host") and room.set_ready("p2") and room.start()
+    match = MatchSimulator.from_room(data, room)
+    assert [player.player_id for player in match.players] == ["host", "p2"]
+    draw = match.draw_disabled_bonds()
+    assert "drawn" in draw
+    assert match.disabled_bonds == set(draw["drawn"])
+    if match.bond_groups:
+        assert match.pick_bond_group(0)
+        assert match.disabled_bonds == set(match.bond_groups[0])

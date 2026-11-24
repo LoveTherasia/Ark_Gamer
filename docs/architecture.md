@@ -70,6 +70,18 @@ cli ──► sandbox ──► schemas
 | `simulator/battle_grid.py` | stages.json 地形、可部署/可通行、官方 groundPaths + SPFA fallback | 可用（基础） |
 | `simulator/professions.py` | 子职业特质表：62 个 subProfession，含对空/地面、溅射、治疗、自愈、闪避等 | 可用（长尾 partial） |
 | `simulator/hooks.py` | 战斗 Hook Bus（优先级/取消/payload/owner） | 可用 |
+| `simulator/multiplayer.py` | 多玩家场地、左右半场、共享 composition、LP/漏怪归属 | 可用 |
+| `simulator/unite.py` | 联防 helper 选择、合并场地、损失归属 | 可用（简化放置） |
+| `simulator/boss.py` | Boss 部件、共享血池、配对、Final Assault 场地 | 可用（模板对拍待补） |
+| `meta/match.py` | Match 状态机、计时器、draft、房间对局、Boss/Overtime | 可用 |
+| `meta/economy.py` | 收入、pending funds、商店、刷新/冻结/升级/买卖 | 可用 |
+| `meta/pool.py` | 共享干员池、装备池、copy-weighted roll、债务 | 可用 |
+| `meta/inventory.py` | 手牌/装备区/board/temp、合成与溢出 | 可用 |
+| `meta/bonds.py` | 盟约计数、tier、layers、灰禁/分组 | 可用 |
+| `meta/loadout.py` | 干员持有、技能/模组、潜能/等级、自选名额 | 可用 |
+| `meta/items.py` | 装备穿戴、consume_on_equip、退回、合成 | 可用 |
+| `meta/results.py` | m.result、rank、title/trophy/reward、replay | 可用 |
+| `meta/rooms.py` | 房间、座位、准备、观战、版本投票、重连 | 可用（无网络层） |
 | `simulator/kits.py` | 干员 Kit 注册表（按 charId）：天赋/技能/攻击 proc | 首批 14 个 |
 | `simulator/token_spawns.py` | 技能召唤物规则：skill_start/skill_end/attack、位置与真实 token 属性 | 5 个示例 |
 | `training/bandit.py` | 动作类型奖励加权策略 | smoke test |
