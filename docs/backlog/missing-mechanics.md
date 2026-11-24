@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 30，partial 8，blocked 1，done 30
+- 状态：missing 30，partial 7，blocked 1，done 31
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -463,11 +463,11 @@ python scripts/backlog.py render
     - [ ] 区域伤害进入护盾/受击 SP/统计
     - [ ] 区域选择遵守 SIM-08
 
-- [ ] **SIM-29 — 恐惧/诱导移动、隐匿恢复、自缚/传送**
-  - 状态：`partial` · 优先级：`P1` · 规模：`M` · 领域：`sim`
+- [x] **SIM-29 — 恐惧/诱导移动、隐匿恢复、自缚/传送**
+  - 状态：`done` · 优先级：`P1` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-13`, `SIM-03`
   - 上游依据：SIM.md §1.2 fear/attract/stealth restore
-  - 当前状态：fear 只停止行动；没有逃跑路径/诱导移动；隐匿不存在。
+  - 当前状态：fear 会按可达邻格四散移动并在结束后回路径；attract 记录施法者位置并移动到目标点，控制状态可打断；stealth 在阻挡结束后按 stealth_restore（默认 3 秒）恢复；SimEnemyTeleport 支持在指定时间传送到目标格、等待隐藏后恢复移动，并写入 enemy:teleport。真实 route steps 的自动解析仍是长尾。
   - 验收：
     - [ ] 恐惧逃离路线与可达地块选择
     - [ ] 诱导移动到目标点并可被打断

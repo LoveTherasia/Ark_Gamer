@@ -399,6 +399,12 @@ class SimEnemyAura(SchemaModel):
     affects_stealth: bool = True
 
 
+class SimEnemyTeleport(SchemaModel):
+    at_s: float = Field(default=0.0, ge=0)
+    wait_s: float = Field(default=0.0, ge=0)
+    to: GridPosition
+
+
 class SimEnemy(SchemaModel):
     enemy_id: str = Field(min_length=1)
     name: str = ""
@@ -424,6 +430,7 @@ class SimEnemy(SchemaModel):
     status_resist: float = Field(default=0.0, ge=0, le=1)
     status_immunities: list[str] = Field(default_factory=list)
     stealth_duration: float = Field(default=0.0, ge=0)
+    stealth_restore: float = Field(default=3.0, ge=0)
     flying: bool = False
     channel_duration: float = Field(default=0.0, ge=0)
     spawn_at_s: float = Field(default=0, ge=0)
@@ -437,6 +444,7 @@ class SimEnemy(SchemaModel):
     death_explosion: SimEnemyDeathExplosion | None = None
     death_spawns: list[SimEnemyDeathSpawn] = Field(default_factory=list)
     aura: SimEnemyAura | None = None
+    teleports: list[SimEnemyTeleport] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _path_is_contiguous(self) -> SimEnemy:

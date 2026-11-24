@@ -216,6 +216,16 @@ class _EnemyState:
     freeze_until: float = -1.0
     sleep_until: float = -1.0
     fear_until: float = -1.0
+    fear_source_row: float = -1.0
+    fear_source_col: float = -1.0
+    fear_target_row: float = -1.0
+    fear_target_col: float = -1.0
+    fear_next_decision: float = 0.0
+    attract_until: float = -1.0
+    attract_row: float = -1.0
+    attract_col: float = -1.0
+    hidden_until: float = -1.0
+    teleport_index: int = 0
     silence_until: float = -1.0
     disarm_until: float = -1.0
     stealth_until: float = -1.0
@@ -448,7 +458,11 @@ def _enemy_hidden_from_targeting(
 ) -> bool:
     if enemy.blocked_by is operator:
         return False
-    return time_s + 1e-9 < enemy.stealth_until or time_s + 1e-9 < enemy.camou_until
+    return (
+        time_s + 1e-9 < enemy.stealth_until
+        or time_s + 1e-9 < enemy.camou_until
+        or time_s + 1e-9 < enemy.hidden_until
+    )
 
 
 def _enemy_damage_scale(enemy: _EnemyState, time_s: float) -> float:
@@ -848,6 +862,18 @@ def _enemy_disabled(state: _EnemyState, time_s: float) -> bool:
         or time_s + 1e-9 < state.fear_until
         or time_s + 1e-9 < state.levitate_until
         or time_s + 1e-9 < state.unbalance_until
+        or time_s + 1e-9 < state.hidden_until
+    )
+
+
+def _enemy_hard_disabled(state: _EnemyState, time_s: float) -> bool:
+    return (
+        time_s + 1e-9 < state.stun_until
+        or time_s + 1e-9 < state.freeze_until
+        or time_s + 1e-9 < state.sleep_until
+        or time_s + 1e-9 < state.levitate_until
+        or time_s + 1e-9 < state.unbalance_until
+        or time_s + 1e-9 < state.hidden_until
     )
 
 
@@ -865,6 +891,8 @@ def _enemy_keeps_block(state: _EnemyState, time_s: float) -> bool:
         time_s + 1e-9 < state.sleep_until
         or time_s + 1e-9 < state.fear_until
         or time_s + 1e-9 < state.levitate_until
+        or time_s + 1e-9 < state.attract_until
+        or time_s + 1e-9 < state.hidden_until
     )
 
 
@@ -994,6 +1022,7 @@ def _apply_status(
     time_s: float,
     rng: random.Random,
     events: set[str],
+    source: _OperatorState | None = None,
 ) -> None:
     if status.duration <= 0 or rng.random() >= max(0.0, min(1.0, status.chance)):
         return
@@ -1016,6 +1045,18 @@ def _apply_status(
         target.sleep_until = max(target.sleep_until, time_s + duration)
     elif key == "fear":
         target.fear_until = max(target.fear_until, time_s + duration)
+        if source is not None:
+            target.fear_source_row = source.spec.position.row
+            target.fear_source_col = source.spec.position.col
+        target.fear_next_decision = time_s
+    elif key == "attract":
+        target.attract_until = max(target.attract_until, time_s + duration)
+        if source is not None:
+            target.attract_row = source.spec.position.row
+            target.attract_col = source.spec.position.col
+        else:
+            target.attract_row = target.row
+            target.attract_col = target.col
     elif key == "disarm":
         target.disarm_until = max(target.disarm_until, time_s + duration)
     elif key == "cold":
@@ -1046,8 +1087,6 @@ def _apply_status(
     elif key == "fragile":
         target.fragile_scale = max(target.fragile_scale, status.value or 0.3)
         target.fragile_until = max(target.fragile_until, time_s + duration)
-    elif key == "attract":
-        target.bind_until = max(target.bind_until, time_s + duration)
     else:
         return
     events.add(f"status:{key}")
@@ -1591,6 +1630,11 @@ class DeterministicBattleSimulator:
             if blocker is not None and enemy in blocker.blocked:
                 blocker.blocked.remove(enemy)
             enemy.blocked_by = None
+            if enemy.stealth_until > time_s_state[0]:
+                enemy.stealth_until = max(
+                    enemy.stealth_until,
+                    time_s_state[0] + frame_seconds(enemy.spec.stealth_restore),
+                )
 
         def terrain_passable(row: int, col: int, flying: bool) -> bool:
             terrain = scenario.terrain
@@ -3092,6 +3136,7 @@ class DeterministicBattleSimulator:
                             time_s_state[0],
                             rng,
                             combat_events,
+                            source,
                         )
                     if talent.skill_start_damage_scale > 0:
                         damage_enemy(
@@ -3319,6 +3364,24 @@ class DeterministicBattleSimulator:
                         redeploy_action.position,
                         time_s,
                     )
+            for enemy in list(enemies):
+                if enemy.teleport_index >= len(enemy.spec.teleports):
+                    continue
+                teleport = enemy.spec.teleports[enemy.teleport_index]
+                if time_s + 1e-9 < teleport.at_s:
+                    continue
+                release(enemy)
+                enemy.row = float(teleport.to.row)
+                enemy.col = float(teleport.to.col)
+                enemy.progress = float(nearest_path_index(enemy))
+                enemy.off_path = True
+                enemy.repath.clear()
+                enemy.repath_index = 0
+                enemy.repath_failed = False
+                enemy.hidden_until = time_s + frame_seconds(teleport.wait_s)
+                enemy.teleport_index += 1
+                combat_events.add(f"enemy:teleport:{enemy.spec.enemy_id}")
+                bus.emit("enemy_teleport", enemy=enemy)
             for operator in list(operators):
                 if operator.spec.is_token or operator.summon_ready_done:
                     continue
@@ -3681,6 +3744,7 @@ class DeterministicBattleSimulator:
                                 time_s,
                                 rng,
                                 combat_events,
+                                zone.source,
                             )
                     if zone.regen_ratio > 0:
                         for ally in operators:
@@ -3744,9 +3808,73 @@ class DeterministicBattleSimulator:
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
                     continue
-                if enemy.blocked_by is not None or enemy.pending_target is not None:
+                if _enemy_hard_disabled(enemy, time_s):
                     continue
-                if _enemy_disabled(enemy, time_s):
+                step = enemy.speed * _enemy_move_multiplier(enemy, time_s) * dt
+                if time_s + 1e-9 < enemy.fear_until:
+                    if not enemy.off_path:
+                        enemy.off_path = True
+                        enemy.progress = float(nearest_path_index(enemy))
+                        enemy.repath.clear()
+                        enemy.repath_index = 0
+                    if time_s + 1e-9 >= enemy.fear_next_decision:
+                        base_row = round(enemy.row)
+                        base_col = round(enemy.col)
+                        fear_candidates: list[tuple[int, int]] = []
+                        for d_row, d_col in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+                            row = base_row + d_row
+                            col = base_col + d_col
+                            if terrain_passable(row, col, enemy.spec.flying):
+                                fear_candidates.append((row, col))
+                        if fear_candidates:
+                            if enemy.fear_source_row >= 0:
+                                fear_candidates.sort(
+                                    key=lambda point: (
+                                        -math.hypot(
+                                            point[0] - enemy.fear_source_row,
+                                            point[1] - enemy.fear_source_col,
+                                        )
+                                    )
+                                )
+                                fear_target = fear_candidates[0]
+                            else:
+                                fear_target = rng.choice(fear_candidates)
+                            enemy.fear_target_row = float(fear_target[0])
+                            enemy.fear_target_col = float(fear_target[1])
+                        enemy.fear_next_decision = time_s + 0.2
+                    if enemy.fear_target_row >= 0 and enemy.fear_target_col >= 0:
+                        delta_row = enemy.fear_target_row - enemy.row
+                        delta_col = enemy.fear_target_col - enemy.col
+                        distance = math.hypot(delta_row, delta_col)
+                        if distance <= max(step, 1e-6):
+                            enemy.row = enemy.fear_target_row
+                            enemy.col = enemy.fear_target_col
+                            enemy.fear_target_row = -1.0
+                            enemy.fear_target_col = -1.0
+                        else:
+                            enemy.row += delta_row / distance * step
+                            enemy.col += delta_col / distance * step
+                    combat_events.add("enemy:fear-move")
+                    continue
+                if time_s + 1e-9 < enemy.attract_until:
+                    if not enemy.off_path:
+                        enemy.off_path = True
+                        enemy.progress = float(nearest_path_index(enemy))
+                        enemy.repath.clear()
+                        enemy.repath_index = 0
+                    delta_row = enemy.attract_row - enemy.row
+                    delta_col = enemy.attract_col - enemy.col
+                    distance = math.hypot(delta_row, delta_col)
+                    if distance > 1e-6:
+                        if distance <= max(step, 1e-6):
+                            enemy.row = enemy.attract_row
+                            enemy.col = enemy.attract_col
+                        else:
+                            enemy.row += delta_row / distance * step
+                            enemy.col += delta_col / distance * step
+                    combat_events.add("enemy:attract-move")
+                    continue
+                if enemy.blocked_by is not None or enemy.pending_target is not None:
                     continue
                 if time_s + 1e-9 < enemy.bind_until:
                     continue
@@ -3759,7 +3887,6 @@ class DeterministicBattleSimulator:
                 ):
                     continue
                 path_end = len(enemy.spec.path) - 1
-                step = enemy.speed * _enemy_move_multiplier(enemy, time_s) * dt
                 if enemy.off_path:
                     target_index = min(int(enemy.progress) + 1, path_end)
                     path_target = enemy.spec.path[target_index]
@@ -4316,6 +4443,9 @@ class DeterministicBattleSimulator:
                                         target.fear_until,
                                         time_s + skill.fear_duration,
                                     )
+                                    target.fear_source_row = operator.spec.position.row
+                                    target.fear_source_col = operator.spec.position.col
+                                    target.fear_next_decision = time_s
                                     combat_events.add("status:fear")
                                 if skill.slow_duration > 0 and rng.random() < skill.stun_prob:
                                     _apply_slow(
@@ -4367,7 +4497,7 @@ class DeterministicBattleSimulator:
                                 )
                         if skill_kit is not None:
                             for status in skill_kit.on_hit:
-                                _apply_status(target, status, time_s, rng, combat_events)
+                                _apply_status(target, status, time_s, rng, combat_events, operator)
                             if skill_kit.debuff is not None:
                                 _apply_enemy_debuff(
                                     target,
@@ -4378,7 +4508,7 @@ class DeterministicBattleSimulator:
                                 )
                         if talent is not None:
                             for status in talent.on_hit:
-                                _apply_status(target, status, time_s, rng, combat_events)
+                                _apply_status(target, status, time_s, rng, combat_events, operator)
                             if talent.on_hit_dot is not None:
                                 _apply_dot(target, talent.on_hit_dot, operator, time_s)
                                 combat_events.add("dot:applied")

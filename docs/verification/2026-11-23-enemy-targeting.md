@@ -58,9 +58,9 @@ distance(enemy body, operator tile) <= rangeRadius + 0.25
 ## 4. 验证
 
 ```text
-pytest: 261 passed
+pytest: 262 passed
 ruff check: All checks passed
-ruff format --check: 143 files already formatted
+ruff format --check: 144 files already formatted
 mypy simulator/data: Success
 ```
 
@@ -68,7 +68,7 @@ mypy simulator/data: Success
 
 ```text
 真实生命 28：rounds_played=12 life_remaining=0
-压力生命 999：rounds_played=14 life_remaining=951
+压力生命 999：rounds_played=14 life_remaining=953
 ```
 
 新增测试：

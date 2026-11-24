@@ -567,7 +567,7 @@
       "id": "SIM-29",
       "area": "sim",
       "title": "恐惧/诱导移动、隐匿恢复、自缚/传送",
-      "status": "partial",
+      "status": "done",
       "priority": "P1",
       "size": "M",
       "deps": [
@@ -575,7 +575,7 @@
         "SIM-03"
       ],
       "upstream": "SIM.md §1.2 fear/attract/stealth restore",
-      "current": "fear 只停止行动；没有逃跑路径/诱导移动；隐匿不存在。",
+      "current": "fear 会按可达邻格四散移动并在结束后回路径；attract 记录施法者位置并移动到目标点，控制状态可打断；stealth 在阻挡结束后按 stealth_restore（默认 3 秒）恢复；SimEnemyTeleport 支持在指定时间传送到目标格、等待隐藏后恢复移动，并写入 enemy:teleport。真实 route steps 的自动解析仍是长尾。",
       "acceptance": [
         "恐惧逃离路线与可达地块选择",
         "诱导移动到目标点并可被打断",

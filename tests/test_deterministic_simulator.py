@@ -13,10 +13,12 @@ from ark_gamer.simulator.scenario import (
     SimEnemyDeathSpawn,
     SimEnemyRebirth,
     SimEnemySkill,
+    SimEnemyTeleport,
     SimOperator,
     SimRedeployAction,
     SimRetreatAction,
     SimScenario,
+    SimSkill,
 )
 
 
@@ -444,7 +446,7 @@ def test_status_catalog_has_minimal_behavior() -> None:
         "invulnerable": "invulnerable_until",
         "levitate": "levitate_until",
         "groundbind": "groundbind_until",
-        "attract": "bind_until",
+        "attract": "attract_until",
         "taunt": "taunt_until",
         "weaken": "atk_debuff_until",
         "fragile": "fragile_until",
@@ -805,6 +807,179 @@ def test_economy_retreat_and_redeploy() -> None:
     assert result.dp_spent == pytest.approx(22)
     assert result.dp_refunded == pytest.approx(5)
     assert result.dp_final == pytest.approx(3)
+
+
+def test_fear_makes_enemy_move_off_path() -> None:
+    operator = _operator(hp=1000, atk=10, block=1, col=1, interval=100)
+    operator.skills = [
+        SimSkill(
+            skill_id="fear",
+            name="fear",
+            duration=0,
+            sp_cost=0,
+            init_sp=0,
+            sp_type="INCREASE_WITH_TIME",
+            runtime_kind="instant",
+            fear_duration=0.5,
+            active=True,
+        )
+    ]
+    enemy = _enemy(
+        hp=1000,
+        speed=1.0,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    scenario = SimScenario(
+        scenario_id="fear-move",
+        life=5,
+        max_time_s=0.5,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "status:fear" in result.applied_effects
+    assert "enemy:fear-move" in result.applied_effects
+
+
+def test_attract_status_records_source_point() -> None:
+    import random
+
+    from ark_gamer.simulator.deterministic import _apply_status, _make_enemy_state
+    from ark_gamer.simulator.kits import OnHitStatus
+
+    enemy = _make_enemy_state(_enemy(hp=1000, speed=0), 0.0)
+    events: set[str] = set()
+    _apply_status(
+        enemy,
+        OnHitStatus(key="attract", duration=1.0),
+        0.0,
+        random.Random(0),
+        events,
+    )
+    assert "status:attract" in events
+    assert enemy.attract_until > 0
+
+
+def test_enemy_teleport_hides_and_reappears() -> None:
+    enemy = _enemy(
+        hp=1000,
+        speed=0,
+        enemy_id="teleporter",
+        path=[GridPosition(row=0, col=1), GridPosition(row=0, col=2)],
+    )
+    enemy.teleports = [
+        SimEnemyTeleport(
+            at_s=0.1,
+            wait_s=0.2,
+            to=GridPosition(row=0, col=3),
+        )
+    ]
+    scenario = SimScenario(
+        scenario_id="teleport",
+        life=5,
+        max_time_s=0.4,
+        operators=[],
+        enemies=[enemy],
+    )
+    positions: dict[float, tuple[float, float]] = {}
+    bus = HookBus()
+
+    def on_tick(event) -> None:
+        if event["enemies"]:
+            state = event["enemies"][0]
+            positions[round(event["time"], 3)] = (state.row, state.col)
+
+    bus.on("tick", on_tick)
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert "enemy:teleport:teleporter" in result.applied_effects
+    assert positions[0.2] == (0.0, 3.0)
+    assert positions[0.4] == (0.0, 3.0)
+
+
+def test_attract_moves_enemy_toward_source() -> None:
+    import random
+
+    from ark_gamer.simulator.deterministic import _apply_status
+    from ark_gamer.simulator.kits import OnHitStatus
+
+    operator = _operator(hp=1000, atk=0, block=0, col=1, interval=100)
+    enemy = _enemy(
+        hp=1000,
+        speed=1.0,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)],
+    )
+    scenario = SimScenario(
+        scenario_id="attract-move",
+        life=5,
+        max_time_s=0.3,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    bus = HookBus()
+
+    def on_tick(event) -> None:
+        if event["time"] == 0.0 and event["enemies"] and event["operators"]:
+            _apply_status(
+                event["enemies"][0],
+                OnHitStatus(key="attract", duration=1.0),
+                0.0,
+                random.Random(0),
+                set(),
+                event["operators"][0],
+            )
+
+    bus.on("tick", on_tick)
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert "enemy:attract-move" in result.applied_effects
+
+
+def test_stealth_restore_after_block_ends() -> None:
+    import random
+
+    from ark_gamer.simulator.deterministic import _apply_status
+    from ark_gamer.simulator.kits import OnHitStatus
+
+    operator = _operator(hp=1000, atk=0, block=1, col=1, interval=100)
+    operator.block_radius_scale = 1.5
+    enemy = _enemy(
+        hp=1000,
+        speed=0,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    scenario = SimScenario(
+        scenario_id="stealth-restore",
+        life=5,
+        max_time_s=0.3,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    restored: list[float] = []
+    bus = HookBus()
+
+    def on_tick(event) -> None:
+        if event["time"] == 0.0 and event["enemies"]:
+            target = event["enemies"][0]
+            _apply_status(
+                target,
+                OnHitStatus(key="stealth", duration=0.1),
+                0.0,
+                random.Random(0),
+                set(),
+            )
+            _apply_status(
+                target,
+                OnHitStatus(key="sleep", duration=0.1),
+                0.0,
+                random.Random(0),
+                set(),
+            )
+        if event["time"] >= 0.1 and event["enemies"]:
+            restored.append(event["enemies"][0].stealth_until)
+
+    bus.on("tick", on_tick)
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert restored
+    assert restored[-1] > 3.0
 
 
 def test_default_tick_is_one_thirtieth() -> None:
