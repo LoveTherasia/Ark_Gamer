@@ -4,7 +4,14 @@ import pytest
 
 from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
-from ark_gamer.simulator.effects import bond_effect, enemy_death_effects, skill_from_record
+from ark_gamer.simulator.effects import (
+    bond_effect,
+    bond_global_effects,
+    enemy_death_effects,
+    kjerag_giant_spawn,
+    skill_from_record,
+    ursus_bond_spec,
+)
 from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.scenario import (
     SimEffect,
@@ -12,6 +19,7 @@ from ark_gamer.simulator.scenario import (
     SimEnemyDeathSpawn,
     SimEnemySkill,
     SimOperator,
+    SimSargonBond,
     SimScenario,
     SimSkill,
 )
@@ -517,7 +525,11 @@ def test_bond_effect_gates_tier_two_and_layer_milestones() -> None:
     low = bond_effect(raid, layers=49, active=True, count=2)
     assert low is not None and "attack_speed" not in low.bb
     high = bond_effect(raid, layers=50, active=True, count=2)
-    assert high is not None and high.bb["attack_speed"] == 50
+    assert high is not None
+    globals_low = bond_global_effects(raid, layers=49, active=True)
+    globals_high = bond_global_effects(raid, layers=50, active=True)
+    assert globals_low == []
+    assert globals_high and globals_high[0].bb["attack_speed"] == 50
 
     stead = bond_effect(
         {"bondId": "steadShip", "thresholds": [3], "bb": {"base_max_hp": 0.1}},
@@ -650,3 +662,120 @@ def test_sunt_bond_applies_atk_to_golden_scope() -> None:
     spec.bonds.append(sunt)
     state = _make_operator_state(spec)
     assert state.atk == pytest.approx(130.0)
+
+
+def test_sargon_bond_periodic_tile() -> None:
+    operator = _operator(atk=0, interval=100)
+    enemy = _enemy(hp=10000, defense=0)
+    scenario = SimScenario(
+        scenario_id="sargon-bond",
+        life=5,
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=6,
+        sargon_bond=SimSargonBond(
+            member_ids=["op"],
+            layers=0,
+            slow_base=0.2,
+            slow_max=0.6,
+            magic_interval=1,
+            magic_base=100,
+            bind_duration=1,
+        ),
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "bond:sargon:slow" in result.events
+    assert "bond:sargon:magic" in result.events
+    assert result.damage_by_type.get("arts", 0) > 0
+
+
+def test_kjerag_giant_spawn_scales_with_layers() -> None:
+    spawn = kjerag_giant_spawn(
+        {
+            "enemy_9024_acsgnt": {
+                "name": "巨像",
+                "stats": {"maxHp": 1000, "atk": 100, "def": 10, "res": 20, "bat": 1.5},
+                "talents": {
+                    "bb": {
+                        "BondBuff.stackStep": 3,
+                        "BondBuff.base_atk": 0.5,
+                        "BondBuff.attack_per_stack": 0.01,
+                        "BondBuff.base_max_hp": 0,
+                        "BondBuff.max_hp_per_stack": 0.02,
+                        "BlockEnemy.block_cnt": 3,
+                    }
+                },
+            }
+        },
+        layers=30,
+    )
+    assert spawn is not None
+    assert spawn.hp == pytest.approx(1200.0)
+    assert spawn.atk == pytest.approx(160.0)
+    assert spawn.block == 3
+
+
+def test_ursus_temp_layers_grow_after_kill() -> None:
+    from ark_gamer.simulator.scenario import SimUrsusBond
+
+    bus = HookBus()
+    seen: list[float] = []
+
+    def _capture(event) -> None:
+        if event.get("time", 0.0) < 0.2:
+            return
+        operators = event.get("operators") or []
+        if operators:
+            seen.append(float(operators[0].atk))
+
+    bus.on("tick", _capture)
+    operator = _operator(atk=100, interval=0.1)
+    enemy = _enemy(hp=50, defense=0)
+    survivor = _enemy(hp=100000, defense=0)
+    survivor.enemy_id = "survivor"
+    scenario = SimScenario(
+        scenario_id="ursus-temp",
+        life=5,
+        operators=[operator],
+        enemies=[enemy, survivor],
+        max_time_s=1,
+        ursus_bond=SimUrsusBond(
+            member_ids=["op"],
+            layers=0,
+            atk_base=0.35,
+            hp_base=0.1,
+            atk_per_stack=0.0075,
+            hp_per_stack=0.003,
+            temp_layers=2,
+            power_temp_layers=4,
+        ),
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert seen
+    assert seen[-1] > 100.5
+    assert "bond:ursus:temp" in result.events
+
+
+def test_ursus_spec_reads_temp_keys() -> None:
+    spec = ursus_bond_spec(
+        {
+            "bondId": "ursusShip",
+            "bb": {
+                "power_bond_char_cnt": 6,
+                "temp_bond_stack_cnt": 2,
+                "temp_bond_stack_cnt[power]": 4,
+                "atk_base": 0.35,
+                "atk_per_stack": 0.0075,
+                "hp_base": 0.1,
+                "hp_per_stack": 0.003,
+            },
+        },
+        member_ids=["op"],
+        layers=12,
+        count=6,
+    )
+    assert spec is not None
+    assert spec.power is True
+    assert spec.temp_layers == 2
+    assert spec.power_temp_layers == 4
+    assert spec.atk_per_stack == pytest.approx(0.0075)

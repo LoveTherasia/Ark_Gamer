@@ -263,11 +263,11 @@ python scripts/backlog.py render
     - [ ] replacedCount float32/banker rounding
     - [ ] timing 重算并保持窗口
 
-- [ ] **DATA-01 — 剩余 blackboard 长尾（820 unsupported / 2014 条）**
+- [ ] **DATA-01 — 剩余 blackboard 长尾（797 unsupported / 1986 条）**
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：supported 308 键/2287 条；partial 181 键/1216 条；unsupported 820 键/2014 条。已实现策略经济钩子、元素损伤附着、敌人死亡分裂/爆炸，以及盟约休整期钩子（助力加层、远见层数资金与永久折扣、奇迹免费刷新/强制商店等级）、盟约上下阶门槛（power_bond_char_cnt）、维多利亚装备攻击、精准穿透、突击层数攻速、苏特精英（金色）攻击、迅捷技能结束回 SP，并修复不屈/迅捷 base_prob 混用。覆盖状态改为混合来源聚合：只要仍有未实现来源就记 partial。剩余 bond / terrain / enemy-ai / other 仍为长尾。
+  - 当前状态：supported 333 键/2312 条；partial 179 键/1219 条；unsupported 797 键/1986 条。已实现策略经济钩子、元素损伤附着、敌人死亡分裂/爆炸、盟约休整期钩子与上阶规则；本轮补全 bond 域：萨尔贡沙地周期伤害/减速/束缚、谢拉格上阶巨像 BondBuff 缩放、乌萨斯击杀临时层、迅捷 power_sp、苏特 power_char_cnt；装备层数上限键归回 item 域。bond 域 unsupported 清零，剩余 28 条 partial 为层数/上阶门槛。剩余长尾集中在 terrain / enemy-ai / other。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告

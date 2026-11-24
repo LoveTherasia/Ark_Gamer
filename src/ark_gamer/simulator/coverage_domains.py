@@ -70,7 +70,17 @@ _DOMAIN_RULES = (
 )
 
 
+_EXPLICIT_DOMAINS = {
+    # Equipment layer caps; the generic "layer" rule would put them in bond.
+    "layer_max": "item",
+    "max_layer": "item",
+    "atk_speed_layer_max": "item",
+}
+
+
 def key_domain(key: str) -> str:
+    if key in _EXPLICIT_DOMAINS:
+        return _EXPLICIT_DOMAINS[key]
     lowered = key.lower()
     for domain, needles in _DOMAIN_RULES:
         if any(needle in lowered for needle in needles):

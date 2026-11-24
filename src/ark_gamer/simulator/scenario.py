@@ -231,6 +231,40 @@ class SimTokenPlacement(SchemaModel):
     at_s: float = Field(default=0.0, ge=0)
 
 
+class SimSargonBond(SchemaModel):
+    """萨尔贡 upper-tier sand tile: slow and periodic arts damage."""
+
+    member_ids: list[str] = Field(default_factory=list)
+    layers: float = Field(default=0.0, ge=0)
+    slow_base: float = Field(default=0.0, ge=0)
+    slow_per_stack: float = Field(default=0.0, ge=0)
+    slow_max: float = Field(default=0.0, ge=0, le=1)
+    slow_duration: float = Field(default=1.25, gt=0)
+    magic_interval: float = Field(default=5.0, ge=0)
+    magic_base: float = Field(default=0.0, ge=0)
+    magic_per_stack: float = Field(default=0.0, ge=0)
+    magic_max: float = Field(default=0.0, ge=0)
+    bind_duration: float = Field(default=0.0, ge=0)
+    magic2_base: float = Field(default=0.0, ge=0)
+    magic2_per_stack: float = Field(default=0.0, ge=0)
+    magic2_max: float = Field(default=0.0, ge=0)
+    damage_type: str = "arts"
+
+
+class SimUrsusBond(SchemaModel):
+    """乌萨斯 temp layers gained on kills by its members."""
+
+    member_ids: list[str] = Field(default_factory=list)
+    layers: float = Field(default=0.0, ge=0)
+    atk_base: float = Field(default=0.0, ge=0)
+    hp_base: float = Field(default=0.0, ge=0)
+    atk_per_stack: float = 0.0
+    hp_per_stack: float = 0.0
+    temp_layers: int = Field(default=0, ge=0)
+    power_temp_layers: int = Field(default=0, ge=0)
+    power: bool = False
+
+
 class SimRetreatAction(SchemaModel):
     at_s: float = Field(default=0.0, ge=0)
     operator_id: str = Field(min_length=1)
@@ -593,6 +627,8 @@ class SimScenario(SchemaModel):
     operators: list[SimOperator] = Field(default_factory=list)
     enemies: list[SimEnemy] = Field(default_factory=list)
     spawn_catalog: list[SimEnemy] = Field(default_factory=list)
+    sargon_bond: SimSargonBond | None = None
+    ursus_bond: SimUrsusBond | None = None
     # Optional ground-passability map: rows of "." (passable) / "#" (blocked).
     terrain: list[str] = Field(default_factory=list)
     melee_deployable_tiles: list[str] = Field(default_factory=list)

@@ -94,9 +94,16 @@ long_tail             0
   - 修复 `base_prob` 混用：迅捷不再被当成不屈的复活概率。
   - 盟约作用域：稳固/助力作用于所有干员，精准上阶作用于远程，苏特作用于金色干员。
   - 覆盖聚合改为“混合来源记 partial”，不再用多数票把部分实现标成 supported。
-- 当前 supported 308 键 / 2287 条；partial 181 键 / 1216 条；unsupported 820 键 / 2014 条。
+  - 盟约补全：
+    - 萨尔贡上阶沙地：每 1 秒减速、每 5 秒法术伤害 + 束缚、技能期间每秒额外法术伤害。
+    - 谢拉格上阶巨像：按 `BondBuff.stackStep` / `base_atk` / `attack_per_stack` / `base_max_hp` / `max_hp_per_stack` 生成友方 token。
+    - 乌萨斯：击杀后按 `temp_bond_stack_cnt` / `[power]` 增加临时层数并实时刷新 ATK/HP；`atk_base` / `hp_base` 纳入层数缩放。
+    - 迅捷上阶 `power_sp`：所有干员技能结束额外独立 roll 回复 SP。
+    - 苏特 `power_char_cnt` 作为金色干员数量门槛。
+    - `layer_max` / `max_layer` / `atk_speed_layer_max` 归回 item 域（它们是装备层数上限，不是盟约机制）。
+- 当前 supported 333 键 / 2312 条；partial 179 键 / 1219 条；unsupported 797 键 / 1986 条。
 - 生成 `docs/backlog/coverage-domains.json`；CI 阈值继续阻止回归。
-- DATA-01 保持 partial：bond / terrain / enemy-ai / other 仍有长尾（bond 已从 61 条 unsupported 降到 28 条）。
+- DATA-01 保持 partial：terrain / enemy-ai / other 仍有长尾；**bond 域 unsupported 已清零**，剩余 28 条 partial 为层数/上阶门槛类键。
 
 ## 10. META-16 阻塞说明
 

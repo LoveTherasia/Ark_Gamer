@@ -17,16 +17,20 @@ from ..schemas.common import GridPosition
 from .effects import (
     band_effects,
     bond_effect,
+    bond_global_effects,
     enemy_catalog_keys,
     enemy_death_effects,
     enemy_skills,
     enemy_talent_effects,
     equipment_effect,
+    kjerag_giant_spawn,
+    sargon_bond_spec,
     select_skill,
     talent_effects,
+    ursus_bond_spec,
 )
 from .professions import profile_for_traits
-from .scenario import SimEnemy, SimOperator, SimScenario
+from .scenario import SimEnemy, SimOperator, SimScenario, SimTokenPlacement
 from .token_spawns import build_start_tokens, build_token_spawns
 
 
@@ -224,6 +228,13 @@ def _shared_bond_effects(
         )
         if effect is not None and effect.scope != "members":
             effects.append(effect)
+        effects.extend(
+            bond_global_effects(
+                bond_data,
+                layers=float(bond.get("layers") or 0),
+                active=active,
+            )
+        )
     return effects
 
 
@@ -394,6 +405,96 @@ def build_scenario_from_observation(
                 if applies:
                     operator.bonds.append(effect)
 
+    summon_placements: list[SimTokenPlacement] = []
+    kjerag = next(
+        (
+            bond
+            for bond in raw.get("bonds") or []
+            if isinstance(bond, dict) and bond.get("id") == "kjeragShip"
+        ),
+        None,
+    )
+    if apply_effects and kjerag is not None:
+        count = int(kjerag.get("count") or 0)
+        kjerag_data = bonds_data.get("kjeragShip") or {}
+        power = int((kjerag_data.get("bb") or {}).get("power_bond_char_cnt") or 0)
+        if count >= power > 0:
+            spawn = kjerag_giant_spawn(
+                enemies_data,
+                layers=float(kjerag.get("layers") or 0),
+            )
+            anchor = next(
+                (
+                    operator
+                    for operator in operators
+                    if not operator.is_token
+                    and any(effect.source_id == "kjeragShip" for effect in operator.bonds)
+                ),
+                None,
+            )
+            if spawn is not None and anchor is not None:
+                occupied = {operator.position.key() for operator in operators}
+                for d_row, d_col in ((0, 1), (-1, 0), (1, 0), (0, -1)):
+                    row = anchor.position.row + d_row
+                    col = anchor.position.col + d_col
+                    if row < 0 or col < 0 or f"{row},{col}" in occupied:
+                        continue
+                    anchor.start_tokens.append(spawn)
+                    summon_placements.append(
+                        SimTokenPlacement(
+                            owner_operator_id=anchor.operator_id,
+                            token_id=spawn.token_id,
+                            position=GridPosition(row=row, col=col),
+                        )
+                    )
+                    break
+
+    sargon_spec = None
+    sargon = next(
+        (
+            bond
+            for bond in raw.get("bonds") or []
+            if isinstance(bond, dict) and bond.get("id") == "sargonShip"
+        ),
+        None,
+    )
+    if apply_effects and sargon is not None:
+        sargon_members = [
+            operator.operator_id
+            for operator in operators
+            if not operator.is_token
+            and any(effect.source_id == "sargonShip" for effect in operator.bonds)
+        ]
+        sargon_spec = sargon_bond_spec(
+            bonds_data.get("sargonShip") or {},
+            member_ids=sargon_members,
+            layers=float(sargon.get("layers") or 0),
+            count=int(sargon.get("count") or 0),
+        )
+
+    ursus_spec = None
+    ursus = next(
+        (
+            bond
+            for bond in raw.get("bonds") or []
+            if isinstance(bond, dict) and bond.get("id") == "ursusShip"
+        ),
+        None,
+    )
+    if apply_effects and ursus is not None:
+        ursus_members = [
+            operator.operator_id
+            for operator in operators
+            if not operator.is_token
+            and any(effect.source_id == "ursusShip" for effect in operator.bonds)
+        ]
+        ursus_spec = ursus_bond_spec(
+            bonds_data.get("ursusShip") or {},
+            member_ids=ursus_members,
+            layers=float(ursus.get("layers") or 0),
+            count=int(ursus.get("count") or 0),
+        )
+
     band_id = str((raw.get("me") or {}).get("band") or "")
     band = bands_data.get(band_id)
     if apply_effects and isinstance(band, dict):
@@ -511,6 +612,9 @@ def build_scenario_from_observation(
         operators=operators,
         enemies=enemies,
         spawn_catalog=list(catalog.values()),
+        summon_placements=summon_placements,
+        sargon_bond=sargon_spec,
+        ursus_bond=ursus_spec,
         notes=[
             f"built from stronghold observation mode={mode_id} round={round_number}",
             (

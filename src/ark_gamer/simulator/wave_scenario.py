@@ -14,16 +14,20 @@ from ..schemas.common import GridPosition
 from .battle_grid import BattleGrid
 from .effects import (
     bond_effect,
+    bond_global_effects,
     enemy_catalog_keys,
     enemy_death_effects,
     enemy_skills,
     enemy_talent_effects,
+    kjerag_giant_spawn,
+    sargon_bond_spec,
     select_skill,
     talent_effects,
+    ursus_bond_spec,
 )
 from .enemy_generator import Bounty, build_generated_wave, setup_match_waves
 from .professions import profile_for_traits
-from .scenario import SimDevice, SimEnemy, SimOperator, SimScenario
+from .scenario import SimDevice, SimEnemy, SimOperator, SimScenario, SimTokenPlacement
 from .token_spawns import build_start_tokens, build_token_spawns
 
 
@@ -458,21 +462,97 @@ def build_wave_scenario(
                 active=True,
                 count=count,
             )
-            if effect is None:
-                continue
-            for operator, (chess_id, _, _) in zip(operators, placements, strict=True):
-                if operator.is_token:
-                    continue
-                raw = data.chess.get(chess_id) or {}
-                member = bond_id in (raw.get("bonds") or [])
-                applies = (
-                    effect.scope == "all"
-                    or (effect.scope == "ranged" and operator.position_type == "RANGED")
-                    or (effect.scope == "golden" and operator.golden)
-                    or (effect.scope == "members" and member)
-                )
-                if applies:
-                    operator.bonds.append(effect)
+            if effect is not None:
+                for operator, (chess_id, _, _) in zip(operators, placements, strict=True):
+                    if operator.is_token:
+                        continue
+                    raw = data.chess.get(chess_id) or {}
+                    member = bond_id in (raw.get("bonds") or [])
+                    applies = (
+                        effect.scope == "all"
+                        or (effect.scope == "ranged" and operator.position_type == "RANGED")
+                        or (effect.scope == "golden" and operator.golden)
+                        or (effect.scope == "members" and member)
+                    )
+                    if applies:
+                        operator.bonds.append(effect)
+            for global_effect in bond_global_effects(
+                bond_data,
+                layers=float(layer_values.get(bond_id, 0)),
+                active=True,
+            ):
+                for operator in operators:
+                    if not operator.is_token:
+                        operator.bonds.append(global_effect)
+
+        summon_placements: list[SimTokenPlacement] = []
+        kjerag_count = counts.get("kjeragShip", 0)
+        kjerag_data = data.bonds.get("kjeragShip") or {}
+        kjerag_power = int((kjerag_data.get("bb") or {}).get("power_bond_char_cnt") or 0)
+        if kjerag_count > 0 and kjerag_count >= kjerag_power > 0:
+            spawn = kjerag_giant_spawn(
+                data.enemies,
+                layers=float(layer_values.get("kjeragShip", 0)),
+            )
+            anchor = next(
+                (
+                    operator
+                    for operator, (chess_id, _, _) in zip(operators, placements, strict=True)
+                    if "kjeragShip" in ((data.chess.get(chess_id) or {}).get("bonds") or [])
+                ),
+                None,
+            )
+            if spawn is not None and anchor is not None:
+                occupied = {operator.position.key() for operator in operators}
+                position = None
+                for d_row, d_col in ((0, 1), (-1, 0), (1, 0), (0, -1)):
+                    row = anchor.position.row + d_row
+                    col = anchor.position.col + d_col
+                    if row < 0 or col < 0:
+                        continue
+                    if grid is not None and (row >= grid.height or col >= grid.width):
+                        continue
+                    if f"{row},{col}" in occupied:
+                        continue
+                    position = GridPosition(row=row, col=col)
+                    break
+                if position is not None:
+                    anchor.start_tokens.append(spawn)
+                    summon_placements.append(
+                        SimTokenPlacement(
+                            owner_operator_id=anchor.operator_id,
+                            token_id=spawn.token_id,
+                            position=position,
+                        )
+                    )
+        sargon_data = data.bonds.get("sargonShip") or {}
+        sargon_members = [
+            operator.operator_id
+            for operator, (chess_id, _, _) in zip(operators, placements, strict=True)
+            if "sargonShip" in ((data.chess.get(chess_id) or {}).get("bonds") or [])
+        ]
+        sargon_spec = sargon_bond_spec(
+            sargon_data,
+            member_ids=sargon_members,
+            layers=float(layer_values.get("sargonShip", 0)),
+            count=counts.get("sargonShip", 0),
+        )
+        ursus_data = data.bonds.get("ursusShip") or {}
+        ursus_members = [
+            operator.operator_id
+            for operator, (chess_id, _, _) in zip(operators, placements, strict=True)
+            if "ursusShip" in ((data.chess.get(chess_id) or {}).get("bonds") or [])
+        ]
+        ursus_spec = ursus_bond_spec(
+            ursus_data,
+            member_ids=ursus_members,
+            layers=float(layer_values.get("ursusShip", 0)),
+            count=counts.get("ursusShip", 0),
+        )
+    else:
+        summon_placements = []
+        sargon_spec = None
+        ursus_spec = None
     seed_note = f" match_seed={match_seed}" if match_seed is not None else ""
     seed_id = f"-seed{match_seed}" if match_seed is not None else ""
     pick_note = (
@@ -522,6 +602,9 @@ def build_wave_scenario(
         operators=operators,
         enemies=enemies,
         spawn_catalog=list(catalog.values()),
+        summon_placements=summon_placements,
+        sargon_bond=sargon_spec,
+        ursus_bond=ursus_spec,
         devices=_stage_devices(stage),
         terrain=terrain,
         melee_deployable_tiles=melee_deployable,

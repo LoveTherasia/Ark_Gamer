@@ -17,7 +17,10 @@ from .scenario import (
     SimEnemyDeathExplosion,
     SimEnemyDeathSpawn,
     SimEnemySkill,
+    SimSargonBond,
     SimSkill,
+    SimTokenSpawn,
+    SimUrsusBond,
 )
 
 
@@ -354,16 +357,16 @@ def bond_effect(
             bb["res_ignore_pct"] = bb.pop("power_magic_resist_penetrate")
     milestone = bb.pop("power_bond_stack_cnt", None)
     if milestone is not None:
-        if layers + 1e-9 >= float(milestone) and "power_attack_speed" in bb:
-            bb["attack_speed"] = bb.pop("power_attack_speed")
-        else:
-            bb.pop("power_attack_speed", None)
+        bb.pop("power_attack_speed", None)
     bond_id = str(bond_raw.get("bondId") or "")
     scope = "members"
     if bond_id in {"steadShip", "deputShip"}:
         scope = "all"
     elif bond_id == "suntShip":
         scope = "golden"
+        gate = int(bb.get("power_char_cnt") or 0)
+        if gate > 0 and count < gate:
+            bb.pop("power_atk", None)
         if "power_atk" in bb:
             bb["atk"] = bb.pop("power_atk")
         bb.pop("sp_ratio", None)
@@ -379,6 +382,40 @@ def bond_effect(
         layers=max(0.0, float(layers)),
         bb=bb,
     )
+
+
+def bond_global_effects(
+    bond_raw: dict[str, Any],
+    *,
+    layers: float,
+    active: bool,
+) -> list[SimEffect]:
+    """Layer-milestone effects that the official rules apply to every operator."""
+
+    if not active:
+        return []
+    bond_id = str(bond_raw.get("bondId") or "")
+    bb = _numeric_bb(bond_raw.get("bb"))
+    milestone = bb.get("power_bond_stack_cnt")
+    if milestone is None or layers + 1e-9 < float(milestone):
+        return []
+    source = SimEffect(
+        source_id=bond_id,
+        name=str(bond_raw.get("name") or ""),
+        desc=str(bond_raw.get("desc") or ""),
+        kind="bond",
+        scope="all",
+        layers=max(0.0, float(layers)),
+    )
+    if bond_id == "raidShip" and "power_attack_speed" in bb:
+        source.bb["attack_speed"] = bb["power_attack_speed"]
+        return [source]
+    if bond_id == "swiftShip" and "power_sp" in bb:
+        source.bb["power_sp"] = bb["power_sp"]
+        source.bb["base_prob"] = bb.get("base_prob", 0.0)
+        source.bb["prob_per_stack"] = bb.get("prob_per_stack", 0.0)
+        return [source]
+    return []
 
 
 _ENEMY_STAT_KEYS = {
@@ -587,6 +624,125 @@ def enemy_catalog_keys(enemy_raw: dict[str, Any]) -> set[str]:
             ):
                 keys.add(value)
     return keys
+
+
+KJERAG_GIANT_KEY = "enemy_9024_acsgnt"
+SARGON_TILE_PREFIX = "act3autochess_bond_eff_sargon_power[tile_buff]"
+
+
+def sargon_bond_spec(
+    bond_raw: dict[str, Any],
+    *,
+    member_ids: list[str],
+    layers: float,
+    count: int,
+) -> SimSargonBond | None:
+    """萨尔贡 upper-tier sand tile parameters from the bond blackboard."""
+
+    bb = _numeric_bb(bond_raw.get("bb"))
+    power = int(bb.get("power_bond_char_cnt") or 0)
+    if power <= 0 or count < power:
+        return None
+
+    def value(section: str, name: str) -> float:
+        return float(bb.get(f"{SARGON_TILE_PREFIX}[{section}].{name}", 0.0))
+
+    spec = SimSargonBond(
+        member_ids=[member for member in member_ids if member],
+        layers=max(0.0, float(layers)),
+        slow_base=value("slow", "slow_base"),
+        slow_per_stack=value("slow", "slow_per_stack"),
+        slow_max=value("slow", "slow_max"),
+        magic_interval=value("mag_damage", "interval"),
+        magic_base=value("mag_damage", "magic_damage_base"),
+        magic_per_stack=value("mag_damage", "magic_damage_per_stack"),
+        magic_max=value("mag_damage", "magic_damage_max"),
+        bind_duration=value("mag_damage", "unmovable_duration"),
+        magic2_base=value("mag_damage_2", "magic_damage_base"),
+        magic2_per_stack=value("mag_damage_2", "magic_damage_per_stack"),
+        magic2_max=value("mag_damage_2", "magic_damage_max"),
+    )
+    if not (
+        spec.slow_base
+        or spec.slow_per_stack
+        or spec.magic_base
+        or spec.magic_per_stack
+        or spec.magic2_base
+        or spec.magic2_per_stack
+    ):
+        return None
+    return spec
+
+
+def kjerag_giant_spawn(
+    enemies_data: dict[str, Any],
+    *,
+    layers: float,
+) -> SimTokenSpawn | None:
+    """谢拉格 upper-tier giant: allied token scaled by Kjerag layers."""
+
+    raw = enemies_data.get(KJERAG_GIANT_KEY)
+    if not isinstance(raw, dict):
+        return None
+    stats = raw.get("stats") or {}
+    talents = raw.get("talents") or {}
+    bb = _numeric_bb(talents.get("bb"))
+    step = float(bb.get("BondBuff.stackStep", 0.0))
+    steps = int(layers // step) if step > 0 else 0
+    atk_mul = (
+        1.0
+        + float(bb.get("BondBuff.base_atk", 0.0))
+        + float(bb.get("BondBuff.attack_per_stack", 0.0)) * steps
+    )
+    hp_mul = (
+        1.0
+        + float(bb.get("BondBuff.base_max_hp", 0.0))
+        + float(bb.get("BondBuff.max_hp_per_stack", 0.0)) * steps
+    )
+    return SimTokenSpawn(
+        token_id="bond_kjerag_giant",
+        name=str(raw.get("name") or "谢拉格巨像"),
+        trigger="battle_start",
+        spawn_mode="adjacent",
+        hp=max(1.0, float(stats.get("maxHp") or 1.0) * hp_mul),
+        atk=max(0.0, float(stats.get("atk") or 0.0) * atk_mul),
+        defense=max(0.0, float(stats.get("def") or 0.0)),
+        res=max(0.0, min(100.0, float(stats.get("res") or 0.0))),
+        block=max(0, int(bb.get("BlockEnemy.block_cnt", stats.get("blockCnt") or 0))),
+        attack_interval=max(0.1, float(stats.get("bat") or 1.5)),
+        range_offsets=[(0, 0), (0, 1), (0, -1), (1, 0), (-1, 0)],
+        can_hit_fly=False,
+        damage_type=str(stats.get("dmgType") or "phys"),
+        remove_with_owner=False,
+    )
+
+
+def ursus_bond_spec(
+    bond_raw: dict[str, Any],
+    *,
+    member_ids: list[str],
+    layers: float,
+    count: int,
+) -> SimUrsusBond | None:
+    """乌萨斯 temp-layer values from the bond blackboard."""
+
+    bb = _numeric_bb(bond_raw.get("bb"))
+    temp = int(bb.get("temp_bond_stack_cnt") or 0)
+    power_temp = int(bb.get("temp_bond_stack_cnt[power]") or 0)
+    if temp <= 0 and power_temp <= 0:
+        return None
+    power = int(bb.get("power_bond_char_cnt") or 0)
+    return SimUrsusBond(
+        member_ids=[member for member in member_ids if member],
+        layers=max(0.0, float(layers)),
+        atk_base=float(bb.get("atk_base") or 0.0),
+        hp_base=float(bb.get("hp_base") or 0.0),
+        atk_per_stack=float(bb.get("atk_per_stack") or 0.0),
+        hp_per_stack=float(bb.get("hp_per_stack") or 0.0),
+        temp_layers=max(0, temp),
+        power_temp_layers=max(0, power_temp),
+        power=power > 0 and count >= power,
+    )
 
 
 def band_effects(band_raw: dict[str, Any]) -> list[SimEffect]:

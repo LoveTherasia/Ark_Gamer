@@ -222,15 +222,28 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
         for key, value in _numeric_entries(bond.get("bb")):
             if key in implemented and key not in UNUSED_BOND_KEYS:
                 status: CoverageStatus | None = "supported"
-            elif key in {"atk_normal_equip", "atk_golden_equip", "power_atk", "normal_sp"}:
+            elif (
+                key
+                in {
+                    "atk_normal_equip",
+                    "atk_golden_equip",
+                    "power_atk",
+                    "power_char_cnt",
+                    "power_sp",
+                    "power_attack_speed",
+                    "power_def_penetrate",
+                    "power_magic_resist_penetrate",
+                    "normal_sp",
+                    "atk_base",
+                    "hp_base",
+                    "temp_bond_stack_cnt",
+                    "temp_bond_stack_cnt[power]",
+                }
+                or key.startswith("BondBuff.")
+                or key.startswith("act3autochess_bond_eff_sargon_power[")
+            ):
                 status = "supported"
-            elif key in {
-                "power_bond_char_cnt",
-                "power_def_penetrate",
-                "power_magic_resist_penetrate",
-                "power_attack_speed",
-                "power_bond_stack_cnt",
-            }:
+            elif key in {"power_bond_char_cnt", "power_bond_stack_cnt"}:
                 status = "partial"
             else:
                 status = None
@@ -261,6 +274,8 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 add("enemy.talent", key, value, _classify_enemy, "supported")
             elif key.startswith("DeadBoom."):
                 add("enemy.talent", key, value, _classify_enemy, "partial")
+            elif key.startswith("BondBuff."):
+                add("enemy.talent", key, value, _classify_enemy, "supported")
             else:
                 add("enemy.talent", key, value, _classify_enemy)
         for skill in enemy.get("skills") or []:

@@ -177,6 +177,8 @@ class _OperatorState:
     sp_gain_on_damage: float = 0.0
     skill_end_sp_chance: float = 0.0
     skill_end_sp_amount: float = 0.0
+    skill_end_sp_power_chance: float = 0.0
+    skill_end_sp_power_amount: float = 0.0
     bonus_initial_sp: float = 0.0
     damage_mult: float = 1.0
     damage_taken_mult: float = 1.0
@@ -1022,7 +1024,9 @@ def _bb_with_layers(effect: SimEffect) -> dict[str, float]:
     layers = max(0.0, float(effect.layers))
     for base_key, stack_key, target_key in (
         ("base_atk", "atk_per_stack", "atk"),
+        ("atk_base", "atk_per_stack", "atk"),
         ("base_max_hp", "max_hp_per_stack", "max_hp"),
+        ("hp_base", "hp_per_stack", "max_hp"),
         ("base_def", "def_per_stack", "def"),
         ("base_attack_speed", "attack_speed_per_stack", "attack_speed"),
         ("base_damage_scale", "damage_scale_per_stack", "damage_scale"),
@@ -1056,6 +1060,8 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     revive_chance = 0.0
     skill_end_sp_chance = 0.0
     skill_end_sp_amount = 0.0
+    skill_end_sp_power_chance = 0.0
+    skill_end_sp_power_amount = 0.0
     hp_regen = 0.0
     hp_regen_ratio = 0.0
     taunt = 0
@@ -1151,6 +1157,14 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
             elif key == "normal_sp" and effect.kind == "bond" and effect.source_id == "swiftShip":
                 skill_end_sp_amount += max(0.0, value)
                 applied = True
+            elif key == "power_sp" and effect.kind == "bond" and effect.source_id == "swiftShip":
+                skill_end_sp_power_amount += max(0.0, value)
+                skill_end_sp_power_chance = max(
+                    skill_end_sp_power_chance,
+                    float(bb.get("base_prob", 0.0))
+                    + float(bb.get("prob_per_stack", 0.0)) * effect.layers,
+                )
+                applied = True
             elif key == "self_damage_per_sec":
                 self_damage += max(0.0, value)
                 applied = True
@@ -1203,6 +1217,14 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     state.revive_chance = max(state.revive_chance, revive_chance)
     state.skill_end_sp_chance = max(state.skill_end_sp_chance, skill_end_sp_chance)
     state.skill_end_sp_amount = max(state.skill_end_sp_amount, skill_end_sp_amount)
+    state.skill_end_sp_power_chance = max(
+        state.skill_end_sp_power_chance,
+        skill_end_sp_power_chance,
+    )
+    state.skill_end_sp_power_amount = max(
+        state.skill_end_sp_power_amount,
+        skill_end_sp_power_amount,
+    )
     state.hp_regen += hp_regen
     state.hp_regen_ratio += hp_regen_ratio
 
@@ -3736,9 +3758,44 @@ class DeterministicBattleSimulator:
             record_token_healing(ally, damage * ratio)
             combat_events.add("trait:incantation-heal")
 
+        ursus_temp_layers = 0.0
+
+        def ursus_temp_on_kill(source: _OperatorState) -> None:
+            nonlocal ursus_temp_layers
+            spec = scenario.ursus_bond
+            if spec is None:
+                return
+            owner_id = (
+                source.spec.owner_operator_id if source.spec.is_token else source.spec.operator_id
+            )
+            if owner_id not in spec.member_ids:
+                return
+            gain = spec.power_temp_layers if spec.power else spec.temp_layers
+            if gain <= 0:
+                return
+            current = spec.layers + ursus_temp_layers
+            updated = current + gain
+            atk_den = 1.0 + spec.atk_base + spec.atk_per_stack * current
+            atk_num = 1.0 + spec.atk_base + spec.atk_per_stack * updated
+            hp_den = 1.0 + spec.hp_base + spec.hp_per_stack * current
+            hp_num = 1.0 + spec.hp_base + spec.hp_per_stack * updated
+            if atk_den <= 0 or hp_den <= 0:
+                return
+            for member in operators:
+                if member.spec.is_token or member.hp <= 0:
+                    continue
+                if member.spec.operator_id not in spec.member_ids:
+                    continue
+                member.atk *= atk_num / atk_den
+                member.max_hp *= hp_num / hp_den
+                member.hp = min(member.max_hp, member.hp * hp_num / hp_den)
+            ursus_temp_layers = updated - spec.layers
+            combat_events.add("bond:ursus:temp")
+
         def after_kill(source: _OperatorState, target: _EnemyState, time_s: float) -> None:
             if source.hp <= 0:
                 return
+            ursus_temp_on_kill(source)
             kit = source.kit
             if kit is None:
                 return
@@ -3840,6 +3897,110 @@ class DeterministicBattleSimulator:
                     record_token_kill(source)
                     after_kill(source, target, time_s)
             return applied
+
+        sargon_next_slow = 0.0
+        sargon_next_magic = (
+            scenario.sargon_bond.magic_interval if scenario.sargon_bond is not None else -1.0
+        )
+        sargon_next_magic2 = 0.0
+
+        def sargon_tick(time_s: float) -> None:
+            nonlocal sargon_next_slow, sargon_next_magic, sargon_next_magic2
+            spec = scenario.sargon_bond
+            if spec is None:
+                return
+            members = [
+                state
+                for state in operators
+                if not state.spec.is_token
+                and state.hp > 0
+                and state.spec.operator_id in spec.member_ids
+            ]
+            if not members:
+                return
+            range_keys = {
+                tile.key() for member in members for tile in _operator_range(member, time_s)
+            }
+            covered = [
+                enemy
+                for enemy in enemies
+                if enemy.hp > 0
+                and enemy.spawn_at <= time_s + 1e-9
+                and _current_tile(enemy).key() in range_keys
+            ]
+            skill_on = any(_skill_is_active(member, time_s) for member in members)
+            if time_s + 1e-9 >= sargon_next_slow:
+                sargon_next_slow = time_s + 1.0
+                slow = spec.slow_base + spec.slow_per_stack * spec.layers
+                if spec.slow_max > 0:
+                    slow = min(spec.slow_max, slow)
+                if skill_on:
+                    slow = slow * 2.0
+                    if spec.slow_max > 0:
+                        slow = min(spec.slow_max, slow)
+                if slow > 0:
+                    for enemy in covered:
+                        _apply_slow(
+                            enemy,
+                            time_s,
+                            spec.slow_duration,
+                            max(0.01, 1.0 - slow),
+                        )
+                    combat_events.add("bond:sargon:slow")
+            if spec.magic_interval > 0 and time_s + 1e-9 >= sargon_next_magic:
+                sargon_next_magic = time_s + spec.magic_interval
+                amount = spec.magic_base + spec.magic_per_stack * spec.layers
+                if spec.magic_max > 0:
+                    amount = min(spec.magic_max, amount)
+                if amount > 0:
+                    for enemy in list(covered):
+                        if enemy not in enemies:
+                            continue
+                        damage_enemy(
+                            None,
+                            enemy,
+                            _damage(
+                                amount,
+                                _enemy_defense(enemy, time_s),
+                                enemy.res,
+                                spec.damage_type,
+                                enemy.spec.element_res,
+                            ),
+                            spec.damage_type,
+                            time_s,
+                        )
+                        if spec.bind_duration > 0 and enemy in enemies and enemy.hp > 0:
+                            _apply_status_record(
+                                enemy,
+                                "bind",
+                                spec.bind_duration,
+                                time_s,
+                            )
+                    combat_events.add("bond:sargon:magic")
+            if time_s + 1e-9 >= sargon_next_magic2:
+                sargon_next_magic2 = time_s + 1.0
+                if skill_on:
+                    amount2 = spec.magic2_base + spec.magic2_per_stack * spec.layers
+                    if spec.magic2_max > 0:
+                        amount2 = min(spec.magic2_max, amount2)
+                    if amount2 > 0:
+                        for enemy in list(covered):
+                            if enemy not in enemies:
+                                continue
+                            damage_enemy(
+                                None,
+                                enemy,
+                                _damage(
+                                    amount2,
+                                    _enemy_defense(enemy, time_s),
+                                    enemy.res,
+                                    spec.damage_type,
+                                    enemy.spec.element_res,
+                                ),
+                                spec.damage_type,
+                                time_s,
+                            )
+                        combat_events.add("bond:sargon:magic2")
 
         def settle_operator_projectile(
             projectile: _OperatorProjectile,
@@ -4432,6 +4593,7 @@ class DeterministicBattleSimulator:
                 enemies.append(child)
                 bus.emit("spawn", side="enemy", unit=child)
                 combat_events.add(f"enemy:death-spawn:{spec.enemy_id}")
+            sargon_tick(time_s)
             if scenario.economy_enabled:
                 for index, retreat_action in enumerate(scenario.retreat_actions):
                     if index in retreat_applied or time_s + 1e-9 < retreat_action.at_s:
@@ -5327,6 +5489,13 @@ class DeterministicBattleSimulator:
                     ):
                         _gain_sp(operator, operator.skill_end_sp_amount, time_s)
                         combat_events.add("bond:skill-end-sp")
+                    if (
+                        operator.skill_end_sp_power_chance > 0
+                        and operator.skill_end_sp_power_amount > 0
+                        and rng.random() < operator.skill_end_sp_power_chance
+                    ):
+                        _gain_sp(operator, operator.skill_end_sp_power_amount, time_s)
+                        combat_events.add("bond:skill-end-power-sp")
                     _revert_skill_stats(operator)
                     if operator.skill is not None and operator.skill.skill_type.upper() == "MANUAL":
                         operator.cast_ready_at = time_s + 3.0
