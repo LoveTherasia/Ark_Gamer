@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1"
 
 
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
 def test_every_remaining_key_has_a_domain() -> None:
     report = effect_coverage(DATA)
     domains = coverage_domains(report)
