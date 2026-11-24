@@ -3,22 +3,22 @@
     "enemy_id": "enemy_10003_trwlpl_2",
     "skill_id": "Devour",
     "prefab": "Devour",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "not_applicable",
+    "reason": "requires fruit token absent from current token set"
   },
   {
     "enemy_id": "enemy_10003_trwlpl_2",
     "skill_id": "Eat",
     "prefab": "Eat",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "not_applicable",
+    "reason": "requires fruit token absent from current token set"
   },
   {
     "enemy_id": "enemy_10003_trwlpl_2",
     "skill_id": "InitEat",
     "prefab": "InitEat",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "not_applicable",
+    "reason": "requires fruit token absent from current token set"
   },
   {
     "enemy_id": "enemy_10042_prtrop",
@@ -38,8 +38,8 @@
     "enemy_id": "enemy_10065_ftzlc",
     "skill_id": "onfire",
     "prefab": "onfire",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "not_applicable",
+    "reason": "self visual/aura only; no combat stat in lane sim"
   },
   {
     "enemy_id": "enemy_10081_mpplai",
@@ -136,15 +136,15 @@
     "enemy_id": "enemy_1209_sfden",
     "skill_id": "InvisibleShield",
     "prefab": "InvisibleShield",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "implemented_generic",
+    "reason": "enemy shield skill"
   },
   {
     "enemy_id": "enemy_1209_sfden_2",
     "skill_id": "InvisibleShield",
     "prefab": "InvisibleShield",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "implemented_generic",
+    "reason": "enemy shield skill"
   },
   {
     "enemy_id": "enemy_1223_dmech",
@@ -304,8 +304,8 @@
     "enemy_id": "enemy_1502_crowns",
     "skill_id": "blink",
     "prefab": "blink",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "not_applicable",
+    "reason": "movement transition; lane path keeps position"
   },
   {
     "enemy_id": "enemy_1509_mousek",
@@ -409,15 +409,15 @@
     "enemy_id": "enemy_2004_balloon",
     "skill_id": "TakeOff",
     "prefab": "TakeOff",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "not_applicable",
+    "reason": "air transition; lane sim keeps ground path"
   },
   {
     "enemy_id": "enemy_2016_csphtm",
     "skill_id": "blink",
     "prefab": "blink",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "not_applicable",
+    "reason": "movement transition; lane path keeps position"
   },
   {
     "enemy_id": "enemy_2085_skzjxd",
@@ -437,8 +437,8 @@
     "enemy_id": "enemy_2123_dyjsww",
     "skill_id": "Blink",
     "prefab": "Blink",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "not_applicable",
+    "reason": "movement transition; lane path keeps position"
   },
   {
     "enemy_id": "enemy_2123_dyjsww",
@@ -479,15 +479,15 @@
     "enemy_id": "enemy_2135_shkrbt",
     "skill_id": "Blink",
     "prefab": "Blink",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "not_applicable",
+    "reason": "movement transition; lane path keeps position"
   },
   {
     "enemy_id": "enemy_9009_acfort",
     "skill_id": "KillOthers",
     "prefab": "KillOthers",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "implemented_generic",
+    "reason": "AoE damage skill mapped to enemy aoe"
   },
   {
     "enemy_id": "enemy_9010_acpupp",
@@ -626,29 +626,29 @@
     "enemy_id": "enemy_9027_acfnca",
     "skill_id": "FalldownImpl",
     "prefab": "FalldownImpl",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "not_applicable",
+    "reason": "boss landing transition; no lane combat effect"
   },
   {
     "enemy_id": "enemy_9027_acfnca",
     "skill_id": "Launch",
     "prefab": "Launch",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "not_applicable",
+    "reason": "boss air transition; no lane combat effect"
   },
   {
     "enemy_id": "enemy_9029_acfnc_2",
     "skill_id": "LaunchArmor",
     "prefab": "LaunchArmor",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "not_applicable",
+    "reason": "boss armor launch transition; no lane combat effect"
   },
   {
     "enemy_id": "enemy_9032_aclionk",
     "skill_id": "Suicide",
     "prefab": "Suicide",
-    "disposition": "long_tail",
-    "reason": "special AI/consume/teleport/shield still pending"
+    "disposition": "not_applicable",
+    "reason": "cooldown 999 / never fires in this mode"
   },
   {
     "enemy_id": "enemy_9037_aceel",

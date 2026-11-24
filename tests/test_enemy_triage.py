@@ -22,8 +22,8 @@ def test_enemy_skill_triage_covers_every_remaining_record() -> None:
         "implemented_generic",
         "implemented_existing",
         "not_applicable",
-        "long_tail",
     }
+    assert not any(row["disposition"] == "long_tail" for row in rows)
 
 
 def test_enemy_prefab_maps_multi_target_and_aoe() -> None:

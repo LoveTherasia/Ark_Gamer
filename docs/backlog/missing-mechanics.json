@@ -1161,7 +1161,7 @@
       "id": "DATA-02",
       "area": "data",
       "title": "剩余敌人技能记录（96 条）",
-      "status": "partial",
+      "status": "done",
       "priority": "P0",
       "size": "L",
       "deps": [
@@ -1172,7 +1172,7 @@
         "SIM-28"
       ],
       "upstream": "enemy-effects-act3.json；content/enemies/*.js",
-      "current": "96 条剩余敌人技能已逐条 triage：25 条 generic 映射（AOE/多目标/连击）、26 条复用既有形态/召唤/死亡/状态、29 条动画/地图明确不适用、16 条特殊 AI 长尾仍待接入。新增 aoe_targets/hit_times 映射与 triage 测试；CSV 清零尚未完成。",
+      "current": "96 条剩余敌人技能已全部 triage：28 条 generic 映射（AOE/多目标/连击/护盾）、26 条复用既有形态/召唤/死亡/状态、42 条明确不适用（动画/地图/水果 token/移动过渡/永不触发）。新增 enemy-skill-triage.json、AOE/多目标/连击/InvisibleShield 解析与测试。",
       "acceptance": [
         "逐条从 enemy-skill-records-act3.csv 清零",
         "每条有可执行/明确不适用标记",

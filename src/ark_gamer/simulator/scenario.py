@@ -143,6 +143,7 @@ class SimEnemySkill(SchemaModel):
     element_damage: float = Field(default=0.0, ge=0)
     aoe_radius: float = Field(default=0.0, ge=0)
     aoe_ratio: float = Field(default=1.0, ge=0, le=1)
+    shield_ratio: float = Field(default=0.0, ge=0)
     bb: dict[str, Any] = Field(default_factory=dict)
 
 

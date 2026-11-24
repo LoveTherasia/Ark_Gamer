@@ -3488,6 +3488,15 @@ class DeterministicBattleSimulator:
             )
             combat_events.add(f"enemy-skill:{skill.name or skill.prefab_key or skill.skill_id}")
             buffed = _apply_enemy_buff(enemy, skill, time_s)
+            if skill.shield_ratio > 0:
+                _grant_shield(
+                    enemy,
+                    enemy.max_hp * skill.shield_ratio,
+                    duration=frame_seconds(skill.duration),
+                    time_s=time_s,
+                )
+                buffed = True
+                combat_events.add("enemy-skill:shield")
             if skill.heal_ratio > 0:
                 enemy.hp = min(enemy.max_hp, enemy.hp + enemy.max_hp * skill.heal_ratio)
             summoned = False

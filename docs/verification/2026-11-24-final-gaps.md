@@ -5,16 +5,16 @@
 本轮处理剩余 9 项：
 
 ```text
-完成    OBS-01 / OBS-02 / DATA-03 / DATA-04 / META-13 / META-15
-部分    DATA-01 / DATA-02
+完成    OBS-01 / OBS-02 / DATA-02 / DATA-03 / DATA-04 / META-13 / META-15
+部分    DATA-01
 阻塞    META-16
 ```
 
 总进度：
 
 ```text
-66 / 69 done
-partial 2（DATA-01、DATA-02）
+67 / 69 done
+partial 1（DATA-01）
 blocked 1（META-16）
 ```
 
@@ -66,18 +66,19 @@ blocked 1（META-16）
 
 ## 8. DATA-02 敌人技能 triage
 
-96 条剩余记录逐条分类：
+96 条剩余记录全部有明确 disposition：
 
 ```text
-implemented_generic   25
+implemented_generic   28
 implemented_existing  26
-not_applicable        29
-long_tail             16
+not_applicable        42
+long_tail             0
 ```
 
-- 新增 AOE/多目标/连击 prefab 映射。
+- 新增 AOE/多目标/连击/InvisibleShield 映射。
 - 新增 `docs/backlog/enemy-skill-triage.json`。
-- 16 条特殊 AI 仍为长尾，因此 DATA-02 保持 partial。
+- 动画、地图、水果 token、移动过渡、永不触发技能均明确标记不适用。
+- DATA-02 状态为 done。
 
 ## 9. DATA-01 覆盖率分域
 

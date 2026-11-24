@@ -368,6 +368,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
             "CrossAttack",
             "CrossAttackMark",
             "CrossAttackMarkReborn",
+            "KillOthers",
         }
         double_target_prefabs = {"attackTwoTarget", "attackTwoTarget_enthu"}
         aoe_prefabs = {"aoeAttack", "aoeAttack_enthu", "CombatAoe", "CircleAttack", "CircleAttack2"}
@@ -382,9 +383,12 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
             hit_times = max(hit_times, 3)
         aoe_radius = 0.0
         aoe_ratio = 1.0
-        if prefab in aoe_prefabs:
+        if prefab in aoe_prefabs or prefab == "KillOthers":
             aoe_radius = max(0.0, float(bb.get("range_radius") or 1.0))
             aoe_ratio = max(0.0, min(1.0, float(bb.get("damage_scale") or 0.5)))
+        shield_ratio = 0.0
+        if prefab == "InvisibleShield":
+            shield_ratio = 1.0
         stun = float(bb.get("stun") or bb.get("attack@stun") or 0.0)
         freeze = float(bb.get("freeze") or bb.get("attack@freeze") or 0.0)
         sleep = float(bb.get("sleep") or bb.get("attack@sleep") or 0.0)
@@ -409,6 +413,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                 hit_times=max(1, hit_times),
                 aoe_radius=aoe_radius,
                 aoe_ratio=aoe_ratio,
+                shield_ratio=shield_ratio,
                 stun=max(0.0, stun),
                 freeze=max(0.0, freeze),
                 sleep=max(0.0, sleep),

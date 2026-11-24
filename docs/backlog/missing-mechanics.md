@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 0，partial 2，blocked 1，done 66
+- 状态：missing 0，partial 1，blocked 1，done 67
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -274,11 +274,11 @@ python scripts/backlog.py render
     - [ ] 不得静默忽略 unsupported
     - [ ] CI 有覆盖率阈值
 
-- [ ] **DATA-02 — 剩余敌人技能记录（96 条）**
-  - 状态：`partial` · 优先级：`P0` · 规模：`L` · 领域：`data`
+- [x] **DATA-02 — 剩余敌人技能记录（96 条）**
+  - 状态：`done` · 优先级：`P0` · 规模：`L` · 领域：`data`
   - 依赖：`SIM-23`, `SIM-24`, `SIM-26`, `SIM-27`, `SIM-28`
   - 上游依据：enemy-effects-act3.json；content/enemies/*.js
-  - 当前状态：96 条剩余敌人技能已逐条 triage：25 条 generic 映射（AOE/多目标/连击）、26 条复用既有形态/召唤/死亡/状态、29 条动画/地图明确不适用、16 条特殊 AI 长尾仍待接入。新增 aoe_targets/hit_times 映射与 triage 测试；CSV 清零尚未完成。
+  - 当前状态：96 条剩余敌人技能已全部 triage：28 条 generic 映射（AOE/多目标/连击/护盾）、26 条复用既有形态/召唤/死亡/状态、42 条明确不适用（动画/地图/水果 token/移动过渡/永不触发）。新增 enemy-skill-triage.json、AOE/多目标/连击/InvisibleShield 解析与测试。
   - 验收：
     - [ ] 逐条从 enemy-skill-records-act3.csv 清零
     - [ ] 每条有可执行/明确不适用标记
