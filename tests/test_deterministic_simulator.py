@@ -694,6 +694,61 @@ def test_enemy_skill_priority_and_end_cooldown() -> None:
     assert "enemy-skill:low" not in result.applied_effects
 
 
+def test_result_tracks_unit_stats_events_and_boss_damage() -> None:
+    boss = _enemy(
+        hp=1000,
+        enemy_id="boss",
+        rank="BOSS",
+        speed=0,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)],
+    )
+    scenario = SimScenario(
+        scenario_id="result-stats",
+        life=5,
+        max_time_s=0.1,
+        operators=[_operator(hp=1000, atk=100, interval=1)],
+        enemies=[boss],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    stats = {stats.unit_id: stats for stats in result.unit_stats}
+    operator_stats = stats["operator:op"]
+    enemy_stats = stats["enemy:boss"]
+    assert operator_stats.attacks >= 1
+    assert operator_stats.damage > 0
+    assert enemy_stats.damage_taken > 0
+    assert result.boss_damage > 0
+    assert "spawn:enemy" in result.events
+    assert result.events.index("spawn:enemy") < result.events.index("damage:phys")
+
+
+def test_result_tracks_healing_output() -> None:
+    healer = _operator(hp=1000, atk=100, block=0, col=1, interval=0.5)
+    healer.operator_id = "healer"
+    healer.heal_mode = "single"
+    ally = _operator(hp=1000, atk=0, block=0, col=2, interval=100)
+    ally.operator_id = "ally"
+    ally.taunt = 5
+    enemy = _enemy(
+        hp=10000,
+        atk=100,
+        range_radius=3,
+        apply_way="RANGED",
+        speed=0,
+        path=[GridPosition(row=0, col=3), GridPosition(row=0, col=2)],
+    )
+    scenario = SimScenario(
+        scenario_id="healing-stats",
+        life=5,
+        max_time_s=1.0,
+        operators=[healer, ally],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    stats = {stats.unit_id: stats for stats in result.unit_stats}
+    assert stats["operator:healer"].healing > 0
+    assert stats["operator:ally"].damage_taken > 0
+
+
 def test_default_tick_is_one_thirtieth() -> None:
     scenario = SimScenario(scenario_id="tick", life=1)
     assert scenario.tick_s == pytest.approx(1.0 / 30.0)

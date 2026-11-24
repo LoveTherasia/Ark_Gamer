@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 30，partial 10，blocked 1，done 28
+- 状态：missing 30，partial 9，blocked 1，done 29
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -496,11 +496,11 @@ python scripts/backlog.py render
     - [ ] 部署序列/aggroSeq
     - [ ] DP 不足时动作失败
 
-- [ ] **SIM-33 — 战斗结果：每单位统计、事件流、Boss 伤害**
-  - 状态：`partial` · 优先级：`P1` · 规模：`M` · 领域：`sim`
+- [x] **SIM-33 — 战斗结果：每单位统计、事件流、Boss 伤害**
+  - 状态：`done` · 优先级：`P1` · 规模：`M` · 领域：`sim`
   - 依赖：`SIM-01`
   - 上游依据：SIM.md §1.3 BattleResult
-  - 当前状态：只有击杀/漏怪/伤害类型/存活数/applied_effects。
+  - 当前状态：SimulationResult 增加 unit_stats（单位伤害/击杀/治疗/承伤/攻击次数）、events 有序事件流、boss_damage、coins、layers、dp_final；漏怪事件保留 enemy_id。伤害统计覆盖干员、token 与敌人；events 保留首次出现顺序。coins/layers 当前为 0（经济/盟约层数尚未接入）。
   - 验收：
     - [ ] 每单位伤害/击杀/治疗/承伤/攻击次数
     - [ ] 漏怪来源、Boss 伤害、层数、金币

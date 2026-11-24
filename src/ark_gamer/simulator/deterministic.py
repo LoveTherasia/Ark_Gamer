@@ -30,6 +30,7 @@ from ..schemas.simulation import (
     SimulationOutcome,
     SimulationResult,
     TokenStats,
+    UnitStats,
 )
 from .hooks import HookBus
 from .kits import Dot, Kit, OnHitDebuff, OnHitStatus, SkillKit, Talent, build_kit
@@ -281,6 +282,19 @@ class _Projectile:
     col: float
     speed: float = ENEMY_PROJECTILE_SPEED
     age: float = 0.0
+
+
+class _EventSet(set[str]):
+    """Deduplicated combat-event set that also preserves first-seen order."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.log: list[str] = []
+
+    def add(self, item: str) -> None:
+        if item not in self:
+            self.log.append(item)
+        super().add(item)
 
 
 def _damage(
@@ -1446,7 +1460,9 @@ class DeterministicBattleSimulator:
         kills: dict[str, int] = {}
         leaks: dict[str, tuple[int, int]] = {}
         damage_by_type: dict[str, float] = {}
-        combat_events: set[str] = set()
+        combat_events: _EventSet = _EventSet()
+        unit_stats: dict[str, UnitStats] = {}
+        boss_damage = 0.0
         life = scenario.life
         round_life_lost = 0
         dp = scenario.dp_init
@@ -1462,6 +1478,66 @@ class DeterministicBattleSimulator:
             "elements, map devices and animation timing are not"
         ]
 
+        def operator_unit_stat(source: _OperatorState) -> UnitStats:
+            key = (
+                f"token:{source.spec.token_id}"
+                if source.spec.is_token
+                else f"operator:{source.spec.operator_id}"
+            )
+            stats = unit_stats.get(key)
+            if stats is None:
+                stats = UnitStats(
+                    unit_id=key,
+                    name=source.spec.name,
+                    side="token" if source.spec.is_token else "operator",
+                )
+                unit_stats[key] = stats
+            return stats
+
+        def enemy_unit_stat(enemy: _EnemyState) -> UnitStats:
+            key = f"enemy:{enemy.spec.enemy_id}"
+            stats = unit_stats.get(key)
+            if stats is None:
+                stats = UnitStats(
+                    unit_id=key,
+                    name=enemy.spec.name,
+                    side="enemy",
+                )
+                unit_stats[key] = stats
+            return stats
+
+        def record_unit_damage(source: _OperatorState, amount: float) -> None:
+            if amount > 0:
+                operator_unit_stat(source).damage += amount
+
+        def record_unit_kill(source: _OperatorState) -> None:
+            operator_unit_stat(source).kills += 1
+
+        def record_unit_healing(target: _OperatorState, amount: float) -> None:
+            if amount > 0:
+                operator_unit_stat(target).healing += amount
+
+        def record_unit_attack(source: _OperatorState) -> None:
+            operator_unit_stat(source).attacks += 1
+
+        def record_operator_damage_taken(target: _OperatorState, amount: float) -> None:
+            if amount > 0:
+                operator_unit_stat(target).damage_taken += amount
+
+        def record_enemy_damage_taken(target: _EnemyState, amount: float) -> None:
+            nonlocal boss_damage
+            if amount > 0:
+                enemy_unit_stat(target).damage_taken += amount
+                if target.spec.rank.upper() == "BOSS":
+                    boss_damage += amount
+
+        def record_enemy_attack(source: _EnemyState) -> None:
+            enemy_unit_stat(source).attacks += 1
+
+        def record_enemy_damage(source: _EnemyState, amount: float) -> None:
+            if amount > 0:
+                enemy_unit_stat(source).damage += amount
+
         def token_stat(source: _OperatorState) -> TokenStats | None:
             if not source.spec.is_token:
                 return None
@@ -1475,16 +1551,19 @@ class DeterministicBattleSimulator:
             return stats
 
         def record_token_damage(source: _OperatorState, amount: float) -> None:
+            record_unit_damage(source, amount)
             stats = token_stat(source)
             if stats is not None and amount > 0:
                 stats.damage += amount
 
         def record_token_kill(source: _OperatorState) -> None:
+            record_unit_kill(source)
             stats = token_stat(source)
             if stats is not None:
                 stats.kills += 1
 
         def record_token_healing(target: _OperatorState, amount: float) -> None:
+            record_unit_healing(target, amount)
             stats = token_stat(target)
             if stats is not None and amount > 0:
                 stats.healing += amount
@@ -2417,6 +2496,9 @@ class DeterministicBattleSimulator:
             if absorbed > 0:
                 combat_events.add("shield:absorb")
             target.hp -= hp_damage
+            record_operator_damage_taken(target, hp_damage)
+            if source is not None:
+                record_enemy_damage(source, hp_damage)
             bus.emit(
                 "damaged",
                 source=source,
@@ -2536,6 +2618,8 @@ class DeterministicBattleSimulator:
                 if absorbed > 0:
                     combat_events.add("shield:absorb")
                 target.hp -= hp_damage
+                record_operator_damage_taken(target, hp_damage)
+                record_enemy_damage(enemy, hp_damage)
                 took_damage = took_damage or hp_damage > 0 or absorbed > 0
                 reflect = target.kit.talent if target.kit is not None else None
                 if (
@@ -2689,6 +2773,8 @@ class DeterministicBattleSimulator:
             applied = min(amount, max(0.0, target.hp))
             target.hp -= applied
             damage_by_type[damage_type] = damage_by_type.get(damage_type, 0.0) + applied
+            record_enemy_damage_taken(target, applied)
+            combat_events.add(f"damage:{damage_type}")
             if source is not None:
                 record_token_damage(source, applied)
                 if applied > 0:
@@ -2980,6 +3066,7 @@ class DeterministicBattleSimulator:
             target: _OperatorState,
             time_s: float,
         ) -> None:
+            record_enemy_attack(enemy)
             if enemy_skill_attack(enemy, target, time_s):
                 return
             if target.spec.dodge > 0 and rng.random() < min(1.0, target.spec.dodge):
@@ -3029,6 +3116,8 @@ class DeterministicBattleSimulator:
             if absorbed > 0:
                 combat_events.add("shield:absorb")
             target.hp -= hp_damage
+            record_operator_damage_taken(target, hp_damage)
+            record_enemy_damage(enemy, hp_damage)
             if (
                 hp_damage > 0
                 and talent is not None
@@ -3372,6 +3461,7 @@ class DeterministicBattleSimulator:
                         regen += operator.skill_kit.hp_regen_ratio * operator.max_hp
                 if regen > 0:
                     operator.hp = min(operator.max_hp, operator.hp + regen * dt)
+                    record_unit_healing(operator, regen * dt)
 
             # Range-based healing auras are part of the same buff phase.
             for operator in list(operators):
@@ -3385,6 +3475,7 @@ class DeterministicBattleSimulator:
                     if ally.hp > 0 and ally.spec.position.key() in keys and ally.hp < ally.max_hp:
                         ally.hp = min(ally.max_hp, ally.hp + amount)
                         record_token_healing(ally, amount)
+                        record_unit_healing(operator, amount)
                         combat_events.add("trait:aura-regen")
 
             for operator in operators:
@@ -3479,10 +3570,10 @@ class DeterministicBattleSimulator:
                                 ally.spec.position.col - zone.col,
                             )
                             if distance <= zone.radius + 1e-9:
-                                ally.hp = min(
-                                    ally.max_hp,
-                                    ally.hp + zone.source.atk * zone.regen_ratio,
-                                )
+                                amount = zone.source.atk * zone.regen_ratio
+                                ally.hp = min(ally.max_hp, ally.hp + amount)
+                                record_token_healing(ally, amount)
+                                record_unit_healing(zone.source, amount)
                                 combat_events.add("kit:zone-heal")
                     combat_events.add("kit:zone-pulse")
             # Enemies: attack, then move along the route, then acquire blocks.
@@ -3696,6 +3787,7 @@ class DeterministicBattleSimulator:
                     ):
                         amount = operator.max_hp * kit.talent.on_skill_end_heal_ratio
                         operator.hp = min(operator.max_hp, operator.hp + amount)
+                        record_unit_healing(operator, amount)
                         combat_events.add("talent:skill-end-heal")
                     _revert_skill_stats(operator)
                     operator.ammo_remaining = 0
@@ -3829,6 +3921,7 @@ class DeterministicBattleSimulator:
                             amount *= operator.spec.heal_falloff**index
                         ally.hp = min(ally.max_hp, ally.hp + amount)
                         record_token_healing(ally, amount)
+                        record_unit_healing(operator, amount)
                         talent = _kit_talent(operator)
                         if talent is not None and talent.heal_shield_ratio > 0:
                             shield = operator.atk * talent.heal_shield_ratio
@@ -3955,6 +4048,8 @@ class DeterministicBattleSimulator:
                     selected = list(targets)
                 else:
                     selected = (blocked_targets + others)[:max_targets]
+                if selected:
+                    record_unit_attack(operator)
                 if operator.spec.funnel_max > 0 and selected:
                     key = id(selected[0])
                     if operator.funnel_target_key == key:
@@ -4055,7 +4150,9 @@ class DeterministicBattleSimulator:
                             damage_by_type[hit_damage_type] = (
                                 damage_by_type.get(hit_damage_type, 0.0) + applied
                             )
+                            record_enemy_damage_taken(target, applied)
                             record_token_damage(operator, applied)
+                            combat_events.add(f"damage:{hit_damage_type}")
                             if applied > 0:
                                 on_damage_output(operator, applied, time_s)
                             bus.emit(
@@ -4303,7 +4400,9 @@ class DeterministicBattleSimulator:
                             damage_by_type[damage_type] = (
                                 damage_by_type.get(damage_type, 0.0) + applied
                             )
+                            record_enemy_damage_taken(other, applied)
                             record_token_damage(operator, applied)
+                            combat_events.add(f"damage:{damage_type}")
                             if applied > 0:
                                 on_damage_output(operator, applied, time_s)
                             bus.emit(
@@ -4322,6 +4421,7 @@ class DeterministicBattleSimulator:
                         amount = operator.max_hp * skill_kit.self_heal_ratio
                         before = operator.hp
                         operator.hp = min(operator.max_hp, operator.hp + amount)
+                        record_unit_healing(operator, amount)
                         overflow = amount - (operator.hp - before)
                         if overflow > 1e-9:
                             operator.shield = min(
@@ -4513,6 +4613,9 @@ class DeterministicBattleSimulator:
             surviving_enemies=len(enemies),
             damage_by_type={key: round(value, 6) for key, value in sorted(damage_by_type.items())},
             token_stats=sorted(token_stats.values(), key=lambda stats: stats.token_id),
+            unit_stats=sorted(unit_stats.values(), key=lambda stats: stats.unit_id),
+            events=list(combat_events.log),
+            boss_damage=round(boss_damage, 6),
             applied_effects=applied_effects,
             warnings=warnings,
         )

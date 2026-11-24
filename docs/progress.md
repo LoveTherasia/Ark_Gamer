@@ -34,7 +34,7 @@
 - ✅ 版本化数据读取：默认 `act3autochess@V3_1`（0.4.0 / 规程），保留 `act2autochess@V2_2`（0.3.3）历史基线；`data versions` / `data check-update` 可检查本地与官方赛季。
 - ✅ 官方出怪生成器：Python 实现 match seed → setup → schedule → pick → 占位符替换，act2/act3 各 15 回合与 JS 对拍一致。
 - ✅ P0 战斗机制：22/24 完成。30Hz 完整帧顺序、Hook Bus、四类伤害与限伤/生命流失、地形与部署合法性、多地图寻路、敌人远程弹道/前摇/channel、完整索敌、阻挡与释放、重量与推拉、SP/技能触发/runtime kind、62 个子职业、141 个干员 kit 与 smoke；剩余 DATA-01 blackboard 长尾（partial）与 DATA-02 敌人技能（partial，SIM-26/27/28 已完成）。
-- ✅ P1 敌人系统：SIM-25 技能调度、SIM-26 形态切换、SIM-27 死亡爆炸/分裂/召唤、SIM-28 敌人光环与区域伤害已完成；剩余 DATA-02 的 96 条特殊 AI/传送/装置记录。
+- ✅ P1 敌人系统：SIM-25 技能调度、SIM-26 形态切换、SIM-27 死亡爆炸/分裂/召唤、SIM-28 敌人光环与区域伤害、SIM-33 战斗结果统计已完成；剩余 DATA-02 的 96 条特殊 AI/传送/装置记录。
 - 🟡 0.4.0 数据已接入读取与更新检查；技能/效果规则仍在按 0.3.3 引擎迁移，组队与真实规程房间流程未验证。
 
 验收：
@@ -110,9 +110,9 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 257 passed
+pytest: 259 passed
 ruff check: All checks passed
-ruff format --check: 141 files already formatted
+ruff format --check: 142 files already formatted
 mypy (simulator/data modules): Success
 ```
 

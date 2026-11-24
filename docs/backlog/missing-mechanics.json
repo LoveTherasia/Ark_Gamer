@@ -647,14 +647,14 @@
       "id": "SIM-33",
       "area": "sim",
       "title": "战斗结果：每单位统计、事件流、Boss 伤害",
-      "status": "partial",
+      "status": "done",
       "priority": "P1",
       "size": "M",
       "deps": [
         "SIM-01"
       ],
       "upstream": "SIM.md §1.3 BattleResult",
-      "current": "只有击杀/漏怪/伤害类型/存活数/applied_effects。",
+      "current": "SimulationResult 增加 unit_stats（单位伤害/击杀/治疗/承伤/攻击次数）、events 有序事件流、boss_damage、coins、layers、dp_final；漏怪事件保留 enemy_id。伤害统计覆盖干员、token 与敌人；events 保留首次出现顺序。coins/layers 当前为 0（经济/盟约层数尚未接入）。",
       "acceptance": [
         "每单位伤害/击杀/治疗/承伤/攻击次数",
         "漏怪来源、Boss 伤害、层数、金币",

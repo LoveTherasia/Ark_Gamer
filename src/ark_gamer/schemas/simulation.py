@@ -46,6 +46,17 @@ class TokenStats(SchemaModel):
     healing: float = Field(default=0.0, ge=0)
 
 
+class UnitStats(SchemaModel):
+    unit_id: str
+    name: str = ""
+    side: str = "operator"
+    damage: float = Field(default=0.0, ge=0)
+    kills: int = Field(default=0, ge=0)
+    healing: float = Field(default=0.0, ge=0)
+    damage_taken: float = Field(default=0.0, ge=0)
+    attacks: int = Field(default=0, ge=0)
+
+
 class SimulationResult(SchemaModel):
     schema_version: str = SCHEMA_VERSION
     simulator_version: str
@@ -59,6 +70,11 @@ class SimulationResult(SchemaModel):
     surviving_enemies: int = Field(default=0, ge=0)
     damage_by_type: dict[str, float] = Field(default_factory=dict)
     token_stats: list[TokenStats] = Field(default_factory=list)
+    unit_stats: list[UnitStats] = Field(default_factory=list)
+    events: list[str] = Field(default_factory=list)
+    boss_damage: float = Field(default=0.0, ge=0)
+    coins: int = Field(default=0, ge=0)
+    layers: int = Field(default=0, ge=0)
     applied_effects: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
