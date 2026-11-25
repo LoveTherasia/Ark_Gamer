@@ -5,7 +5,7 @@
 
 - 数据版本：`act3autochess@V3_1`
 - 任务总数：69
-- 状态：missing 0，partial 1，blocked 1，done 67
+- 状态：missing 0，partial 1，blocked 0，done 68
 - 优先级：P0 24，P1 24，P2 17，P3 4
 
 ## 使用方式
@@ -796,11 +796,11 @@ python scripts/backlog.py render
     - [ ] 回放 ID/seed
     - [ ] 同输入逐帧一致
 
-- [ ] **META-16 — 0.4.0 规程房间与 MCP 协议验证**
-  - 状态：`blocked` · 优先级：`P3` · 规模：`M` · 领域：`meta`
+- [x] **META-16 — 0.4.0 规程房间与 MCP 协议验证**
+  - 状态：`done` · 优先级：`P3` · 规模：`M` · 领域：`meta`
   - 依赖：`META-14`, `OBS-02`
   - 上游依据：stronghold-mcp；shared/versions.js
-  - 当前状态：本地 Stronghold 0.4.0 已启动，room.create {version: act3autochess@V3_1} 返回 ok；但 bundled stronghold-mcp 的 room.ready/room.start 流程仍报 seat/readiness 错误，且协议文档未声明 version 字段，完整 0.4.0 回合尚未跑通，因此保持 blocked。
+  - 当前状态：已端到端跑通：room.create {version: act3autochess@V3_1, modeId: mode_single_5} → room.contentReady {cs from welcome.versions[]} → room.ready → room.start → INFO_CHECK → BAND_DRAFT → CUSTOM_CHECK (g.diyBring 空列表禁用自选) → BATTLE_CHECK → R1 PREP → COMBAT → SETTLE → R2；随后又连续跑到 R3。R1 观测到 LP 25→23、kills/leaks 与 stats 更新。bundled stronghold-mcp 需补声明 g.diyBring（本验证已本地补，协议说明写入 sandbox.mcp_protocol）；版本内容集的本地战斗 runner 会拒绝 b.start 并由服务器在 deadline 后结算，但完整回合仍完成。复现脚本：scripts/verify_room_flow.py。
   - 验收：
     - [ ] room.create 传 version
     - [ ] 规程 mode_single_5 房间可进

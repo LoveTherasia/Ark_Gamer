@@ -5,17 +5,15 @@
 本轮处理剩余 9 项：
 
 ```text
-完成    OBS-01 / OBS-02 / DATA-02 / DATA-03 / DATA-04 / META-13 / META-15
+完成    OBS-01 / OBS-02 / DATA-02 / DATA-03 / DATA-04 / META-13 / META-15 / META-16
 部分    DATA-01
-阻塞    META-16
 ```
 
 总进度：
 
 ```text
-67 / 69 done
+68 / 69 done
 partial 1（DATA-01）
-blocked 1（META-16）
 ```
 
 ## 2. OBS-01 match seed
@@ -105,23 +103,33 @@ long_tail             0
 - 生成 `docs/backlog/coverage-domains.json`；CI 阈值继续阻止回归。
 - DATA-01 保持 partial：terrain / enemy-ai / other 仍有长尾；**bond 域 unsupported 已清零**，剩余 28 条 partial 为层数/上阶门槛类键。
 
-## 10. META-16 阻塞说明
+## 10. META-16：0.4.0 规程房间已跑通
 
 - 本地已启动 Stronghold 0.4.0：
   - `SP_VERSIONS=act3autochess@V3_1`
-  - `room.create {mode:"solo", difficulty:"NORMAL", version:"act3autochess@V3_1"}` 返回 `ok`
-  - observation 返回 `room` / `seats` 结构
-- 但 bundled stronghold-mcp 的 `room.ready` / `room.start` 仍报 seat/readiness 错误，完整 0.4.0 回合未跑通。
-- 协议文档只声明 `mode` / `difficulty` / `test` / `train`，不声明 `version`。
-- 因此 META-16 保持 blocked，证据已记录。
+  - `SP_VERSION_DEFAULT=act3autochess@V3_1`
+- 完整流程（`scripts/verify_room_flow.py`）：
+  ```text
+  room.create {version, modeId:"mode_single_5", soloUnlimited:true}
+  room.contentReady {cs: welcome.versions[].cs}
+  room.ready -> room.start
+  INFO_CHECK -> BAND_DRAFT -> CUSTOM_CHECK -> BATTLE_CHECK
+  -> R1 PREP -> COMBAT -> SETTLE -> R2
+  ```
+- 实测证据：R1 结束进入 R2，LP 25→23，`me.stats` 记录 kills/leaks/dmgDealt；继续跑到 R3 也正常。
+- 之前 `room.ready` 的报错实际是 `CONTENT_NOT_READY`（“仍有博士未载入房间的插件内容”），不是 seat/readiness 错误；缺的是 `room.contentReady`。
+- bundled `stronghold-mcp` 还缺 `g.diyBring` 动作声明（CUSTOM_CHECK / 选择自编）；本验证在本地补了声明，并在 `sandbox.mcp_protocol` 中记录了完整 flow 与 payload。
+- 版本内容集的本地战斗 runner 会拒绝 `b.start`（避免用原版数据算错），由服务器在结果 deadline 后接管结算；回合仍完整结束。
+- 复现脚本：`scripts/verify_room_flow.py --url ws://127.0.0.1:3000/ws`。
+- 因此 META-16 改为 done。
 
 ## 11. 验证
 
 ```text
-pytest: 336 passed
+pytest: 358 passed
 ruff check: All checks passed
-ruff format --check: 185 files already formatted
-mypy (simulator/data/meta): Success
+ruff format --check: 191 files already formatted
+mypy (simulator/data/meta): Success, 47 source files
 ```
 
 全流程（seed=1）：
