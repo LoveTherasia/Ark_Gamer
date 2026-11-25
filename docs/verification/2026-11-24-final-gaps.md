@@ -130,7 +130,7 @@ long_tail             0
 ## 11. 验证
 
 ```text
-pytest: 362 passed
+pytest: 363 passed
 ruff check: All checks passed
 ruff format --check: 191 files already formatted
 mypy (simulator/data/meta): Success, 47 source files
