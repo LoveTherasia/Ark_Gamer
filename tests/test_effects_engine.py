@@ -495,7 +495,8 @@ def test_static_talent_flat_def_is_not_a_multiplier() -> None:
 
 
 def test_bond_effect_gates_tier_two_and_layer_milestones() -> None:
-    victoria = {        "bondId": "victoriaShip",
+    victoria = {
+        "bondId": "victoriaShip",
         "thresholds": [3, 6],
         "bb": {
             "base_damage_scale": 1.25,
