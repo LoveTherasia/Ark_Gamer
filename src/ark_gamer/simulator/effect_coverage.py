@@ -21,6 +21,14 @@ from ..data.band_keys import SUPPORTED_BAND_BUFF_KEYS
 from ..data.bond_keys import SUPPORTED_BOND_BUFF_KEYS, UNUSED_BOND_KEYS
 from ..data.stronghold_data import load_stronghold_data
 
+# Item buffs the match executes (consume-on-equip layers / coin).
+SUPPORTED_ITEM_BUFF_KEYS = frozenset(
+    {
+        "use_equip_bond_layer",
+        "equip_destory_gain_random_coin",
+    }
+)
+
 CoverageStatus = Literal["supported", "partial", "unsupported"]
 
 SUPPORTED_OPERATOR_KEYS = {
@@ -209,8 +217,17 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
         if not isinstance(item, dict):
             continue
         for buff in item.get("buffs") or []:
+            if not isinstance(buff, dict):
+                continue
+            item_implemented = str(buff.get("key") or "") in SUPPORTED_ITEM_BUFF_KEYS
             for key, value in _numeric_entries(buff.get("bb")):
-                add("item", key, value, _classify_operator)
+                add(
+                    "item",
+                    key,
+                    value,
+                    _classify_operator,
+                    "supported" if item_implemented else None,
+                )
 
     for bond in data.bonds.values():
         if not isinstance(bond, dict):
@@ -243,8 +260,14 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 or key.startswith("act3autochess_bond_eff_sargon_power[")
             ):
                 status = "supported"
-            elif key in {"power_bond_char_cnt", "power_bond_stack_cnt"}:
-                status = "partial"
+            elif key in {
+                "power_bond_char_cnt",
+                "power_bond_stack_cnt",
+                "layer",
+            }:
+                # Threshold/layer inputs: the engine reads them to gate tier/layer
+                # effects.  The downstream effect keys stay tracked separately.
+                status = "supported"
             else:
                 status = None
             add("bond", key, value, _classify_operator, status)

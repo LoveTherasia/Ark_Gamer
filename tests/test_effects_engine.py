@@ -7,6 +7,7 @@ from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
 from ark_gamer.simulator.effects import (
     bond_effect,
     bond_global_effects,
+    doc_bond_spec,
     enemy_death_effects,
     kjerag_giant_spawn,
     skill_from_record,
@@ -14,6 +15,7 @@ from ark_gamer.simulator.effects import (
 )
 from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.scenario import (
+    SimDocBond,
     SimEffect,
     SimEnemy,
     SimEnemyDeathSpawn,
@@ -493,8 +495,7 @@ def test_static_talent_flat_def_is_not_a_multiplier() -> None:
 
 
 def test_bond_effect_gates_tier_two_and_layer_milestones() -> None:
-    victoria = {
-        "bondId": "victoriaShip",
+    victoria = {        "bondId": "victoriaShip",
         "thresholds": [3, 6],
         "bb": {
             "base_damage_scale": 1.25,
@@ -779,3 +780,98 @@ def test_ursus_spec_reads_temp_keys() -> None:
     assert spec.temp_layers == 2
     assert spec.power_temp_layers == 4
     assert spec.atk_per_stack == pytest.approx(0.0075)
+
+
+def test_doc_bond_spec_reads_values() -> None:
+    spec = doc_bond_spec(
+        {
+            "bondId": "docShip",
+            "bb": {
+                "heal_base": 0.1,
+                "heal_per_stack": 0.005,
+                "ep_heal_base": 0.02,
+                "ep_heal_per_stack": 0.001,
+                "damage_res_base": 0.1,
+                "damage_res_per_stack": 0.01,
+                "power_bond_char_cnt": 3,
+            },
+        },
+        member_ids=["op"],
+        layers=10,
+        count=3,
+    )
+    assert spec is not None
+    assert spec.power is True
+    assert spec.heal_base == pytest.approx(0.1)
+    assert spec.heal_per_stack == pytest.approx(0.005)
+    assert spec.res_base == pytest.approx(0.1)
+
+
+def test_doc_bond_reduces_damage_for_allies_in_range() -> None:
+    healer = _operator(atk=0, interval=100)
+    healer.operator_id = "healer"
+    ally = _operator(hp=1000, atk=0, interval=100)
+    ally.operator_id = "ally"
+    ally.position = GridPosition(row=0, col=2)
+    ally.block = 1
+    enemy = _enemy(hp=10000)
+    enemy.atk = 100
+    enemy.attack_interval = 0.1
+    enemy.speed = 1
+    enemy.path = [
+        GridPosition(row=0, col=3),
+        GridPosition(row=0, col=2),
+        GridPosition(row=0, col=1),
+        GridPosition(row=0, col=0),
+    ]
+    taken: list[float] = []
+    bus = HookBus()
+
+    def _capture(event) -> None:
+        target = event.get("target")
+        if getattr(getattr(target, "spec", None), "operator_id", None) == "ally":
+            taken.append(float(event["amount"]))
+
+    bus.on("damaged", _capture)
+    scenario = SimScenario(
+        scenario_id="doc-bond",
+        life=5,
+        operators=[healer, ally],
+        enemies=[enemy],
+        max_time_s=3,
+        doc_bond=SimDocBond(
+            member_ids=["healer"],
+            res_base=0.5,
+            power=True,
+        ),
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert "bond:doc:res" in result.events
+    assert taken
+    assert all(amount <= 50.0 + 1e-9 for amount in taken)
+
+
+def test_bond_effect_merges_effect_record_params() -> None:
+    effect = bond_effect(
+        {
+            "bondId": "yanShip",
+            "effectId": "bondeffect_yan",
+            "thresholds": [3, 6, 9],
+            "bb": {"base_atk": 0.23},
+        },
+        layers=0,
+        active=True,
+        count=9,
+        effect_raw={
+            "params": {
+                "power_bond_char_cnt": 6,
+                "ex_bond_char_cnt": 9,
+                "atk": 1.5,
+                "damage_resistance": 0.9,
+            }
+        },
+    )
+    assert effect is not None
+    assert effect.bb["ex_bond_char_cnt"] == 9
+    assert effect.bb["atk"] == 1.5
+    assert effect.bb["damage_resistance"] == 0.9

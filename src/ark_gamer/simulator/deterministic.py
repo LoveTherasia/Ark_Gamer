@@ -182,6 +182,7 @@ class _OperatorState:
     bonus_initial_sp: float = 0.0
     damage_mult: float = 1.0
     damage_taken_mult: float = 1.0
+    bond_doc_res: float = 0.0
     static_def_ignore_pct: float = 0.0
     static_res_ignore_pct: float = 0.0
     hp_regen: float = 0.0
@@ -3312,6 +3313,7 @@ class DeterministicBattleSimulator:
                 res_ignore_pct=(_attacker_penetration(source)[3] if source is not None else 0.0),
             )
             damage *= _operator_damage_taken_mult(target)
+            damage *= max(0.0, 1.0 - target.bond_doc_res)
             damage *= _elemental_scale(target, damage_type)
             damage_event = bus.emit(
                 "before_damage",
@@ -4002,6 +4004,56 @@ class DeterministicBattleSimulator:
                             )
                         combat_events.add("bond:sargon:magic2")
 
+        doc_next_tick = 0.0
+
+        def doc_tick(time_s: float) -> None:
+            nonlocal doc_next_tick
+            spec = scenario.doc_bond
+            if spec is None or time_s + 1e-9 < doc_next_tick:
+                return
+            doc_next_tick = time_s + 1.0
+            members = [
+                state
+                for state in operators
+                if not state.spec.is_token
+                and state.hp > 0
+                and state.spec.operator_id in spec.member_ids
+            ]
+            if not members:
+                return
+            heal_ratio = spec.heal_base + spec.heal_per_stack * spec.layers
+            ep_ratio = spec.ep_heal_base + spec.ep_heal_per_stack * spec.layers
+            res = spec.res_base + spec.res_per_stack * spec.layers if spec.power else 0.0
+            elements = ("burn", "neural", "apoptosis", "erosion", "necrosis")
+            for member in members:
+                keys = {tile.key() for tile in _operator_range(member, time_s)}
+                for ally in operators:
+                    if ally.hp <= 0 or ally.spec.is_token:
+                        continue
+                    if ally.spec.position.key() not in keys:
+                        continue
+                    if heal_ratio > 0 and ally.hp < ally.max_hp:
+                        amount = heal_ratio * member.atk
+                        ally.hp = min(ally.max_hp, ally.hp + amount)
+                        record_unit_healing(ally, amount)
+                        combat_events.add("bond:doc:heal")
+                    if ep_ratio > 0:
+                        amount = ep_ratio * member.atk
+                        for element in elements:
+                            apply_element_gauge(
+                                ally,
+                                element,
+                                amount,
+                                time_s,
+                                heal=True,
+                            )
+                    if res > 0:
+                        ally.bond_doc_res = max(
+                            ally.bond_doc_res,
+                            min(1.0, res),
+                        )
+                        combat_events.add("bond:doc:res")
+
         def settle_operator_projectile(
             projectile: _OperatorProjectile,
             time_s: float,
@@ -4483,6 +4535,7 @@ class DeterministicBattleSimulator:
                 res_ignore_pct=_attacker_penetration(enemy)[3],
             )
             damage *= _operator_damage_taken_mult(target)
+            damage *= max(0.0, 1.0 - target.bond_doc_res)
             damage *= _elemental_scale(target, enemy.spec.damage_type)
             damage_event = bus.emit(
                 "before_damage",
@@ -4594,6 +4647,7 @@ class DeterministicBattleSimulator:
                 bus.emit("spawn", side="enemy", unit=child)
                 combat_events.add(f"enemy:death-spawn:{spec.enemy_id}")
             sargon_tick(time_s)
+            doc_tick(time_s)
             if scenario.economy_enabled:
                 for index, retreat_action in enumerate(scenario.retreat_actions):
                     if index in retreat_applied or time_s + 1e-9 < retreat_action.at_s:

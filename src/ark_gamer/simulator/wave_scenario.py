@@ -15,6 +15,7 @@ from .battle_grid import BattleGrid
 from .effects import (
     bond_effect,
     bond_global_effects,
+    doc_bond_spec,
     enemy_catalog_keys,
     enemy_death_effects,
     enemy_skills,
@@ -461,6 +462,7 @@ def build_wave_scenario(
                 layers=float(layer_values.get(bond_id, 0)),
                 active=True,
                 count=count,
+                effect_raw=data.effects.get(str(bond_data.get("effectId") or "")),
             )
             if effect is not None:
                 for operator, (chess_id, _, _) in zip(operators, placements, strict=True):
@@ -480,6 +482,7 @@ def build_wave_scenario(
                 bond_data,
                 layers=float(layer_values.get(bond_id, 0)),
                 active=True,
+                effect_raw=data.effects.get(str(bond_data.get("effectId") or "")),
             ):
                 for operator in operators:
                     if not operator.is_token:
@@ -549,10 +552,23 @@ def build_wave_scenario(
             layers=float(layer_values.get("ursusShip", 0)),
             count=counts.get("ursusShip", 0),
         )
+        doc_data = data.bonds.get("docShip") or {}
+        doc_members = [
+            operator.operator_id
+            for operator, (chess_id, _, _) in zip(operators, placements, strict=True)
+            if "docShip" in ((data.chess.get(chess_id) or {}).get("bonds") or [])
+        ]
+        doc_spec = doc_bond_spec(
+            doc_data,
+            member_ids=doc_members,
+            layers=float(layer_values.get("docShip", 0)),
+            count=counts.get("docShip", 0),
+        )
     else:
         summon_placements = []
         sargon_spec = None
         ursus_spec = None
+        doc_spec = None
     seed_note = f" match_seed={match_seed}" if match_seed is not None else ""
     seed_id = f"-seed{match_seed}" if match_seed is not None else ""
     pick_note = (
@@ -605,6 +621,7 @@ def build_wave_scenario(
         summon_placements=summon_placements,
         sargon_bond=sargon_spec,
         ursus_bond=ursus_spec,
+        doc_bond=doc_spec,
         devices=_stage_devices(stage),
         terrain=terrain,
         melee_deployable_tiles=melee_deployable,

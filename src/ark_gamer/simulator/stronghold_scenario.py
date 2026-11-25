@@ -18,6 +18,7 @@ from .effects import (
     band_effects,
     bond_effect,
     bond_global_effects,
+    doc_bond_spec,
     enemy_catalog_keys,
     enemy_death_effects,
     enemy_skills,
@@ -180,6 +181,7 @@ def _piece_bonds(
     raw: dict[str, Any],
     bonds_data: dict[str, Any],
     member_bonds: set[str],
+    effects_data: dict[str, Any] | None = None,
 ) -> list[Any]:
     effects = []
     for bond in raw.get("bonds") or []:
@@ -198,6 +200,7 @@ def _piece_bonds(
             layers=float(bond.get("layers") or 0),
             active=active,
             count=count,
+            effect_raw=(effects_data or {}).get(str(bond_data.get("effectId") or "")),
         )
         if effect is not None and effect.scope == "members":
             effects.append(effect)
@@ -207,6 +210,7 @@ def _piece_bonds(
 def _shared_bond_effects(
     raw: dict[str, Any],
     bonds_data: dict[str, Any],
+    effects_data: dict[str, Any] | None = None,
 ) -> list[Any]:
     """Bond effects that apply beyond the bond's own members (all / ranged)."""
 
@@ -225,6 +229,7 @@ def _shared_bond_effects(
             layers=float(bond.get("layers") or 0),
             active=active,
             count=count,
+            effect_raw=(effects_data or {}).get(str(bond_data.get("effectId") or "")),
         )
         if effect is not None and effect.scope != "members":
             effects.append(effect)
@@ -233,6 +238,7 @@ def _shared_bond_effects(
                 bond_data,
                 layers=float(bond.get("layers") or 0),
                 active=active,
+                effect_raw=(effects_data or {}).get(str(bond_data.get("effectId") or "")),
             )
         )
     return effects
@@ -251,6 +257,7 @@ def build_scenario_from_observation(
     enemies_data = _read_json(root / "enemies.json")
     items_data = _read_json(root / "items.json") if (root / "items.json").exists() else {}
     bonds_data = _read_json(root / "bonds.json") if (root / "bonds.json").exists() else {}
+    effects_data = _read_json(root / "effects.json") if (root / "effects.json").exists() else {}
     bands_data = _read_json(root / "bands.json") if (root / "bands.json").exists() else {}
     tokens_data = _read_json(root / "tokens.json") if (root / "tokens.json").exists() else {}
     version = detect_version(root, config=config)
@@ -385,6 +392,7 @@ def build_scenario_from_observation(
                         raw,
                         bonds_data,
                         set(chess_record.get("bonds") or []),
+                        effects_data,
                     )
                     if apply_effects
                     else []
@@ -393,7 +401,7 @@ def build_scenario_from_observation(
         )
 
     if apply_effects:
-        for effect in _shared_bond_effects(raw, bonds_data):
+        for effect in _shared_bond_effects(raw, bonds_data, effects_data):
             for operator in operators:
                 if operator.is_token:
                     continue
@@ -493,6 +501,29 @@ def build_scenario_from_observation(
             member_ids=ursus_members,
             layers=float(ursus.get("layers") or 0),
             count=int(ursus.get("count") or 0),
+        )
+
+    doc_spec = None
+    doc = next(
+        (
+            bond
+            for bond in raw.get("bonds") or []
+            if isinstance(bond, dict) and bond.get("id") == "docShip"
+        ),
+        None,
+    )
+    if apply_effects and doc is not None:
+        doc_members = [
+            operator.operator_id
+            for operator in operators
+            if not operator.is_token
+            and any(effect.source_id == "docShip" for effect in operator.bonds)
+        ]
+        doc_spec = doc_bond_spec(
+            bonds_data.get("docShip") or {},
+            member_ids=doc_members,
+            layers=float(doc.get("layers") or 0),
+            count=int(doc.get("count") or 0),
         )
 
     band_id = str((raw.get("me") or {}).get("band") or "")
@@ -615,6 +646,7 @@ def build_scenario_from_observation(
         summon_placements=summon_placements,
         sargon_bond=sargon_spec,
         ursus_bond=ursus_spec,
+        doc_bond=doc_spec,
         notes=[
             f"built from stronghold observation mode={mode_id} round={round_number}",
             (

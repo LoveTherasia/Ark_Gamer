@@ -265,6 +265,20 @@ class SimUrsusBond(SchemaModel):
     power: bool = False
 
 
+class SimDocBond(SchemaModel):
+    """医护 bond: per-second heal in range and the upper-tier damage cut."""
+
+    member_ids: list[str] = Field(default_factory=list)
+    layers: float = Field(default=0.0, ge=0)
+    heal_base: float = Field(default=0.0, ge=0)
+    heal_per_stack: float = Field(default=0.0, ge=0)
+    ep_heal_base: float = Field(default=0.0, ge=0)
+    ep_heal_per_stack: float = Field(default=0.0, ge=0)
+    res_base: float = Field(default=0.0, ge=0, le=1)
+    res_per_stack: float = Field(default=0.0, ge=0)
+    power: bool = False
+
+
 class SimRetreatAction(SchemaModel):
     at_s: float = Field(default=0.0, ge=0)
     operator_id: str = Field(min_length=1)
@@ -629,6 +643,7 @@ class SimScenario(SchemaModel):
     spawn_catalog: list[SimEnemy] = Field(default_factory=list)
     sargon_bond: SimSargonBond | None = None
     ursus_bond: SimUrsusBond | None = None
+    doc_bond: SimDocBond | None = None
     # Optional ground-passability map: rows of "." (passable) / "#" (blocked).
     terrain: list[str] = Field(default_factory=list)
     melee_deployable_tiles: list[str] = Field(default_factory=list)

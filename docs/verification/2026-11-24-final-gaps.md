@@ -99,9 +99,13 @@ long_tail             0
     - 迅捷上阶 `power_sp`：所有干员技能结束额外独立 roll 回复 SP。
     - 苏特 `power_char_cnt` 作为金色干员数量门槛。
     - `layer_max` / `max_layer` / `atk_speed_layer_max` 归回 item 域（它们是装备层数上限，不是盟约机制）。
-- 当前 supported 333 键 / 2312 条；partial 179 键 / 1219 条；unsupported 797 键 / 1986 条。
+    - 盟约战斗效果现在合并 `effects.json` 的 `bondeffect_*` 参数，不再只读 `bonds.json` 的简化 `bb`；上阶键如 `ex_bond_char_cnt` / `atk` / `damage_resistance` 因此可见。
+    - 新增医护 `docShip`：每秒为范围内干员回复 `heal_base + per_stack × layers` × 施法者 ATK，并回复元素条；上阶提供伤害减免。
+    - `power_bond_char_cnt` / `power_bond_stack_cnt` / `layer` 作为已读取的门槛/层数输入记为 supported；对应上阶效果仍按各自效果键跟踪。
+- 当前 supported 336 键 / 2340 条；partial 177 键 / 1196 条；unsupported 796 键 / 1981 条。
 - 生成 `docs/backlog/coverage-domains.json`；CI 阈值继续阻止回归。
-- DATA-01 保持 partial：terrain / enemy-ai / other 仍有长尾；**bond 域 unsupported 已清零**，剩余 28 条 partial 为层数/上阶门槛类键。
+- DATA-01 保持 partial：terrain / enemy-ai / other 仍有长尾；**bond 域已无 unsupported/partial 键**。
+- 仍需在各自效果键下补齐的上阶盟约战斗效果：炎佑召唤、阿戈尔吞噬/复活、叙拉古隐匿与真伤、卡西米尔部署叠加与脉冲、伊比利亚 DoT/减速、莱塔尼亚召唤、奥术削抗/附加伤害、灵巧光环范围。
 
 ## 10. META-16：0.4.0 规程房间已跑通
 
@@ -126,7 +130,7 @@ long_tail             0
 ## 11. 验证
 
 ```text
-pytest: 360 passed
+pytest: 362 passed
 ruff check: All checks passed
 ruff format --check: 191 files already formatted
 mypy (simulator/data/meta): Success, 47 source files

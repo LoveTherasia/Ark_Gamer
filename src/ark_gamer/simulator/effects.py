@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 from .scenario import (
+    SimDocBond,
     SimEffect,
     SimEnemyDeathExplosion,
     SimEnemyDeathSpawn,
@@ -306,12 +307,28 @@ def equipment_effect(item_raw: dict[str, Any]) -> SimEffect | None:
     )
 
 
+def _effect_bb(effect_raw: dict[str, Any] | None) -> dict[str, float]:
+    """Numeric params of a bond effect record (``effects.json``)."""
+
+    if not isinstance(effect_raw, dict):
+        return {}
+    merged: dict[str, float] = {}
+    params = effect_raw.get("params")
+    if isinstance(params, dict):
+        merged.update(_numeric_bb(params))
+    for buff in effect_raw.get("buffs") or []:
+        if isinstance(buff, dict):
+            merged.update(_numeric_bb(buff.get("bb")))
+    return merged
+
+
 def bond_effect(
     bond_raw: dict[str, Any],
     *,
     layers: float,
     active: bool,
     count: int = 0,
+    effect_raw: dict[str, Any] | None = None,
 ) -> SimEffect | None:
     """Build a bond effect, gated by the official upper-tier thresholds.
 
@@ -322,7 +339,8 @@ def bond_effect(
 
     if not active:
         return None
-    bb = _numeric_bb(bond_raw.get("bb"))
+    bb = _effect_bb(effect_raw)
+    bb.update(_numeric_bb(bond_raw.get("bb")))
     if not bb:
         return None
     thresholds = sorted(
@@ -389,13 +407,15 @@ def bond_global_effects(
     *,
     layers: float,
     active: bool,
+    effect_raw: dict[str, Any] | None = None,
 ) -> list[SimEffect]:
     """Layer-milestone effects that the official rules apply to every operator."""
 
     if not active:
         return []
     bond_id = str(bond_raw.get("bondId") or "")
-    bb = _numeric_bb(bond_raw.get("bb"))
+    bb = _effect_bb(effect_raw)
+    bb.update(_numeric_bb(bond_raw.get("bb")))
     milestone = bb.get("power_bond_stack_cnt")
     if milestone is None or layers + 1e-9 < float(milestone):
         return []
@@ -741,6 +761,34 @@ def ursus_bond_spec(
         hp_per_stack=float(bb.get("hp_per_stack") or 0.0),
         temp_layers=max(0, temp),
         power_temp_layers=max(0, power_temp),
+        power=power > 0 and count >= power,
+    )
+
+
+def doc_bond_spec(
+    bond_raw: dict[str, Any],
+    *,
+    member_ids: list[str],
+    layers: float,
+    count: int,
+) -> SimDocBond | None:
+    """医护 bond values from the bond blackboard."""
+
+    bb = _numeric_bb(bond_raw.get("bb"))
+    heal = float(bb.get("heal_base") or 0.0) + float(bb.get("heal_per_stack") or 0.0) * layers
+    ep = float(bb.get("ep_heal_base") or 0.0) + float(bb.get("ep_heal_per_stack") or 0.0) * layers
+    if heal <= 0 and ep <= 0:
+        return None
+    power = int(bb.get("power_bond_char_cnt") or 0)
+    return SimDocBond(
+        member_ids=[member for member in member_ids if member],
+        layers=max(0.0, float(layers)),
+        heal_base=float(bb.get("heal_base") or 0.0),
+        heal_per_stack=float(bb.get("heal_per_stack") or 0.0),
+        ep_heal_base=float(bb.get("ep_heal_base") or 0.0),
+        ep_heal_per_stack=float(bb.get("ep_heal_per_stack") or 0.0),
+        res_base=float(bb.get("damage_res_base") or 0.0),
+        res_per_stack=float(bb.get("damage_res_per_stack") or 0.0),
         power=power > 0 and count >= power,
     )
 
