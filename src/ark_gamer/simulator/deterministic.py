@@ -67,6 +67,9 @@ UNBALANCE_MIN = 0.1
 DISPLACE_COLLISION_STUN = 0.5
 # Stronghold Protocol caps a round's life loss regardless of how many leaks occur.
 MAX_ROUND_LIFE_LOSS = 10
+# Upstream plays enemy movement as ``moveSpeed × MOVE_SCALE`` tiles per second
+# (Stronghold-Protocol ``server/sim/constants.js``: ``MOVE_SCALE = 0.5``).
+ENEMY_MOVE_SCALE = 0.5
 # Enemy ranged shots use the upstream "enemy" projectile speed (tiles/s).
 ENEMY_PROJECTILE_SPEED = 10.0
 OPERATOR_PROJECTILE_SPEEDS: dict[str, float] = {
@@ -5176,7 +5179,7 @@ class DeterministicBattleSimulator:
                     continue
                 if _enemy_hard_disabled(enemy, time_s):
                     continue
-                step = enemy.speed * _enemy_move_multiplier(enemy, time_s) * dt
+                step = enemy.speed * ENEMY_MOVE_SCALE * _enemy_move_multiplier(enemy, time_s) * dt
                 if time_s + 1e-9 < enemy.fear_until:
                     if not enemy.off_path:
                         enemy.off_path = True
@@ -6299,17 +6302,19 @@ class DeterministicBattleSimulator:
                         chained = {id(enemy) for enemy in selected}
                         current: _EnemyState = selected[0]
                         for jump in range(1, operator.spec.chain_count):
-                            if current not in enemies:
-                                break
-                            tile = _current_tile(current)
+                            # Upstream keeps chaining from the previous victim's last
+                            # position even when that victim died from this hit.
+                            # Upstream chains by continuous body distance, not by tile:
+                            # an enemy that is still out of the caster's range can be
+                            # reached when it is within CHAIN_RADIUS of the previous hit.
                             chain_candidates: list[_EnemyState] = [
                                 enemy
                                 for enemy in enemies
                                 if id(enemy) not in chained
                                 and enemy.spawn_at <= time_s + 1e-9
                                 and math.hypot(
-                                    _current_tile(enemy).row - tile.row,
-                                    _current_tile(enemy).col - tile.col,
+                                    enemy.row - current.row,
+                                    enemy.col - current.col,
                                 )
                                 <= operator.spec.chain_radius + 1e-9
                             ]
@@ -6319,8 +6324,8 @@ class DeterministicBattleSimulator:
                                 chain_candidates,
                                 key=lambda enemy: (
                                     math.hypot(
-                                        _current_tile(enemy).row - tile.row,
-                                        _current_tile(enemy).col - tile.col,
+                                        enemy.row - current.row,
+                                        enemy.col - current.col,
                                     ),
                                     -enemy.progress,
                                 ),
@@ -6355,6 +6360,17 @@ class DeterministicBattleSimulator:
                                 )
                                 combat_events.add("status:slow")
                             chained.add(id(current))
+                        primary = selected[0]
+                        if primary in enemies and operator.spec.chain_slow > 0:
+                            # Upstream applies sluggish to the main target too, so a
+                            # slowed chain victim keeps its distance from it.
+                            _apply_slow(
+                                primary,
+                                time_s,
+                                operator.spec.chain_slow,
+                                0.2,
+                            )
+                            combat_events.add("status:slow")
                         combat_events.add("trait:chain")
                     bus.emit(
                         "after_attack",

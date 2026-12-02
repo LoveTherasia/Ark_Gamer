@@ -56,12 +56,25 @@
 - 状态目录补充：`OnHitStatus` 现在可施加 freeze/sleep/fear/disarm；disarm 阻止敌人普通攻击，睡眠/恐惧/浮空/眩晕会释放阻挡。
 - SIM-21 专属行为扩展：史尔特尔法抗穿透/余烬免死/S3 生命流失 ramp；耀骑士 S3 对阻挡目标真实伤害；夕击杀攻击层数；斥罪部署护盾与护盾反射；水月命中额外法术伤害。
 - 复杂 Token：狼群层数/阻挡/额外攻击/致命掉层、流形复制最近友方 90% 属性、废品战车死亡残骸、重构体生命流失、海嗣 25 秒倒计时与不可选中、healFree 禁疗、device 不攻击。传送与路径改写明确不实现。
+- 基础伤害矩阵：`tests/fixtures/upstream_damage_matrix.json`（18 个上游 JS `makeBattle(content:'none')` 场景）、`tests/test_upstream_damage_matrix.py` 参数化回归、`scripts/calibrate_damage_matrix.py` 报告脚本。
+- `docs/verification/2026-12-02-damage-calibration.md`：移动、链术师与伤害结构的校准记录。
 
 ### Changed
 
 - `load_stronghold_data` / `load_enemy_catalog_from_stronghold` / `build_wave_scenario` / `build_scenario_from_observation` 的 `data_dir` 与 `mode_id` 可省略。
 - 知识库导入默认使用检测到的数据版本标签，而不是固定的 `stronghold-0.3.3`。
 - `garrisons.json` 不参与更新检查的记录数比较（只包含被引用的驻防）。
+
+### Fixed
+
+- 敌人移动补齐上游 `MOVE_SCALE = 0.5`：`tilesPerSecond = moveSpeed × 0.5`，修正接触/攻击/漏怪时间整体提前。
+- 链术师按连续坐标 `CHAIN_RADIUS = 1.7` 弹射，而非格子距离；主目标与弹射目标同步施加 `sluggish`；主目标死亡后仍从其最后位置继续弹射。
+- 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
+
+### Verified
+
+- 基础伤害矩阵 18/18 在容差内，15/18 伤害完全一致；总绝对伤害误差 2229.7 → 425.5。
+- 测试增至 381 项（安装上游数据后）。
 
 ## [0.3.1] - 2026-11-22
 

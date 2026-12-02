@@ -1,0 +1,373 @@
+{
+  "route": {
+    "row": 9,
+    "start_col": 10,
+    "end_col": 2
+  },
+  "cases": [
+    {
+      "name": "sniper_slime_1",
+      "op": "chess_char_1_01_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1007_slime",
+      "count": 1,
+      "interval": 0.0,
+      "expected": {
+        "kills": 1,
+        "leaks": 0,
+        "damage": 550,
+        "damage_by_type": {
+          "phys": 550
+        },
+        "attacks": 2
+      },
+      "strict": true
+    },
+    {
+      "name": "sniper_slime_2",
+      "op": "chess_char_1_01_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1007_slime",
+      "count": 2,
+      "interval": 1.0,
+      "expected": {
+        "kills": 2,
+        "leaks": 0,
+        "damage": 1100,
+        "damage_by_type": {
+          "phys": 1100
+        },
+        "attacks": 4
+      },
+      "strict": true
+    },
+    {
+      "name": "caster_slime_1",
+      "op": "chess_char_1_03_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1007_slime",
+      "count": 1,
+      "interval": 0.0,
+      "expected": {
+        "kills": 1,
+        "leaks": 0,
+        "damage": 550,
+        "damage_by_type": {
+          "arts": 550
+        },
+        "attacks": 2
+      },
+      "strict": true
+    },
+    {
+      "name": "caster_slime_2",
+      "op": "chess_char_1_03_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1007_slime",
+      "count": 2,
+      "interval": 1.0,
+      "expected": {
+        "kills": 2,
+        "leaks": 0,
+        "damage": 1100,
+        "damage_by_type": {
+          "arts": 1100
+        },
+        "attacks": 2
+      },
+      "strict": true
+    },
+    {
+      "name": "mystic_slime_1",
+      "op": "chess_char_1_17_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1007_slime",
+      "count": 1,
+      "interval": 0.0,
+      "expected": {
+        "kills": 1,
+        "leaks": 0,
+        "damage": 550,
+        "damage_by_type": {
+          "arts": 550
+        },
+        "attacks": 1
+      },
+      "strict": true
+    },
+    {
+      "name": "guard_slime_1",
+      "op": "chess_char_1_12_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1007_slime",
+      "count": 1,
+      "interval": 0.0,
+      "expected": {
+        "kills": 1,
+        "leaks": 0,
+        "damage": 550,
+        "damage_by_type": {
+          "phys": 550
+        },
+        "attacks": 2
+      },
+      "strict": true
+    },
+    {
+      "name": "tank_slime_1",
+      "op": "chess_char_1_02_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1007_slime",
+      "count": 1,
+      "interval": 0.0,
+      "expected": {
+        "kills": 1,
+        "leaks": 0,
+        "damage": 550,
+        "damage_by_type": {
+          "phys": 550
+        },
+        "attacks": 2
+      },
+      "strict": true
+    },
+    {
+      "name": "sniper_aghost_1",
+      "op": "chess_char_1_01_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1026_aghost",
+      "count": 1,
+      "interval": 0.0,
+      "expected": {
+        "kills": 0,
+        "leaks": 1,
+        "damage": 2520,
+        "damage_by_type": {
+          "phys": 2520
+        },
+        "attacks": 35
+      },
+      "strict": false,
+      "damage_tolerance": 100.0
+    },
+    {
+      "name": "caster_aghost_1",
+      "op": "chess_char_1_03_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1026_aghost",
+      "count": 1,
+      "interval": 0.0,
+      "expected": {
+        "kills": 1,
+        "leaks": 0,
+        "damage": 3800,
+        "damage_by_type": {
+          "arts": 3800
+        },
+        "attacks": 12
+      },
+      "strict": true
+    },
+    {
+      "name": "mystic_aghost_1",
+      "op": "chess_char_1_17_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1026_aghost",
+      "count": 1,
+      "interval": 0.0,
+      "expected": {
+        "kills": 1,
+        "leaks": 0,
+        "damage": 3800,
+        "damage_by_type": {
+          "arts": 3800
+        },
+        "attacks": 5
+      },
+      "strict": false,
+      "damage_tolerance": 1.0
+    },
+    {
+      "name": "sniper_duphlx_1",
+      "op": "chess_char_1_01_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1169_duphlx",
+      "count": 1,
+      "interval": 0.0,
+      "expected": {
+        "kills": 0,
+        "leaks": 1,
+        "damage": 2928,
+        "damage_by_type": {
+          "phys": 2928
+        },
+        "attacks": 24
+      },
+      "strict": true
+    },
+    {
+      "name": "caster_duphlx_1",
+      "op": "chess_char_1_03_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1169_duphlx",
+      "count": 1,
+      "interval": 0.0,
+      "expected": {
+        "kills": 1,
+        "leaks": 0,
+        "damage": 4000,
+        "damage_by_type": {
+          "arts": 4000
+        },
+        "attacks": 8
+      },
+      "strict": true
+    },
+    {
+      "name": "mystic_duphlx_1",
+      "op": "chess_char_1_17_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1169_duphlx",
+      "count": 1,
+      "interval": 0.0,
+      "expected": {
+        "kills": 1,
+        "leaks": 0,
+        "damage": 4000,
+        "damage_by_type": {
+          "arts": 4000
+        },
+        "attacks": 2
+      },
+      "strict": true
+    },
+    {
+      "name": "guard_duphlx_1",
+      "op": "chess_char_1_12_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1169_duphlx",
+      "count": 1,
+      "interval": 0.0,
+      "expected": {
+        "kills": 1,
+        "leaks": 0,
+        "damage": 4000,
+        "damage_by_type": {
+          "phys": 4000
+        },
+        "attacks": 19
+      },
+      "strict": true
+    },
+    {
+      "name": "tank_duphlx_1",
+      "op": "chess_char_1_02_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_1169_duphlx",
+      "count": 1,
+      "interval": 0.0,
+      "expected": {
+        "kills": 0,
+        "leaks": 1,
+        "damage": 359.95,
+        "damage_by_type": {
+          "phys": 359.95
+        },
+        "attacks": 23
+      },
+      "strict": false,
+      "damage_tolerance": 20.0
+    },
+    {
+      "name": "sniper_mpcar_2",
+      "op": "chess_char_1_01_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_10073_mpcar",
+      "count": 2,
+      "interval": 1.5,
+      "expected": {
+        "kills": 1,
+        "leaks": 1,
+        "damage": 2000,
+        "damage_by_type": {
+          "phys": 2000
+        },
+        "attacks": 10
+      },
+      "strict": true
+    },
+    {
+      "name": "caster_mpcar_2",
+      "op": "chess_char_1_03_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_10073_mpcar",
+      "count": 2,
+      "interval": 1.5,
+      "expected": {
+        "kills": 1,
+        "leaks": 1,
+        "damage": 3351.5,
+        "damage_by_type": {
+          "arts": 3351.5
+        },
+        "attacks": 6
+      },
+      "strict": false,
+      "damage_tolerance": 400.0
+    },
+    {
+      "name": "guard_mpcar_2",
+      "op": "chess_char_1_12_a",
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "enemy": "enemy_10073_mpcar",
+      "count": 2,
+      "interval": 1.5,
+      "expected": {
+        "kills": 2,
+        "leaks": 0,
+        "damage": 4000,
+        "damage_by_type": {
+          "phys": 4000
+        },
+        "attacks": 9
+      },
+      "strict": true
+    }
+  ]
+}

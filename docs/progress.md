@@ -112,9 +112,9 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 363 passed（安装上游 0.4.0 数据后；未安装时 284 passed / 79 skipped）
+pytest: 381 passed（安装上游 0.4.0 数据后；未安装时 284 passed / 97 skipped）
 ruff check: All checks passed
-ruff format --check: 192 files already formatted
+ruff format --check: 196 files already formatted
 mypy (simulator/data/meta modules): Success
 ```
 
@@ -124,6 +124,11 @@ mypy (simulator/data/meta modules): Success
 结论 `data-mismatch`（chess 310/312、effects 465/467）；上游 `v0.4.1` 尚未重新生成
 `V3_1_1` 数据。详见
 [`verification/2026-12-02-version-check.md`](verification/2026-12-02-version-check.md)。
+
+基础伤害矩阵（2026-12-02）：用上游 JS `makeBattle(content:'none')` 对拍 18 个场景，
+修复敌人移速漏乘 `MOVE_SCALE=0.5` 与链术师弹射/减速；18/18 在容差内，15/18 完全一致，
+总绝对伤害误差 2229.7 → 425.5。详见
+[`verification/2026-12-02-damage-calibration.md`](verification/2026-12-02-damage-calibration.md)。
 
 真实服务器：Stronghold-Protocol 0.3.3 + stronghold-mcp `c94612b`（0.1.0）+ `stronghold-agent` 插件。
 

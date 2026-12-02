@@ -245,7 +245,7 @@ def test_enemy_skill_stun_is_recorded() -> None:
         life=5,
         operators=[operator],
         enemies=[enemy],
-        max_time_s=4,
+        max_time_s=6,
     )
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert "status:stun" in result.applied_effects
@@ -274,7 +274,7 @@ def test_enemy_skill_can_summon_child() -> None:
         life=5,
         operators=[operator],
         enemies=[parent, child],
-        max_time_s=4,
+        max_time_s=6,
     )
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert "enemy-summon:enemy_child" in result.applied_effects
@@ -298,7 +298,7 @@ def test_bond_revive_restores_operator_once() -> None:
         life=5,
         operators=[operator],
         enemies=[enemy],
-        max_time_s=4,
+        max_time_s=6,
     )
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert "bond:revive" in result.applied_effects

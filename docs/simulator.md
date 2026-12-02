@@ -9,6 +9,8 @@
 - 目标选择（范围内进度最靠后的敌人优先；攻城手按真实重量等级优先最重）；
 - 真实敌人重量 `massLevel` / `staticBody`，以及按 `力度 − 重量` 的推拉位移、地形碰撞、失衡、撞墙/撞人眩晕和位移后路径重算；
 - 物理 / 法术 / 真伤基础伤害；
+- 敌人移动按上游 `moveSpeed × 0.5` 格/秒（`MOVE_SCALE`）；
+- 链术师按连续坐标 1.7 格弹射，并对主目标与弹射目标同步施加 `sluggish`；
 - 干员 HP、敌人 HP、攻击间隔；
 - 漏怪与目标生命扣除；
 - 固定时间步；概率效果（眩晕/复活等）使用 `seed` 驱动的确定性 PRNG，同 seed 可复现；
@@ -189,6 +191,37 @@ status:stun
 
 单场真实战斗只提供汇总伤害类型，无法唯一确定技能开启时刻。`scripts/calibrate_damage_profile.py` 会扫描 `cast_at_s` 并报告最接近真实 `phys/arts` 的手动开启时间；这是诊断参数，不回写 `chess.json` 的 `spCost`/`duration`，也不代表官方规则。
 
+### 6.1 基础伤害矩阵（2026-12-02）
+
+没有真实逐秒日志时，用上游 JS `makeBattle(content:'none')` 做跨实现参照：
+18 个场景（5 干员 × 5 敌人 × 1–2 个敌人），固定 flat stage、seed=7、40 秒。
+
+校准后：
+
+```text
+18/18 场景在容差内
+15/18 场景伤害完全一致
+总绝对伤害误差：2229.7 → 1101.3 → 425.5
+```
+
+修复的结构性问题：
+
+- 敌人移动漏乘上游 `MOVE_SCALE = 0.5`；
+- 链术师弹射按格子距离而非连续坐标；
+- 链术师只减速弹射目标，未同步减速主目标；
+- 主目标死亡后提前断链。
+
+剩余差异仅为 40 秒边界上的 1 次攻击/1 次链跳，以及击杀那一击的攻击计数口径，
+均不改变击杀/漏怪结果。参照数据、参数化回归与报告脚本：
+
+```text
+tests/fixtures/upstream_damage_matrix.json
+tests/test_upstream_damage_matrix.py
+scripts/calibrate_damage_matrix.py
+```
+
+详见 [`verification/2026-12-02-damage-calibration.md`](verification/2026-12-02-damage-calibration.md)。
+
 ## 7. 30 个固定种子 episode
 
 `scripts/evaluate_deployment_policy.py --seeds 30` 使用真实 wave 与真实可部署格，对每个种子：
@@ -253,14 +286,14 @@ planner_mean_leaks: 0
 ## 9. 测试
 
 ```text
-336 passed
+381 passed
 ```
 
-覆盖：基本阻挡/击杀、block 容量导致漏怪、每回合生命损失封顶 10、无干员全漏、确定性重复结果、路径连续性、spawn 帧、帧顺序（spawn → DP → buff → enemy → ally → projectile → tick/release）、前摇帧对齐与中断、敌人索敌顺序（阻挡→taunt→最后部署）、敌方投射物命中、位移后静态地形回路径与下一帧阻挡、多地图官方/ fallback 路径、技能多目标/法术伤害/SP 充能、天赋/装备/盟约层数、装备自伤、真实 observation → 场景构建、真实数据回合倍率、DEF/RES 穿透/暴击/闪避/格挡、护盾与减伤、状态叠加/免疫/抵抗、元素 gauge/爆发/治疗、地图箱子/传送门、悬赏插入、Match 阶段/策略 draft/机变/悬赏/商店/战术决策。
+覆盖：基本阻挡/击杀、block 容量导致漏怪、每回合生命损失封顶 10、无干员全漏、确定性重复结果、路径连续性、spawn 帧、帧顺序（spawn → DP → buff → enemy → ally → projectile → tick/release）、前摇帧对齐与中断、敌人索敌顺序（阻挡→taunt→最后部署）、敌方投射物命中、位移后静态地形回路径与下一帧阻挡、多地图官方/ fallback 路径、技能多目标/法术伤害/SP 充能、天赋/装备/盟约层数、装备自伤、真实 observation → 场景构建、真实数据回合倍率、DEF/RES 穿透/暴击/闪避/格挡、护盾与减伤、状态叠加/免疫/抵抗、元素 gauge/爆发/治疗、地图箱子/传送门、悬赏插入、Match 阶段/策略 draft/机变/悬赏/商店/战术决策、基础伤害矩阵（含链术师与移动换算）。
 
 ## 10. 下一步
 
-1. 用 0.3.3 真实战斗的逐秒/逐单位数据校准技能开启时机与目标选择，缩小伤害结构误差。
+1. 用真实战斗的逐秒/逐单位数据校准技能开启时机与目标选择，把技能/天赋/装备纳入伤害矩阵。
 2. 逐个敌人校准技能/天赋（当前是通用数值模型，不是每个敌人的完整 AI）。
 3. 补齐 blower/mire/coldWind 持续地形、turret 攻击、DATA-01/02 长尾与部分特殊策略指令效果。
 4. 在 wave5 多路径/多干员场景上做 20–50 episode 稳定性评估。
