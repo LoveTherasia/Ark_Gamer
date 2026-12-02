@@ -1,0 +1,118 @@
+{
+  "time_limit": 60,
+  "dummy": {
+    "hp": 100000,
+    "atk": 10,
+    "speed": 0,
+    "def": 0,
+    "res": 0,
+    "bat": 1
+  },
+  "cases": [
+    {
+      "name": "auto_inside",
+      "op": "chess_char_1_01_a",
+      "row": 9,
+      "col": 9,
+      "dir": "RIGHT",
+      "dummy_atk": 10,
+      "expected": {
+        "damage": 37473.6,
+        "damage_by_type": {
+          "phys": 37473.6
+        },
+        "casts": 2,
+        "attacks": 68
+      },
+      "strict": false,
+      "damage_tolerance": 1100.0
+    },
+    {
+      "name": "auto_leizi",
+      "op": "chess_char_1_03_a",
+      "row": 9,
+      "col": 9,
+      "dir": "RIGHT",
+      "dummy_atk": 10,
+      "expected": {
+        "damage": 18550,
+        "damage_by_type": {
+          "arts": 18550
+        },
+        "casts": 1,
+        "attacks": 27
+      },
+      "strict": true
+    },
+    {
+      "name": "auto_estell",
+      "op": "chess_char_1_12_a",
+      "row": 9,
+      "col": 9,
+      "dir": "RIGHT",
+      "dummy_atk": 10,
+      "expected": {
+        "damage": 25600,
+        "damage_by_type": {
+          "phys": 25600
+        },
+        "casts": 0,
+        "attacks": 50
+      },
+      "strict": false,
+      "damage_tolerance": 600.0
+    },
+    {
+      "name": "auto_indigo",
+      "op": "chess_char_1_17_a",
+      "row": 9,
+      "col": 9,
+      "dir": "RIGHT",
+      "dummy_atk": 10,
+      "expected": {
+        "damage": 16578,
+        "damage_by_type": {
+          "arts": 16578
+        },
+        "casts": 1,
+        "attacks": 18
+      },
+      "strict": true
+    },
+    {
+      "name": "auto_liskam",
+      "op": "chess_char_1_20_a",
+      "row": 9,
+      "col": 9,
+      "dir": "RIGHT",
+      "dummy_atk": 10,
+      "expected": {
+        "damage": 16850,
+        "damage_by_type": {
+          "phys": 16850
+        },
+        "casts": 0,
+        "attacks": 50
+      },
+      "strict": false,
+      "damage_tolerance": 1.0
+    },
+    {
+      "name": "auto_excu",
+      "op": "chess_char_2_01_a",
+      "row": 9,
+      "col": 9,
+      "dir": "RIGHT",
+      "dummy_atk": 10,
+      "expected": {
+        "damage": 27585,
+        "damage_by_type": {
+          "phys": 27585
+        },
+        "casts": 1,
+        "attacks": 30
+      },
+      "strict": true
+    }
+  ]
+}

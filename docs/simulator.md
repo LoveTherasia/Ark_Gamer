@@ -212,12 +212,28 @@ status:stun
 - 主目标死亡后提前断链。
 
 剩余差异仅为 40 秒边界上的 1 次攻击/1 次链跳，以及击杀那一击的攻击计数口径，
-均不改变击杀/漏怪结果。参照数据、参数化回归与报告脚本：
+均不改变击杀/漏怪结果。
+
+技能/天赋另用静止木桩矩阵验证（上游 `content:'generic'`，双方自动施法）：
+6/6 在容差内，4/6 伤害完全一致，总绝对伤害误差 1609.2。自动施法规则：
+
+- `DEFAULT` / `SEARCH` / `ACTIVE_RANGE`：攻击范围内有敌人；
+- `SKILL_RANGE` / `CUSTOM_RANGE`：技能范围内有敌人（无自定义范围时回退攻击范围）；
+- `TAKE_DAMAGE`：受击后尝试；需要目标的技能仍必须有敌人；
+- `SP_FULL`：技力满即可；`GDGLOW_SKILL_2`：全场有可选敌人。
+
+参照数据、参数化回归与报告脚本：
 
 ```text
 tests/fixtures/upstream_damage_matrix.json
 tests/test_upstream_damage_matrix.py
 scripts/calibrate_damage_matrix.py
+
+tests/fixtures/upstream_effects_matrix.json
+tests/test_upstream_effects_matrix.py
+scripts/calibrate_effects_matrix.py
+
+tests/test_skill_autocast.py
 ```
 
 详见 [`verification/2026-12-02-damage-calibration.md`](verification/2026-12-02-damage-calibration.md)。
@@ -286,10 +302,10 @@ planner_mean_leaks: 0
 ## 9. 测试
 
 ```text
-381 passed
+392 passed
 ```
 
-覆盖：基本阻挡/击杀、block 容量导致漏怪、每回合生命损失封顶 10、无干员全漏、确定性重复结果、路径连续性、spawn 帧、帧顺序（spawn → DP → buff → enemy → ally → projectile → tick/release）、前摇帧对齐与中断、敌人索敌顺序（阻挡→taunt→最后部署）、敌方投射物命中、位移后静态地形回路径与下一帧阻挡、多地图官方/ fallback 路径、技能多目标/法术伤害/SP 充能、天赋/装备/盟约层数、装备自伤、真实 observation → 场景构建、真实数据回合倍率、DEF/RES 穿透/暴击/闪避/格挡、护盾与减伤、状态叠加/免疫/抵抗、元素 gauge/爆发/治疗、地图箱子/传送门、悬赏插入、Match 阶段/策略 draft/机变/悬赏/商店/战术决策、基础伤害矩阵（含链术师与移动换算）。
+覆盖：基本阻挡/击杀、block 容量导致漏怪、每回合生命损失封顶 10、无干员全漏、确定性重复结果、路径连续性、spawn 帧、帧顺序（spawn → DP → buff → enemy → ally → projectile → tick/release）、前摇帧对齐与中断、敌人索敌顺序（阻挡→taunt→最后部署）、敌方投射物命中、位移后静态地形回路径与下一帧阻挡、多地图官方/ fallback 路径、技能多目标/法术伤害/SP 充能、天赋/装备/盟约层数、装备自伤、真实 observation → 场景构建、真实数据回合倍率、DEF/RES 穿透/暴击/闪避/格挡、护盾与减伤、状态叠加/免疫/抵抗、元素 gauge/爆发/治疗、地图箱子/传送门、悬赏插入、Match 阶段/策略 draft/机变/悬赏/商店/战术决策、基础伤害矩阵（含链术师与移动换算）、技能/天赋木桩矩阵与自动施法规则。
 
 ## 10. 下一步
 

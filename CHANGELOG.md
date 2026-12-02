@@ -57,7 +57,9 @@
 - SIM-21 专属行为扩展：史尔特尔法抗穿透/余烬免死/S3 生命流失 ramp；耀骑士 S3 对阻挡目标真实伤害；夕击杀攻击层数；斥罪部署护盾与护盾反射；水月命中额外法术伤害。
 - 复杂 Token：狼群层数/阻挡/额外攻击/致命掉层、流形复制最近友方 90% 属性、废品战车死亡残骸、重构体生命流失、海嗣 25 秒倒计时与不可选中、healFree 禁疗、device 不攻击。传送与路径改写明确不实现。
 - 基础伤害矩阵：`tests/fixtures/upstream_damage_matrix.json`（18 个上游 JS `makeBattle(content:'none')` 场景）、`tests/test_upstream_damage_matrix.py` 参数化回归、`scripts/calibrate_damage_matrix.py` 报告脚本。
-- `docs/verification/2026-12-02-damage-calibration.md`：移动、链术师与伤害结构的校准记录。
+- 技能/天赋矩阵：`tests/fixtures/upstream_effects_matrix.json`（6 个上游 `content:'generic'` 静止木桩场景）、`tests/test_upstream_effects_matrix.py`、`scripts/calibrate_effects_matrix.py`。
+- 自动施法规则单测：`tests/test_skill_autocast.py`（DEFAULT/SKILL_RANGE/TAKE_DAMAGE/SP_FULL）。
+- `docs/verification/2026-12-02-damage-calibration.md`：移动、链术师、伤害结构与技能/天赋的校准记录。
 
 ### Changed
 
@@ -69,12 +71,14 @@
 
 - 敌人移动补齐上游 `MOVE_SCALE = 0.5`：`tilesPerSecond = moveSpeed × 0.5`，修正接触/攻击/漏怪时间整体提前。
 - 链术师按连续坐标 `CHAIN_RADIUS = 1.7` 弹射，而非格子距离；主目标与弹射目标同步施加 `sluggish`；主目标死亡后仍从其最后位置继续弹射。
+- 自动施法按上游规则：`DEFAULT/SEARCH/ACTIVE_RANGE` 检查攻击范围，`SKILL_RANGE/CUSTOM_RANGE` 检查技能范围，`TAKE_DAMAGE` 受击后尝试但需要目标的技能必须有敌人，`SP_FULL` 无需敌人，`GDGLOW_SKILL_2` 检查全场目标。
 - 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
 
 ### Verified
 
 - 基础伤害矩阵 18/18 在容差内，15/18 伤害完全一致；总绝对伤害误差 2229.7 → 425.5。
-- 测试增至 381 项（安装上游数据后）。
+- 技能/天赋矩阵 6/6 在容差内，4/6 伤害完全一致；总绝对伤害误差 1609.2。
+- 测试增至 392 项（安装上游数据后）。
 
 ## [0.3.1] - 2026-11-22
 

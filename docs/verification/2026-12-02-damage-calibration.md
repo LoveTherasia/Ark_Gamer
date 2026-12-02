@@ -103,9 +103,15 @@ Python 在 `current not in enemies` 时直接 `break`。改为继续从死亡目
 ## 5. 固化的回归资产
 
 ```text
-tests/fixtures/upstream_damage_matrix.json       JS 参照结果 + 场景参数
-tests/test_upstream_damage_matrix.py             18 个参数化回归
-scripts/calibrate_damage_matrix.py               重新生成对照报告
+tests/fixtures/upstream_damage_matrix.json      基础攻击 JS 参照 + 场景参数
+tests/test_upstream_damage_matrix.py             18 个基础伤害参数化回归
+scripts/calibrate_damage_matrix.py               重新生成基础伤害报告
+
+tests/fixtures/upstream_effects_matrix.json      技能/天赋 JS 参照 + 木桩参数
+tests/test_upstream_effects_matrix.py            6 个技能/天赋参数化回归
+scripts/calibrate_effects_matrix.py              重新生成技能/天赋报告
+
+tests/test_skill_autocast.py                     自动施法规则单元测试
 ```
 
 运行：
@@ -113,22 +119,68 @@ scripts/calibrate_damage_matrix.py               重新生成对照报告
 ```powershell
 # 需要 .external/Stronghold-Protocol/data
 .\.venv\Scripts\python.exe scripts\calibrate_damage_matrix.py
+.\.venv\Scripts\python.exe scripts\calibrate_effects_matrix.py
 .\.venv\Scripts\python.exe -m pytest tests\test_upstream_damage_matrix.py -q
+.\.venv\Scripts\python.exe -m pytest tests\test_upstream_effects_matrix.py -q
 ```
 
-报告写入 `data/processed/calibration/damage-matrix.json`（已 gitignore）。
+报告写入 `data/processed/calibration/`（已 gitignore）。
 
-## 6. 测试基线
+## 6. 技能与天赋矩阵（自动施法）
+
+### 6.1 自动施法规则
+
+按「技能释放范围出现敌人，或受到攻击时尝试释放」实现：
+
+| trigger | 条件 |
+|---|---|
+| `DEFAULT` / `SEARCH` / `ACTIVE_RANGE` | 攻击范围内有可选敌人（治疗技能看受伤友军） |
+| `SKILL_RANGE` / `CUSTOM_RANGE` | 技能 `rangeGrid` 内有可选敌人；无自定义范围时回退攻击范围 |
+| `TAKE_DAMAGE` | 受到伤害后尝试；**需要目标的技能**（伤害覆盖、额外目标、on-hit 状态、元素）还必须有可选敌人 |
+| `SP_FULL` | 技力满即可释放，不要求敌人 |
+| `GDGLOW_SKILL_2` | 全场有可选敌人 |
+
+纯自我增益（攻击力/防御/阻挡等）在受击后没有敌人也能释放；带 `attack@...`
+或伤害类型的技能没有目标时不会释放。规则由 `tests/test_skill_autocast.py`
+覆盖。
+
+### 6.2 木桩对照
+
+用上游 `makeBattle(content:'generic')`（只装通用技能/天赋，不装敌人特殊模块）
+对同一组干员跑 60 秒静止木桩（100000 HP、10 ATK、速度 0），双方都使用自动施法：
+
+| 场景 | JS 伤害 | Python 伤害 | 误差 | casts PY/JS | atk PY/JS | 状态 |
+|---|---:|---:|---:|---:|---:|---|
+| auto_inside（隐现 S2） | 37473.6 | 38570.8 | +1097.2 | 2/2 | 69/68 | PASS |
+| auto_leizi（惊蛰 S2） | 18550.0 | 18550.0 | +0.0 | 1/1 | 27/27 | PASS |
+| auto_estell（艾丝黛尔 S2） | 25600.0 | 26112.0 | +512.0 | 0/0 | 51/50 | PASS |
+| auto_indigo（深靛 S2） | 16578.0 | 16578.0 | +0.0 | 1/1 | 18/18 | PASS |
+| auto_liskam（雷蛇 S2） | 16850.0 | 16850.0 | +0.0 | 0/0 | 51/50 | PASS |
+| auto_excu（送葬人 S2） | 27585.0 | 27585.0 | +0.0 | 1/1 | 30/30 | PASS |
 
 ```text
-pytest: 381 passed
-ruff check: All checks passed
-ruff format --check: 195 files already formatted
+6/6 场景在容差内
+4/6 伤害完全一致
+总绝对伤害误差：1609.2
 ```
 
-## 7. 限制与下一步
+- `auto_inside` / `auto_estell` 各差 1 次攻击，属于 60 秒边界/最后一击计数。
+- `auto_estell` / `auto_liskam` 的 `TAKE_DAMAGE` 技能在低攻木桩下没有充满技力，
+  双方 casts 都是 0；这两例主要验证天赋与基础数值，技能本身由强制施放矩阵覆盖。
+- 装备、盟约、敌人特殊技能仍不在此矩阵内。
 
-- 本矩阵只覆盖**基础攻击**，不含技能、天赋、装备、盟约与敌人技能。
+## 7. 测试基线
+
+```text
+pytest: 392 passed
+ruff check: All checks passed
+ruff format --check: 199 files already formatted
+```
+
+## 8. 限制与下一步
+
+- 基础矩阵只覆盖基础攻击；技能/天赋矩阵覆盖 6 名干员的默认技能与天赋，
+  不含装备、盟约与敌人特殊技能。
 - 参照数据是上游 v0.4.0 的 act2 根数据，不是官方当前 `act3autochess@V3_1_1`。
 - 真实服务器配对日志（`.external/round-verification/`）不在本地，无法复跑
   2026-11-22 的 `phys 5544 / arts 3354` 校准。

@@ -1949,6 +1949,53 @@ def _target_damage_scale(source: _OperatorState, target: _EnemyState) -> float:
     return scale
 
 
+def _skill_needs_target(skill: SimSkill) -> bool:
+    """Whether activating the skill needs a concrete enemy to lock on.
+
+    Pure self-buffs (ATK / DEF / block and similar) can be activated after taking
+    damage even with no enemy around. Skills that resolve an attack (damage
+    override, extra targets, on-hit statuses, elements) cannot.
+    """
+
+    if skill.damage_type is not None or skill.max_targets > 1 or skill.hit_times > 1:
+        return True
+    if skill.element_damage > 0 or skill.element_gauge_ratio > 0:
+        return True
+    return any(str(key).startswith("attack@") for key in skill.bb)
+
+
+def _skill_range_keys(
+    state: _OperatorState,
+    skill: SimSkill,
+    time_s: float,
+) -> set[str]:
+    """Absolute tile keys of the skill's release range (attack range fallback)."""
+
+    offsets = skill.range_grid
+    if offsets:
+        return {
+            f"{state.spec.position.row + turn_offset(dr, dc, state.spec.direction)[0]},"
+            f"{state.spec.position.col + turn_offset(dr, dc, state.spec.direction)[1]}"
+            for dr, dc in offsets
+        }
+    return {tile.key() for tile in _operator_range(state, time_s)}
+
+
+def _enemy_available(
+    state: _OperatorState,
+    time_s: float,
+    keys: set[str] | None,
+    enemies: list[_EnemyState],
+) -> bool:
+    return any(
+        enemy.spawn_at <= time_s + 1e-9
+        and enemy.hp > 0
+        and not _enemy_hidden_from_targeting(enemy, state, time_s)
+        and (keys is None or _current_tile(enemy).key() in keys)
+        for enemy in enemies
+    )
+
+
 def _expire_enemy_debuffs(enemy: _EnemyState, time_s: float) -> None:
     if enemy.atk_debuff_until >= 0 and time_s + 1e-9 >= enemy.atk_debuff_until:
         enemy.atk_debuff_mult = 1.0
@@ -1993,38 +2040,49 @@ def _try_activate_skill(
             return
         rule = (skill.trigger or "DEFAULT").upper()
         passive_kind = (skill.runtime_kind or "").lower() in {"passive", "toggle"}
-        if not passive_kind and rule == "TAKE_DAMAGE" and not state.take_damage_ready:
-            return
-        if not passive_kind and rule == "SKILL_RANGE" and enemies is not None:
-            offsets = skill.range_grid or [(0, 0)]
-            keys = {
-                f"{state.spec.position.row + turn_offset(dr, dc, state.spec.direction)[0]},"
-                f"{state.spec.position.col + turn_offset(dr, dc, state.spec.direction)[1]}"
-                for dr, dc in offsets
-            }
-            if not any(
-                enemy.spawn_at <= time_s + 1e-9 and _current_tile(enemy).key() in keys
-                for enemy in enemies
-            ):
-                return
-        elif (
-            not passive_kind
-            and rule in {"DEFAULT", "SEARCH", "ACTIVE_RANGE"}
-            and enemies is not None
-        ):
-            attack_keys = {tile.key() for tile in _operator_range(state, time_s)}
-            has_enemy = any(
-                enemy.spawn_at <= time_s + 1e-9
-                and (enemy.blocked_by is state or _current_tile(enemy).key() in attack_keys)
-                for enemy in enemies
-            )
-            if not has_enemy and operators is not None and state.spec.heal_mode:
+        if not passive_kind:
+            if rule == "TAKE_DAMAGE":
+                if not state.take_damage_ready:
+                    return
+                # A targeted skill cannot fire from damage alone once the enemy is
+                # gone (e.g. a hazard hit); it still needs a target in its range.
+                if _skill_needs_target(skill) and (
+                    enemies is None
+                    or not _enemy_available(
+                        state,
+                        time_s,
+                        _skill_range_keys(state, skill, time_s),
+                        enemies,
+                    )
+                ):
+                    return
+            elif rule in {"SKILL_RANGE", "CUSTOM_RANGE"}:
+                if enemies is not None and not _enemy_available(
+                    state,
+                    time_s,
+                    _skill_range_keys(state, skill, time_s),
+                    enemies,
+                ):
+                    return
+            elif rule == "GDGLOW_SKILL_2":
+                if enemies is not None and not _enemy_available(state, time_s, None, enemies):
+                    return
+            elif rule == "SP_FULL":
+                pass
+            elif rule in {"DEFAULT", "SEARCH", "ACTIVE_RANGE"} and enemies is not None:
+                attack_keys = {tile.key() for tile in _operator_range(state, time_s)}
                 has_enemy = any(
-                    ally is not state and ally.hp > 0 and ally.hp < ally.max_hp
-                    for ally in operators
+                    enemy.spawn_at <= time_s + 1e-9
+                    and (enemy.blocked_by is state or _current_tile(enemy).key() in attack_keys)
+                    for enemy in enemies
                 )
-            if not has_enemy:
-                return
+                if not has_enemy and operators is not None and state.spec.heal_mode:
+                    has_enemy = any(
+                        ally is not state and ally.hp > 0 and ally.hp < ally.max_hp
+                        for ally in operators
+                    )
+                if not has_enemy:
+                    return
     else:
         return
 
