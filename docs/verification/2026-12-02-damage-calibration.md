@@ -108,7 +108,7 @@ tests/test_upstream_damage_matrix.py             18 个基础伤害参数化回�
 scripts/calibrate_damage_matrix.py               重新生成基础伤害报告
 
 tests/fixtures/upstream_effects_matrix.json      技能/天赋 JS 参照 + 木桩参数
-tests/test_upstream_effects_matrix.py            6 个技能/天赋参数化回归
+tests/test_upstream_effects_matrix.py            5 个技能/天赋参数化回归
 scripts/calibrate_effects_matrix.py              重新生成技能/天赋报告
 
 tests/test_skill_autocast.py                     自动施法规则单元测试
@@ -147,32 +147,34 @@ tests/test_skill_autocast.py                     自动施法规则单元测试
 ### 6.2 木桩对照
 
 用上游 `makeBattle(content:'generic')`（只装通用技能/天赋，不装敌人特殊模块）
-对同一组干员跑 60 秒静止木桩（100000 HP、10 ATK、速度 0），双方都使用自动施法：
+对同一组干员跑 60 秒木桩（100000 HP；静止或低速接触后攻击），双方都使用自动施法：
 
 | 场景 | JS 伤害 | Python 伤害 | 误差 | casts PY/JS | atk PY/JS | 状态 |
 |---|---:|---:|---:|---:|---:|---|
 | auto_inside（隐现 S2） | 37473.6 | 38570.8 | +1097.2 | 2/2 | 69/68 | PASS |
 | auto_leizi（惊蛰 S2） | 18550.0 | 18550.0 | +0.0 | 1/1 | 27/27 | PASS |
-| auto_estell（艾丝黛尔 S2） | 25600.0 | 26112.0 | +512.0 | 0/0 | 51/50 | PASS |
 | auto_indigo（深靛 S2） | 16578.0 | 16578.0 | +0.0 | 1/1 | 18/18 | PASS |
-| auto_liskam（雷蛇 S2） | 16850.0 | 16850.0 | +0.0 | 0/0 | 51/50 | PASS |
+| auto_liskam（雷蛇 S2） | 18012.7 | 18029.5 | +16.8 | 1/1 | 43/44 | PASS |
 | auto_excu（送葬人 S2） | 27585.0 | 27585.0 | +0.0 | 1/1 | 30/30 | PASS |
 
 ```text
-6/6 场景在容差内
-4/6 伤害完全一致
-总绝对伤害误差：1609.2
+5/5 场景在容差内
+3/5 伤害完全一致
+总绝对伤害误差：1114.0
 ```
 
-- `auto_inside` / `auto_estell` 各差 1 次攻击，属于 60 秒边界/最后一击计数。
-- `auto_estell` / `auto_liskam` 的 `TAKE_DAMAGE` 技能在低攻木桩下没有充满技力，
-  双方 casts 都是 0；这两例主要验证天赋与基础数值，技能本身由强制施放矩阵覆盖。
+- 5 个场景都实际释放了技能；`auto_liskam` 的 `TAKE_DAMAGE` 需要先接触并受击。
+- `auto_inside` 差约 1 次攻击，`auto_liskam` 差 1 次攻击与 16.8 伤害，
+  属于 60 秒边界/最后一击计数。
+- 艾丝黛尔 `舍身突击` 未收入本矩阵：其 `block_cnt 0` 会释放被阻挡敌人，Python
+  按数据执行后敌人漏出，而上游 `content:'generic'` 未应用该阻挡归零，导致
+  后续攻击次数不可比。这是上游 generic 内容的上限，不是 Python 的伤害公式问题。
 - 装备、盟约、敌人特殊技能仍不在此矩阵内。
 
 ## 7. 测试基线
 
 ```text
-pytest: 392 passed
+pytest: 391 passed
 ruff check: All checks passed
 ruff format --check: 199 files already formatted
 ```

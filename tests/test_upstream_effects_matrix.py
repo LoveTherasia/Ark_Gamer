@@ -54,7 +54,7 @@ def test_effects_matrix_matches_upstream_js(case: dict) -> None:
         atk=float(case.get("dummy_atk", dummy["atk"])),
         defense=float(dummy["def"]),
         res=float(dummy["res"]),
-        speed=float(dummy["speed"]),
+        speed=float(case.get("dummy_speed", dummy["speed"])),
         attack_interval=float(dummy["bat"]),
         count=1,
         spawn_interval_s=0.0,
@@ -80,7 +80,11 @@ def test_effects_matrix_matches_upstream_js(case: dict) -> None:
     expected = case["expected"]
 
     assert sum(event.count for event in result.kills) == 0
-    assert sum(event.count for event in result.leaks) == 0
+    # Upstream reports a dummy still alive at the time limit as leaked; the
+    # Python core reports it as a survivor instead.
+    assert (
+        sum(event.count for event in result.leaks) + result.surviving_enemies == expected["leaks"]
+    )
     total = sum(result.damage_by_type.values())
     tolerance = 1.0 if case.get("strict") else float(case["damage_tolerance"])
     assert total == pytest.approx(expected["damage"], abs=tolerance)

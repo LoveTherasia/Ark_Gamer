@@ -47,7 +47,7 @@ def run_case(data, payload: dict, case: dict) -> dict:
         atk=float(case.get("dummy_atk", dummy["atk"])),
         defense=float(dummy["def"]),
         res=float(dummy["res"]),
-        speed=float(dummy["speed"]),
+        speed=float(case.get("dummy_speed", dummy["speed"])),
         attack_interval=float(dummy["bat"]),
         count=1,
         spawn_interval_s=0.0,
@@ -82,6 +82,7 @@ def run_case(data, payload: dict, case: dict) -> dict:
         (stats.attacks for stats in result.unit_stats if stats.side == "operator"),
         0,
     )
+    leaks = sum(event.count for event in result.leaks) + result.surviving_enemies
     tolerance = 1.0 if case.get("strict") else float(case["damage_tolerance"])
     casts_ok = casts >= 1 if expected["casts"] > 0 else casts == 0
     strict_ok = not case.get("strict") or (
@@ -95,11 +96,12 @@ def run_case(data, payload: dict, case: dict) -> dict:
             "damage_by_type": damage_by_type,
             "attacks": attacks,
             "casts": casts,
+            "leaks_plus_survivors": leaks,
         },
         "damage_error": round(error, 3),
         "type_error": round(type_error, 3),
         "strict": bool(case.get("strict")),
-        "ok": abs(error) <= tolerance and casts_ok and strict_ok,
+        "ok": (abs(error) <= tolerance and casts_ok and strict_ok and leaks == expected["leaks"]),
     }
 
 

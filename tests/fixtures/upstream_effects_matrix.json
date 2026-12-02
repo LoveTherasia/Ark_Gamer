@@ -22,7 +22,8 @@
           "phys": 37473.6
         },
         "casts": 2,
-        "attacks": 68
+        "attacks": 68,
+        "leaks": 1
       },
       "strict": false,
       "damage_tolerance": 1100.0
@@ -40,27 +41,10 @@
           "arts": 18550
         },
         "casts": 1,
-        "attacks": 27
+        "attacks": 27,
+        "leaks": 1
       },
       "strict": true
-    },
-    {
-      "name": "auto_estell",
-      "op": "chess_char_1_12_a",
-      "row": 9,
-      "col": 9,
-      "dir": "RIGHT",
-      "dummy_atk": 10,
-      "expected": {
-        "damage": 25600,
-        "damage_by_type": {
-          "phys": 25600
-        },
-        "casts": 0,
-        "attacks": 50
-      },
-      "strict": false,
-      "damage_tolerance": 600.0
     },
     {
       "name": "auto_indigo",
@@ -75,7 +59,8 @@
           "arts": 16578
         },
         "casts": 1,
-        "attacks": 18
+        "attacks": 18,
+        "leaks": 1
       },
       "strict": true
     },
@@ -85,17 +70,19 @@
       "row": 9,
       "col": 9,
       "dir": "RIGHT",
-      "dummy_atk": 10,
+      "dummy_atk": 100,
+      "dummy_speed": 0.5,
       "expected": {
-        "damage": 16850,
+        "damage": 18012.65,
         "damage_by_type": {
-          "phys": 16850
+          "phys": 18012.65
         },
-        "casts": 0,
-        "attacks": 50
+        "casts": 1,
+        "attacks": 44,
+        "leaks": 1
       },
       "strict": false,
-      "damage_tolerance": 1.0
+      "damage_tolerance": 20.0
     },
     {
       "name": "auto_excu",
@@ -110,7 +97,8 @@
           "phys": 27585
         },
         "casts": 1,
-        "attacks": 30
+        "attacks": 30,
+        "leaks": 1
       },
       "strict": true
     }

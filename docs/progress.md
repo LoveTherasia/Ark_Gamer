@@ -112,7 +112,7 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 392 passed（安装上游 0.4.0 数据后；未安装时 284 passed / 108 skipped）
+pytest: 391 passed（安装上游 0.4.0 数据后；未安装时 284 passed / 107 skipped）
 ruff check: All checks passed
 ruff format --check: 199 files already formatted
 mypy (simulator/data/meta modules): Success
@@ -129,8 +129,8 @@ mypy (simulator/data/meta modules): Success
 修复敌人移速漏乘 `MOVE_SCALE=0.5` 与链术师弹射/减速；18/18 在容差内，15/18 完全一致，
 总绝对伤害误差 2229.7 → 425.5。
 
-技能/天赋矩阵（2026-12-02）：上游 `content:'generic'` + 静止木桩，双方自动施法；
-6/6 在容差内，4/6 完全一致，总绝对伤害误差 1609.2。自动施法按
+技能/天赋矩阵（2026-12-02）：上游 `content:'generic'` + 木桩，双方自动施法；
+5/5 在容差内，3/5 完全一致，总绝对伤害误差 1114.0。自动施法按
 「技能范围出现敌人或受击」触发，需要目标的技能无敌人时不释放。详见
 [`verification/2026-12-02-damage-calibration.md`](verification/2026-12-02-damage-calibration.md)。
 
