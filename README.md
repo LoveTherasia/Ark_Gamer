@@ -263,6 +263,7 @@ Ark_Gamer/
 - [验证记录：stronghold-mcp 适配（2026-11-22）](docs/verification/2026-11-22-stronghold-adapter.md)
 - [验证记录：本地真实游戏服务器（2026-11-22）](docs/verification/2026-11-22-live-server.md)
 - [验证记录：版本化更新与更新检查（2026-11-22）](docs/verification/2026-11-22-versioning.md)
+- [验证记录：官方版本核对与全量测试（2026-12-02）](docs/verification/2026-12-02-version-check.md)
 - [验证记录：出怪生成器对拍（2026-11-23）](docs/verification/2026-11-23-enemy-generator.md)
 - [验证记录：P0 战斗机制第一批（2026-11-23）](docs/verification/2026-11-23-battle-p0.md)
 - [对比记录：与上游 Stronghold-Protocol 0.4.0 的机制差距（2026-11-22）](docs/verification/2026-11-22-upstream-gap.md)

@@ -112,13 +112,18 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 336 passed
+pytest: 363 passed（安装上游 0.4.0 数据后；未安装时 284 passed / 79 skipped）
 ruff check: All checks passed
-ruff format --check: 185 files already formatted
+ruff format --check: 192 files already formatted
 mypy (simulator/data/meta modules): Success
 ```
 
 本地检查全部通过；GitHub Actions 结果需在远端运行完成后确认。
+
+官方版本核对（2026-12-02）：官方 `act3autochess@V3_1_1`，本地 `act3autochess@V3_1`，
+结论 `data-mismatch`（chess 310/312、effects 465/467）；上游 `v0.4.1` 尚未重新生成
+`V3_1_1` 数据。详见
+[`verification/2026-12-02-version-check.md`](verification/2026-12-02-version-check.md)。
 
 真实服务器：Stronghold-Protocol 0.3.3 + stronghold-mcp `c94612b`（0.1.0）+ `stronghold-agent` 插件。
 
