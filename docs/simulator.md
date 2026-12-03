@@ -229,7 +229,8 @@ status:stun
 枯朽之种已实现接近自爆/自毁；远程攻击按 `attackAnim` 停步；`PowerAttack`
 等技能补充元素附着；`stuncombat` 改为每第 N 次普攻附带眩晕；
 `DeathEye`、`Cannon`、`PollutedRangedAtk` 已接入，含普攻凋亡、炮击控制免疫、
-地面限定与阻挡近战 ×2。控制对照见验证记录。
+地面限定与阻挡近战 ×2；攻击型技能按 `next_attack` 占用攻击回合。
+控制对照见验证记录。
 
 自动施法规则：
 

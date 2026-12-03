@@ -3804,6 +3804,8 @@ class DeterministicBattleSimulator:
             return out
 
         def schedule_cross(enemy: _EnemyState, time_s: float) -> bool:
+            if time_s + 1e-6 < enemy.next_attack:
+                return False
             for index, skill in enumerate(enemy.spec.skills):
                 if skill.prefab_key != "CrossAttack":
                     continue
@@ -3822,7 +3824,11 @@ class DeterministicBattleSimulator:
                 enemy.cross_stun = max(0.0, skill.stun)
                 enemy.hold_until = time_s + 2.5
                 enemy.disarm_until = max(enemy.disarm_until, time_s + 2.5)
-                enemy.skill_next[index] = time_s + 2.5 + frame_seconds(max(0.0, skill.cooldown))
+                cooldown = frame_seconds(max(0.0, skill.cooldown))
+                enemy.skill_next[index] = time_s + 2.5 + cooldown
+                # The crossbow cast is this attack turn: the next normal attack
+                # waits for the 2.5 s cast and the skill's cooldown.
+                enemy.next_attack = max(enemy.next_attack, time_s + 2.5 + cooldown)
                 combat_events.add("enemy-skill:CrossAttack:aim")
                 return True
             return False
@@ -3844,6 +3850,8 @@ class DeterministicBattleSimulator:
 
         def schedule_deatheye(enemy: _EnemyState, time_s: float) -> bool:
             if enemy.deatheye_target is not None:
+                return False
+            if time_s + 1e-6 < enemy.next_attack:
                 return False
             for index, skill in enumerate(enemy.spec.skills):
                 if skill.prefab_key != "DeathEye":
@@ -3871,9 +3879,9 @@ class DeterministicBattleSimulator:
                 enemy.deatheye_skill_index = index
                 enemy.hold_until = max(enemy.hold_until, time_s + duration)
                 enemy.disarm_until = max(enemy.disarm_until, time_s + duration)
-                enemy.skill_next[index] = (
-                    time_s + duration + frame_seconds(max(0.0, skill.cooldown))
-                )
+                cooldown = frame_seconds(max(0.0, skill.cooldown))
+                enemy.skill_next[index] = time_s + duration + cooldown
+                enemy.next_attack = max(enemy.next_attack, time_s + duration + cooldown)
                 combat_events.add("enemy-skill:DeathEye:cast")
                 return True
             return False
@@ -3924,6 +3932,8 @@ class DeterministicBattleSimulator:
         def schedule_cannon(enemy: _EnemyState, time_s: float) -> bool:
             if enemy.cannon_until >= 0:
                 return False
+            if time_s + 1e-6 < enemy.next_attack:
+                return False
             for index, skill in enumerate(enemy.spec.skills):
                 if skill.prefab_key != "Cannon":
                     continue
@@ -3952,7 +3962,9 @@ class DeterministicBattleSimulator:
                 enemy.cannon_skill_index = index
                 enemy.hold_until = max(enemy.hold_until, time_s + 5.0)
                 enemy.disarm_until = max(enemy.disarm_until, time_s + 5.0)
-                enemy.skill_next[index] = time_s + 5.0 + frame_seconds(max(0.0, skill.cooldown))
+                cooldown = frame_seconds(max(0.0, skill.cooldown))
+                enemy.skill_next[index] = time_s + 5.0 + cooldown
+                enemy.next_attack = max(enemy.next_attack, time_s + 5.0 + cooldown)
                 combat_events.add("enemy-skill:Cannon:cast")
                 return True
             return False

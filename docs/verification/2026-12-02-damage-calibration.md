@@ -262,6 +262,9 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 - `stuncombat`：按上游 `nthAttackStatus` 语义，改为**每第 N 次普通攻击**
   附带眩晕（`N = spCost + 1`），不再额外触发一次技能攻击；粉碎攻坚手为每 3 次
   攻击眩晕 7 秒。`tests/test_enemy_special_skills.py` 锁定该计数。
+- 攻击回合节奏：`CrossAttack` / `DeathEye` / `Cannon` 现在只在 `next_attack`
+  就绪时起手，技能持续 + 冷却写回 `next_attack`，视为占用该次攻击回合；
+  避免技能与普通攻击并行、产生额外攻击次数。
 - `DeathEye`：普通攻击附带 25% ATK 的凋亡损伤；技能锁定范围内优先级最高目标，
   持续 8 秒、每秒 40% ATK 法术伤害，结束时对目标及周围 1 格附加 200% ATK
   凋亡损伤；眩晕/沉默/目标死亡会中断。

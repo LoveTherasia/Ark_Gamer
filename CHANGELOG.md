@@ -85,6 +85,7 @@
 - `DeathEye`：8 秒持续光束 + 结束凋亡爆发；`Cannon`：9 格炮击区 10 发；`PollutedRangedAtk`：首次及每 3 次攻击留下 10 秒污染区域。
 - `stuncombat` 改为 `nthAttackStatus` 语义：每第 `spCost + 1` 次普通攻击附带眩晕，不再额外触发技能攻击。
 - DeathEye 普攻附带 25% 凋亡；Cannon 炮击期间免疫眩晕/冻结/寒冷/浮空/睡眠；PollutedRangedAtk 只打地面、阻挡时普攻 ×2。
+- 攻击回合节奏：`CrossAttack` / `DeathEye` / `Cannon` 仅在 `next_attack` 就绪时起手，技能结束+冷却写回 `next_attack`，不再与普攻并行。
 - 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
 
 ### Verified
