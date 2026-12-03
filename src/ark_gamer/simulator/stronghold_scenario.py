@@ -544,7 +544,9 @@ def build_scenario_from_observation(
         stats = enemy_record.get("stats") or {}
         path = _lane_for_gate(lanes, preview.get("gate"))
         atk_value = float(preview.get("atk_now") or preview.get("atk") or stats.get("atk") or 0)
-        death_explosion, death_spawns = enemy_death_effects(enemy_record, attack=atk_value)
+        death_explosion, death_zone, death_spawns = enemy_death_effects(
+            enemy_record, attack=atk_value
+        )
         enemies.append(
             SimEnemy(
                 enemy_id=enemy_key,
@@ -591,6 +593,7 @@ def build_scenario_from_observation(
                 skills=enemy_skills(enemy_record),
                 talents=enemy_talent_effects(enemy_record),
                 death_explosion=death_explosion,
+                death_zone=death_zone,
                 death_spawns=death_spawns,
             )
         )
@@ -614,7 +617,7 @@ def build_scenario_from_observation(
                 continue
             stats = record.get("stats") or {}
             attack = float(stats.get("atk") or 0)
-            explosion, spawns = enemy_death_effects(record, attack=attack)
+            explosion, zone, spawns = enemy_death_effects(record, attack=attack)
             catalog[key] = SimEnemy(
                 enemy_id=key,
                 name=str(record.get("name") or key),
@@ -632,6 +635,7 @@ def build_scenario_from_observation(
                 skills=enemy_skills(record),
                 talents=enemy_talent_effects(record),
                 death_explosion=explosion,
+                death_zone=zone,
                 death_spawns=spawns,
             )
             next_pending.extend(enemy_catalog_keys(record))

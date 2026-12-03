@@ -16,18 +16,18 @@
 ## 2. 当前分布
 
 ```text
-unsupported: 451 键 / 993 条
-  ├─ 通用约 176 键 / 382 条
+unsupported: 448 键 / 987 条
+  ├─ 通用约 173 键 / 376 条
   └─ 专属约 275 键 / 611 条
 
-partial: 414 键 / 1640 条
+partial: 413 键 / 1638 条
   ├─ 通用约 250 键 / 1227 条
   └─ 专属约 165 键 / 415 条
 ```
 
 因此剩余内容中：
 
-- **通用族约 425 键 / 1607 条**
+- **通用族约 421 键 / 1599 条**
 - **专属族约 440 键 / 1026 条**
 
 `partial` 里通用参数占比很高，主要是 `prob` / `interval` / `duration` /
@@ -43,6 +43,10 @@ partial: 414 键 / 1640 条
   - `Attack.enemy_key` / `Attack.delay`
 - **死亡爆炸**
   - `boom.atk_scale`
+- **死亡污染区域**
+  - PollutedDie.projectile_range
+  - PollutedDie.projectile_life_time
+  - PollutedDie.polluted_damage_low/high
 - **敌人首次攻击/爆头**
   - `FirstAttack.attack@first_atk_scale`
   - `shotbuff.attack@headshot_atk_scale`
@@ -68,7 +72,7 @@ partial: 414 键 / 1640 条
 ## 5. 验证
 
 ```text
-pytest: 434 passed
+pytest: 435 passed
 ruff check: All checks passed
 ruff format --check: 209 files already formatted
 ```

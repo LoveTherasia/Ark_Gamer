@@ -17,6 +17,7 @@ from .scenario import (
     SimEffect,
     SimEnemyDeathExplosion,
     SimEnemyDeathSpawn,
+    SimEnemyDeathZone,
     SimEnemySkill,
     SimSargonBond,
     SimSkill,
@@ -950,7 +951,11 @@ def enemy_death_effects(
     enemy_raw: dict[str, Any],
     *,
     attack: float = 0.0,
-) -> tuple[SimEnemyDeathExplosion | None, list[SimEnemyDeathSpawn]]:
+) -> tuple[
+    SimEnemyDeathExplosion | None,
+    SimEnemyDeathZone | None,
+    list[SimEnemyDeathSpawn],
+]:
     """Read ``DeadSpawn.*`` / ``DeadBoom.*`` talent keys.
 
     ``DeadSpawn`` is the death-spawn archetype (the refactor's ``kitDeathSpawn``);
@@ -987,6 +992,14 @@ def enemy_death_effects(
     add_spawn("deathrattle", default_count=1, default_delay=1.0)
     add_spawn("Attack", default_count=1, default_delay=1.0)
     explosion = None
+    death_zone = None
+    if any(key.startswith("PollutedDie.") for key in bb):
+        death_zone = SimEnemyDeathZone(
+            radius=max(0.0, float(bb.get("PollutedDie.projectile_range") or 1.0)),
+            duration=max(0.0, float(bb.get("PollutedDie.projectile_life_time") or 0.0)),
+            damage_low=max(0.0, float(bb.get("PollutedDie.polluted_damage_low") or 0.0)),
+            damage_high=max(0.0, float(bb.get("PollutedDie.polluted_damage_high") or 0.0)),
+        )
     if "DeadBoom.attack_speed" in bb or "DeadBoom.duration" in bb:
         explosion = SimEnemyDeathExplosion(
             radius=1.25,
@@ -1001,7 +1014,7 @@ def enemy_death_effects(
             cold=max(0.0, float(bb.get("boom.cold") or 0.0)),
             freeze=max(0.0, float(bb.get("boom.freeze") or 0.0)),
         )
-    return explosion, spawns
+    return explosion, death_zone, spawns
 
 
 def enemy_catalog_keys(enemy_raw: dict[str, Any]) -> set[str]:

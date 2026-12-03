@@ -587,6 +587,17 @@ class SimEnemyDeathSpawn(SchemaModel):
     delay: float = Field(default=0.0, ge=0)
 
 
+class SimEnemyDeathZone(SchemaModel):
+    """A pollution/element zone left where an enemy died."""
+
+    radius: float = Field(default=1.0, ge=0)
+    duration: float = Field(default=0.0, ge=0)
+    interval: float = Field(default=1.0, gt=0)
+    damage_low: float = Field(default=0.0, ge=0)
+    damage_high: float = Field(default=0.0, ge=0)
+    damage_type: str = "true"
+
+
 class SimEnemyAura(SchemaModel):
     radius: float = Field(default=1.0, gt=0)
     damage_per_sec: float = Field(default=0.0, ge=0)
@@ -663,6 +674,7 @@ class SimEnemy(SchemaModel):
     talents: list[SimEffect] = Field(default_factory=list)
     rebirth: SimEnemyRebirth | None = None
     death_explosion: SimEnemyDeathExplosion | None = None
+    death_zone: SimEnemyDeathZone | None = None
     death_spawns: list[SimEnemyDeathSpawn] = Field(default_factory=list)
     aura: SimEnemyAura | None = None
     teleports: list[SimEnemyTeleport] = Field(default_factory=list)

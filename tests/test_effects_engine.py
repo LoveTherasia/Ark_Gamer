@@ -630,7 +630,7 @@ def test_enemy_first_attack_and_headshot_talents() -> None:
 
 
 def test_enemy_death_effects_read_deathrattle_keys() -> None:
-    explosion, spawns = enemy_death_effects(
+    explosion, _death_zone, spawns = enemy_death_effects(
         {
             "talents": {
                 "bb": {"deathrattle.delay": 0.2, "deathrattle.cnt": 3},
@@ -646,7 +646,7 @@ def test_enemy_death_effects_read_deathrattle_keys() -> None:
 
 
 def test_enemy_death_effects_read_boom_scale() -> None:
-    explosion, spawns = enemy_death_effects(
+    explosion, _death_zone, spawns = enemy_death_effects(
         {"talents": {"bb": {"boom.atk_scale": 2.0}}},
         attack=100.0,
     )
@@ -655,7 +655,7 @@ def test_enemy_death_effects_read_boom_scale() -> None:
     assert explosion.damage == 200.0
     assert explosion.damage_type == "phys"
 
-    freezing, _ = enemy_death_effects(
+    freezing, _, _ = enemy_death_effects(
         {"talents": {"bb": {"boom.atk_scale": 1.0, "boom.freeze": 5, "boom.cold": 3}}},
         attack=100.0,
     )
@@ -664,8 +664,29 @@ def test_enemy_death_effects_read_boom_scale() -> None:
     assert freezing.cold == 3
 
 
+def test_enemy_death_effects_read_polluted_zone() -> None:
+    _, zone, spawns = enemy_death_effects(
+        {
+            "talents": {
+                "bb": {
+                    "PollutedDie.projectile_range": 2,
+                    "PollutedDie.projectile_life_time": 8,
+                    "PollutedDie.polluted_damage_low": 50,
+                    "PollutedDie.polluted_damage_high": 25,
+                }
+            }
+        }
+    )
+    assert spawns == []
+    assert zone is not None
+    assert zone.radius == 2
+    assert zone.duration == 8
+    assert zone.damage_low == 50
+    assert zone.damage_high == 25
+
+
 def test_enemy_death_effects_read_official_keys() -> None:
-    explosion, spawns = enemy_death_effects(
+    explosion, _death_zone, spawns = enemy_death_effects(
         {
             "talents": {
                 "bb": {"DeadSpawn.cnt": 2, "DeadSpawn.cnt_add": -1},
@@ -676,7 +697,7 @@ def test_enemy_death_effects_read_official_keys() -> None:
     assert explosion is None
     assert [(spawn.key, spawn.count) for spawn in spawns] == [("enemy_child", 1)]
 
-    explosion, spawns = enemy_death_effects(
+    explosion, _death_zone, spawns = enemy_death_effects(
         {
             "talents": {
                 "bb": {"DeadBoom.duration": 15, "DeadBoom.attack_speed": -40},

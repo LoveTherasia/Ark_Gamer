@@ -263,11 +263,11 @@ python scripts/backlog.py render
     - [ ] replacedCount float32/banker rounding
     - [ ] timing 重算并保持窗口
 
-- [ ] **DATA-01 — 剩余 blackboard 长尾（451 unsupported / 993 条）**
+- [ ] **DATA-01 — 剩余 blackboard 长尾（448 unsupported / 987 条）**
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：supported 440 键/2876 条；partial 414 键/1640 条；unsupported 451 键/993 条；not_applicable 4 键/8 条。本轮先做通用层：deathrattle/Attack 死亡替换、boom 死亡爆炸与寒冷/冻结、FirstAttack/shotbuff 首次攻击与爆头、Bleeding 命中 DoT；damage 与 element 仍为 unsupported=0。剩余通用族约 425 键/1607 条，专属族约 440 键/1026 条（启发式口径）。
+  - 当前状态：supported 444 键/2884 条；partial 413 键/1638 条；unsupported 448 键/987 条；not_applicable 4 键/8 条。本轮通用层新增：deathrattle/Attack 死亡替换、boom 死亡爆炸与寒冷/冻结、FirstAttack/shotbuff 首次攻击与爆头、Bleeding 命中 DoT、PollutedDie 死亡污染区域；damage 与 element 仍为 unsupported=0。剩余通用族约 425 键/1607 条，专属族约 440 键/1026 条（启发式口径）。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告

@@ -38,6 +38,7 @@ from .scenario import (
     SimDevice,
     SimEffect,
     SimEnemy,
+    SimEnemyDeathZone,
     SimEnemySkill,
     SimOperator,
     SimScenario,
@@ -2567,6 +2568,7 @@ class DeterministicBattleSimulator:
             _DeviceState(spec=device, hp=device.hp) for device in scenario.devices if device.active
         ]
         element_dots: list[_ElementDot] = []
+        death_zones: list[tuple[_EnemyState, float, float, float, float, SimEnemyDeathZone]] = []
         enemies: list[_EnemyState] = []
         for enemy_spec in scenario.enemies:
             for index in range(enemy_spec.count):
@@ -3269,6 +3271,19 @@ class DeterministicBattleSimulator:
                                     enemy.off_path,
                                 )
                             )
+            if enemy.spec.death_zone is not None:
+                zone = enemy.spec.death_zone
+                death_zones.append(
+                    (
+                        enemy,
+                        enemy.row,
+                        enemy.col,
+                        time_s_state[0] + frame_seconds(zone.duration),
+                        time_s_state[0],
+                        zone,
+                    )
+                )
+                combat_events.add("enemy:death-zone")
             release(enemy)
             if enemy in enemies:
                 enemies.remove(enemy)
@@ -6221,6 +6236,44 @@ class DeterministicBattleSimulator:
                     )
                     if aura.aura_sp_recovery > 0:
                         _gain_sp(ally, aura.aura_sp_recovery * dt, time_s)
+
+            # Enemy death pollution zones tick on allies before regeneration.
+            for entry in list(death_zones):
+                source, row, col, until, next_tick, zone = entry
+                if time_s > until + 1e-9:
+                    death_zones.remove(entry)
+                    continue
+                guard = 0
+                while time_s + 1e-9 >= next_tick and guard < 8:
+                    guard += 1
+                    next_tick += zone.interval
+                    for operator in list(operators):
+                        if operator.hp <= 0:
+                            continue
+                        distance = math.hypot(
+                            operator.spec.position.row - row,
+                            operator.spec.position.col - col,
+                        )
+                        if distance > zone.radius + 1e-9:
+                            continue
+                        amount = zone.damage_high if operator.spec.flying else zone.damage_low
+                        if amount > 0:
+                            damage_operator(
+                                source,
+                                operator,
+                                amount,
+                                zone.damage_type,
+                                time_s,
+                            )
+                    combat_events.add("enemy:death-zone-tick")
+                death_zones[death_zones.index(entry)] = (
+                    source,
+                    row,
+                    col,
+                    until,
+                    next_tick,
+                    zone,
+                )
 
             # Enemy-applied DoTs (bleeding and similar) tick before regeneration.
             for operator in list(operators):

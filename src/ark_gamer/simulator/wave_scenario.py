@@ -349,7 +349,7 @@ def build_wave_scenario(
         scaled_atk = float(stats.get("atk") or 0) * scale["atk"]
         attack_windup, attack_rest = enemy_attack_timing(raw)
         attack_element, attack_element_ratio = enemy_normal_element(raw)
-        death_explosion, death_spawns = enemy_death_effects(raw, attack=scaled_atk)
+        death_explosion, death_zone, death_spawns = enemy_death_effects(raw, attack=scaled_atk)
         enemies.append(
             SimEnemy(
                 enemy_id=key,
@@ -389,6 +389,7 @@ def build_wave_scenario(
                 skills=enemy_skills(raw),
                 talents=enemy_talent_effects(raw),
                 death_explosion=death_explosion,
+                death_zone=death_zone,
                 death_spawns=death_spawns,
             )
         )
@@ -410,7 +411,7 @@ def build_wave_scenario(
             attack = float(stats.get("atk") or 0) * scale["atk"]
             attack_windup, attack_rest = enemy_attack_timing(raw)
             attack_element, attack_element_ratio = enemy_normal_element(raw)
-            explosion, spawns = enemy_death_effects(raw, attack=attack)
+            explosion, zone, spawns = enemy_death_effects(raw, attack=attack)
             catalog[key] = SimEnemy(
                 enemy_id=key,
                 name=str(raw.get("name") or key),
@@ -433,6 +434,7 @@ def build_wave_scenario(
                 skills=enemy_skills(raw),
                 talents=enemy_talent_effects(raw),
                 death_explosion=explosion,
+                death_zone=zone,
                 death_spawns=spawns,
             )
             next_pending.extend(enemy_catalog_keys(raw))

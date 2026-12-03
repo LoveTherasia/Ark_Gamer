@@ -67,9 +67,6 @@ unsupported,Expose.weak[limit],2,enemy.talent
 unsupported,OrigAura.sp_recover_ratio,2,enemy.talent
 unsupported,Passive.attack@batch_max_target,2,enemy.talent
 unsupported,Passive.max_stack_cnt,2,enemy.talent
-unsupported,PollutedDie.polluted_damage_high,2,enemy.talent
-unsupported,PollutedDie.polluted_damage_low,2,enemy.talent
-unsupported,PollutedDie.projectile_range,2,enemy.talent
 unsupported,Reborn.invincible,2,enemy.talent
 unsupported,Summon.cnt,2,enemy.talent
 unsupported,add_times,2,chess.skill
@@ -544,7 +541,6 @@ partial,Evade.hp_ratio,2,enemy.talent
 partial,Evade.prob,2,enemy.talent
 partial,InvisibleShield.duration,2,enemy.talent
 partial,Passive.attack@ep_damage_ratio,2,enemy.talent
-partial,PollutedDie.projectile_life_time,2,enemy.talent
 partial,ShowTrigger.interval,2,enemy.talent
 partial,amiya3_s_2[debuff].duration,2,chess.skill
 partial,atk_addition,2,chess.talent
