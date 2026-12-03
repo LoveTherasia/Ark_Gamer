@@ -106,6 +106,68 @@ def test_bornbugs_spawns_three_children() -> None:
 
 
 @pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_rush_speeds_up_unblocked() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1539_reid"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1539_reid", name="“复仇者”")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.skills = enemy_skills(raw)
+    scenario = SimScenario(
+        scenario_id="rush",
+        life=28,
+        max_time_s=5,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy-skill:Rush" in result.applied_effects
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_blink_moves_past_the_blocker() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1502_crowns"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1502_crowns", name="弑君者")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.skills = enemy_skills(raw)
+    scenario = SimScenario(
+        scenario_id="blink",
+        life=28,
+        max_time_s=20,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy-skill:blink" in result.applied_effects
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_invisible_combat_parses_the_blocked_multiplier() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    skills = enemy_skills(data.enemies["enemy_1299_ymkilr"])
+    assert skills[0].prefab_key == "InvisibleCombat"
+    assert skills[0].atk_scale == 2.0
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
 def test_triple_attack_delayed_cross_hits() -> None:
     from ark_gamer.data import load_stronghold_data
 

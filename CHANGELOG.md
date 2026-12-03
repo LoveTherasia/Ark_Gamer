@@ -88,6 +88,7 @@
 - 攻击回合节奏：`CrossAttack` / `DeathEye` / `Cannon` 仅在 `next_attack` 就绪时起手，技能结束+冷却写回 `next_attack`，不再与普攻并行。
 - `AOEAttack` 1 格溅射、`StunAttack` 0.7×/25s 解析、`InvisibleShield` 范围隐匿已接入。
 - `TripleAttack` 3 目标延迟十字溅射、`ChargeAttack` 4 秒蓄力十字 300% 物理伤害已接入。
+- `Rush` 4.5 秒 ×3 移速、`blink` 越过阻挡者 1.5 格、`InvisibleCombat` 阻挡时普攻 ×2 已接入；`Flame`/`triggerAnim`/`Doom` 为 Boss 脚本，暂未纳入通用引擎。
 - 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
 
 ### Verified
@@ -96,7 +97,7 @@
 - 技能/天赋矩阵 5/5 在容差内，3/5 伤害完全一致；总绝对伤害误差 1114.0。
 - 装备/盟约矩阵 7/7 在容差内，4/7 伤害完全一致；总绝对伤害误差 3460.4。
 - 敌人特殊技能首轮：`BornBugs` 召唤与枯朽之种自爆、`stuncombat` 第 N 次普攻眩晕、眩晕后补攻击修复、`CrossAttack`、`boomb`、远程停步、元素附着、`DeathEye`、`Cannon`、`PollutedRangedAtk` 已接入；整体攻击序列仍有差距。
-- 测试增至 418 项（安装上游数据后）。
+- 测试增至 421 项（安装上游数据后）。
 
 ## [0.3.1] - 2026-11-22
 

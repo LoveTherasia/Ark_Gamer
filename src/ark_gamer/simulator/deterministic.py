@@ -424,6 +424,8 @@ class _EnemyState:
     delayed_atk: float = 0.0
     delayed_damage_type: str = "arts"
     delayed_cancel_on_stun: bool = False
+    rush_until: float = -1.0
+    rush_mult: float = 1.0
     pollute_until: float = -1.0
     pollute_next: float = -1.0
     pollute_row: int = 0
@@ -1574,9 +1576,12 @@ def _enemy_keeps_block(state: _EnemyState, time_s: float) -> bool:
 
 
 def _enemy_move_multiplier(state: _EnemyState, time_s: float) -> float:
+    multiplier = 1.0
     if time_s + 1e-9 < state.slow_until:
-        return max(0.0, state.slow_mult)
-    return 1.0
+        multiplier *= max(0.0, state.slow_mult)
+    if time_s + 1e-9 < state.rush_until:
+        multiplier *= max(0.0, state.rush_mult)
+    return multiplier
 
 
 def _apply_slow(
@@ -3894,6 +3899,63 @@ class DeterministicBattleSimulator:
                         )
             combat_events.add("enemy-skill:delayed:hit")
 
+        def schedule_rush(enemy: _EnemyState, time_s: float) -> bool:
+            if enemy.blocked_by is not None:
+                return False
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key != "Rush":
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    return False
+                reach = max(0.1, float(skill.bb.get("range_radius") or 1.5))
+                if not any(
+                    ally.hp > 0
+                    and not ally.spec.flying
+                    and math.hypot(
+                        ally.spec.position.row - enemy.row,
+                        ally.spec.position.col - enemy.col,
+                    )
+                    <= reach + 1e-9
+                    for ally in operators
+                ):
+                    return False
+                duration = max(0.0, float(skill.bb.get("duration") or 0.0))
+                enemy.rush_until = time_s + duration
+                enemy.rush_mult = 1.0 + max(0.0, float(skill.bb.get("move_speed") or 0.0))
+                enemy.skill_next[index] = (
+                    time_s + duration + frame_seconds(max(0.0, skill.cooldown))
+                )
+                combat_events.add("enemy-skill:Rush")
+                return True
+            return False
+
+        def schedule_blink(enemy: _EnemyState, time_s: float) -> bool:
+            if enemy.blocked_by is None:
+                return False
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key not in {"blink", "Blink"}:
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    return False
+                distance = max(0.0, float(skill.bb.get("dist") or 1.5))
+                release(enemy)
+                enemy.progress = min(
+                    float(len(enemy.spec.path) - 1),
+                    enemy.progress + distance,
+                )
+                enemy.off_path = False
+                enemy.repath.clear()
+                enemy.repath_index = 0
+                tile = enemy.spec.path[int(enemy.progress)]
+                enemy.row = float(tile.row)
+                enemy.col = float(tile.col)
+                enemy.invulnerable_until = max(enemy.invulnerable_until, time_s + 1.0)
+                enemy.unblockable_until = max(enemy.unblockable_until, time_s + 1.0)
+                enemy.skill_next[index] = time_s + frame_seconds(max(0.0, skill.cooldown))
+                combat_events.add("enemy-skill:blink")
+                return True
+            return False
+
         def schedule_triple(enemy: _EnemyState, time_s: float) -> bool:
             if enemy.delayed_at >= 0 or time_s + 1e-6 < enemy.next_attack:
                 return False
@@ -4167,6 +4229,10 @@ class DeterministicBattleSimulator:
                     "stuncombat",
                     "TripleAttack",
                     "ChargeAttack",
+                    "Rush",
+                    "blink",
+                    "Blink",
+                    "InvisibleCombat",
                 }:
                     # Scheduled from the tick loop so they can fire at their own
                     # range, not only when a normal melee attack is about to happen.
@@ -5230,6 +5296,11 @@ class DeterministicBattleSimulator:
             raw_attack = _enemy_attack_power(enemy, time_s)
             if _enemy_has_prefab(enemy, "PollutedRangedAtk") and enemy.blocked_by is target:
                 raw_attack *= 2.0
+            if _enemy_has_prefab(enemy, "InvisibleCombat") and enemy.blocked_by is target:
+                for skill in enemy.spec.skills:
+                    if skill.prefab_key == "InvisibleCombat":
+                        raw_attack *= max(1.0, skill.atk_scale)
+                        break
             damage = _damage(
                 raw_attack,
                 _operator_defense(target, time_s),
@@ -5867,6 +5938,10 @@ class DeterministicBattleSimulator:
                 if enemy.delayed_at >= 0:
                     if time_s + 1e-9 >= enemy.delayed_at:
                         resolve_delayed(enemy, time_s)
+                    continue
+                if schedule_rush(enemy, time_s):
+                    continue
+                if schedule_blink(enemy, time_s):
                     continue
                 if schedule_triple(enemy, time_s):
                     continue
