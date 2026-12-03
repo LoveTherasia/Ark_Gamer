@@ -577,6 +577,8 @@ class SimEnemyDeathExplosion(SchemaModel):
     radius: float = Field(default=1.0, gt=0)
     damage: float = Field(default=0.0, ge=0)
     damage_type: str = "arts"
+    cold: float = Field(default=0.0, ge=0)
+    freeze: float = Field(default=0.0, ge=0)
 
 
 class SimEnemyDeathSpawn(SchemaModel):

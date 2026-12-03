@@ -205,6 +205,12 @@ class _OperatorState:
     arcane_max: float = 0.0
     damage_scale_cold: float = 1.0
     damage_scale_freeze: float = 1.0
+    dot_damage: float = 0.0
+    dot_damage_type: str = "arts"
+    dot_until: float = -1.0
+    dot_next: float = 0.0
+    dot_interval: float = 1.0
+    dot_source: _EnemyState | None = None
     hp_regen: float = 0.0
     hp_regen_ratio: float = 0.0
     shield: float = 0.0
@@ -404,6 +410,8 @@ class _EnemyState:
     headshot_used: bool = False
     headshot_disarm: float = 0.0
     headshot_sp: float = 0.0
+    bleeding_damage: float = 0.0
+    bleeding_duration: float = 0.0
     buff_until: float = -1.0
     buff_atk_pct: float = 0.0
     buff_def_pct: float = 0.0
@@ -1592,6 +1600,8 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
     headshot_scale = 1.0
     headshot_disarm = 0.0
     headshot_sp = 0.0
+    bleeding_damage = 0.0
+    bleeding_duration = 0.0
     for effect in spec.talents:
         for key, value in effect.bb.items():
             if key == "atk":
@@ -1637,6 +1647,10 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
                 headshot_disarm += max(0.0, value)
             elif key == "headshot_sp":
                 headshot_sp += value
+            elif key == "bleeding_damage":
+                bleeding_damage += max(0.0, value)
+            elif key == "bleeding_duration":
+                bleeding_duration = max(bleeding_duration, value)
     interval = spec.attack_interval
     if aspd:
         interval /= max(0.1, 1.0 + aspd / 100.0)
@@ -1684,6 +1698,8 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         headshot_scale=max(0.0, headshot_scale),
         headshot_disarm=max(0.0, headshot_disarm),
         headshot_sp=headshot_sp,
+        bleeding_damage=max(0.0, bleeding_damage),
+        bleeding_duration=max(0.0, bleeding_duration),
         row=float(spec.path[0].row),
         col=float(spec.path[0].col),
         skill_sp=[float(skill.initial_sp) for skill in spec.skills],
@@ -3217,6 +3233,22 @@ class DeterministicBattleSimulator:
                             explosion.damage_type,
                             time_s_state[0],
                         )
+                        if operator.hp > 0 and explosion.cold > 0:
+                            _apply_status_record(
+                                operator,
+                                "cold",
+                                explosion.cold,
+                                time_s_state[0],
+                            )
+                            combat_events.add("status:cold")
+                        if operator.hp > 0 and explosion.freeze > 0:
+                            _apply_status_record(
+                                operator,
+                                "freeze",
+                                explosion.freeze,
+                                time_s_state[0],
+                            )
+                            combat_events.add("status:freeze")
                 combat_events.add("enemy:death-explosion")
             if enemy in enemies and enemy.spec.death_spawns:
                 for spawn in enemy.spec.death_spawns:
@@ -5779,6 +5811,21 @@ class DeterministicBattleSimulator:
                     combat_events.add("status:disarm")
                 if enemy.headshot_sp != 0:
                     _gain_sp(target, enemy.headshot_sp, time_s)
+            if hp_damage > 0 and enemy.bleeding_damage > 0 and enemy.bleeding_duration > 0:
+                target.dot_damage = max(target.dot_damage, enemy.bleeding_damage)
+                target.dot_damage_type = "arts"
+                target.dot_until = max(
+                    target.dot_until,
+                    time_s + frame_seconds(enemy.bleeding_duration),
+                )
+                if target.dot_until >= time_s:
+                    target.dot_next = min(
+                        target.dot_next if target.dot_next > 0 else time_s + 1.0,
+                        time_s + 1.0,
+                    )
+                target.dot_interval = 1.0
+                target.dot_source = enemy
+                combat_events.add("status:bleeding")
             if enemy.spec.attack_element and enemy.spec.attack_element_ratio > 0:
                 apply_element_gauge(
                     target,
@@ -6174,6 +6221,25 @@ class DeterministicBattleSimulator:
                     )
                     if aura.aura_sp_recovery > 0:
                         _gain_sp(ally, aura.aura_sp_recovery * dt, time_s)
+
+            # Enemy-applied DoTs (bleeding and similar) tick before regeneration.
+            for operator in list(operators):
+                if operator.hp <= 0 or operator.dot_damage <= 0:
+                    continue
+                if time_s + 1e-9 >= operator.dot_next and time_s <= operator.dot_until + 1e-9:
+                    damage_operator(
+                        operator.dot_source,
+                        operator,
+                        operator.dot_damage,
+                        operator.dot_damage_type,
+                        time_s,
+                    )
+                    operator.dot_next = round(operator.dot_next + operator.dot_interval, 10)
+                    combat_events.add("dot:operator")
+                if time_s > operator.dot_until + 1e-9:
+                    operator.dot_damage = 0.0
+                    operator.dot_until = -1.0
+                    operator.dot_source = None
 
             # HP regeneration belongs to the buff phase and settles before enemies act.
             for operator in list(operators):

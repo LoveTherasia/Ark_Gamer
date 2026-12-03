@@ -267,7 +267,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：supported 439 键/2874 条；partial 415 键/1642 条；unsupported 451 键/993 条；not_applicable 4 键/8 条。本轮先做通用层：deathrattle/Attack 死亡替换、boom.atk_scale 死亡爆炸、FirstAttack/shotbuff 首次攻击与爆头；damage 与 element 仍为 unsupported=0。剩余通用族约 426 键/1609 条，专属族约 440 键/1026 条（启发式口径）。
+  - 当前状态：supported 440 键/2876 条；partial 414 键/1640 条；unsupported 451 键/993 条；not_applicable 4 键/8 条。本轮先做通用层：deathrattle/Attack 死亡替换、boom 死亡爆炸与寒冷/冻结、FirstAttack/shotbuff 首次攻击与爆头、Bleeding 命中 DoT；damage 与 element 仍为 unsupported=0。剩余通用族约 425 键/1607 条，专属族约 440 键/1026 条（启发式口径）。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告

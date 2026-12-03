@@ -202,6 +202,8 @@ SUPPORTED_ENEMY_KEYS = {
     "headshot_atk_scale",
     "headshot_disarmed_duration",
     "headshot_sp",
+    "bleeding_damage",
+    "bleeding_duration",
 }
 
 PARTIAL_ENEMY_KEYS = {

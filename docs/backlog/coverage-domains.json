@@ -2,12 +2,12 @@
   "summary": {
     "keys": 1309,
     "entries": 5517,
-    "supported_keys": 439,
-    "partial_keys": 415,
+    "supported_keys": 440,
+    "partial_keys": 414,
     "unsupported_keys": 451,
     "not_applicable_keys": 4,
-    "supported_entries": 2874,
-    "partial_entries": 1642,
+    "supported_entries": 2876,
+    "partial_entries": 1640,
     "unsupported_entries": 993,
     "not_applicable_entries": 8
   },
@@ -21,7 +21,7 @@
       "unsupported": 3
     },
     "damage": {
-      "partial": 468
+      "partial": 466
     },
     "element": {
       "partial": 93

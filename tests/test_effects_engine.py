@@ -614,12 +614,19 @@ def test_enemy_first_attack_and_headshot_talents() -> None:
         SimEffect(
             name="first/headshot",
             kind="enemy_talent",
-            bb={"first_atk_scale": 1.5, "headshot_atk_scale": 2.0},
+            bb={
+                "first_atk_scale": 1.5,
+                "headshot_atk_scale": 2.0,
+                "bleeding_damage": 100.0,
+                "bleeding_duration": 10.0,
+            },
         )
     ]
     state = _make_enemy_state(enemy, 0.0)
     assert state.first_attack_scale == 1.5
     assert state.headshot_scale == 2.0
+    assert state.bleeding_damage == 100.0
+    assert state.bleeding_duration == 10.0
 
 
 def test_enemy_death_effects_read_deathrattle_keys() -> None:
@@ -647,6 +654,14 @@ def test_enemy_death_effects_read_boom_scale() -> None:
     assert explosion is not None
     assert explosion.damage == 200.0
     assert explosion.damage_type == "phys"
+
+    freezing, _ = enemy_death_effects(
+        {"talents": {"bb": {"boom.atk_scale": 1.0, "boom.freeze": 5, "boom.cold": 3}}},
+        attack=100.0,
+    )
+    assert freezing is not None
+    assert freezing.freeze == 5
+    assert freezing.cold == 3
 
 
 def test_enemy_death_effects_read_official_keys() -> None:

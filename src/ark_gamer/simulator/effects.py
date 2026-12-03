@@ -684,6 +684,8 @@ _ENEMY_STAT_KEYS = {
     "headshot_atk_scale",
     "headshot_disarmed_duration",
     "headshot_sp",
+    "bleeding_damage",
+    "bleeding_duration",
 }
 
 
@@ -706,6 +708,9 @@ def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
     if not isinstance(talents, dict):
         return effects
     bb = _enemy_stat_bb(talents.get("bb"))
+    raw_bb = _numeric_bb(talents.get("bb"))
+    if "Bleeding.attack@duration" in raw_bb:
+        bb["bleeding_duration"] = raw_bb["Bleeding.attack@duration"]
     if bb:
         effects.append(
             SimEffect(
@@ -993,6 +998,8 @@ def enemy_death_effects(
             radius=1.25,
             damage=max(0.0, attack * float(bb.get("boom.atk_scale") or 0.0)),
             damage_type="phys",
+            cold=max(0.0, float(bb.get("boom.cold") or 0.0)),
+            freeze=max(0.0, float(bb.get("boom.freeze") or 0.0)),
         )
     return explosion, spawns
 
