@@ -214,6 +214,9 @@ class _OperatorState:
     stack_timer: float = 0.0
     stack_count: int = 0
     kill_stack_count: int = 0
+    base_atk: float = 0.0
+    static_atk_pct: float = 0.0
+    static_atk_flat: float = 0.0
     ramp_atk_pct: float = 0.0
     ramp_accum: float = 0.0
     funnel_target_key: int | None = None
@@ -1044,7 +1047,7 @@ def _bb_with_layers(effect: SimEffect) -> dict[str, float]:
 def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> None:
     """Apply all stat-like numeric blackboard entries before combat starts."""
 
-    atk_mult = 1.0
+    atk_pct = 0.0
     atk_flat = 0.0
     hp_mult = 1.0
     hp_flat = 0.0
@@ -1092,7 +1095,9 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
                     atk_flat += flat
                     applied = True
                 if pct >= 0:
-                    atk_mult *= 1.0 + pct
+                    # Official DIRECT_BONUS_STACKING is 'add': every direct ATK%
+                    # source (talent, equipment, bond, skill) sums on base ATK.
+                    atk_pct += pct
                     applied = True
             elif key == "max_hp":
                 pct, flat = _pct_or_flat(value)
@@ -1184,14 +1189,16 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
         if applied:
             state.applied.append(f"{effect.kind}:{effect.name or effect.source_id}")
 
-    state.atk = state.atk * atk_mult + atk_flat
     if equip_atk_normal or equip_atk_golden:
         equipped = state.spec.equipment
         normal = len(equipped)
         golden = sum(1 for item in equipped if item.source_id.endswith("_b"))
-        state.atk *= (
-            1.0 + equip_atk_normal * normal + (equip_atk_normal + equip_atk_golden) * golden
-        )
+        atk_pct += equip_atk_normal * normal + (equip_atk_normal + equip_atk_golden) * golden
+    state.static_atk_pct += atk_pct
+    state.static_atk_flat += atk_flat
+    # Flat ATK is added before the percentage sum (upstream units.js:
+    # (base + atkFlat) * (1 + atkPct)).
+    state.atk = (state.base_atk + state.static_atk_flat) * (1.0 + state.static_atk_pct)
     state.static_def_ignore_pct = min(
         1.0,
         max(0.0, state.static_def_ignore_pct + def_ignore_pct),
@@ -1241,6 +1248,7 @@ def _make_operator_state(spec: SimOperator) -> _OperatorState:
         hp=spec.hp,
         max_hp=spec.hp,
         atk=spec.atk,
+        base_atk=spec.atk,
         defense=spec.defense,
         res=spec.res,
         interval=spec.attack_interval,
@@ -5736,9 +5744,11 @@ class DeterministicBattleSimulator:
                     count = 1
                     if operator.spec.heal_mode in {"multi", "chain"}:
                         count = max(1, operator.spec.heal_count)
-                    base = operator.atk
-                    if active and skill is not None:
-                        base *= 1.0 + skill.atk_pct
+                    base = (operator.base_atk + operator.static_atk_flat) * (
+                        1.0
+                        + operator.static_atk_pct
+                        + (skill.atk_pct if active and skill is not None else 0.0)
+                    )
                     for index, ally in enumerate(candidates[:count]):
                         amount = base
                         if operator.spec.heal_mode == "chain" and index > 0:
@@ -5808,7 +5818,9 @@ class DeterministicBattleSimulator:
                     + operator.aura_atk_pct
                 )
                 atk_flat = skill.atk_flat if active and skill else 0.0
-                attack = operator.atk * (1.0 + atk_pct) + atk_flat
+                attack = (operator.base_atk + operator.static_atk_flat + atk_flat) * (
+                    1.0 + operator.static_atk_pct + atk_pct
+                )
                 if operator.spec.ammo_max > 0:
                     attack *= operator.spec.ammo_scale
                 atk_scale = skill.atk_scale if active and skill else 1.0

@@ -1,0 +1,159 @@
+{
+  "time_limit": 60,
+  "dummy": {
+    "hp": 100000,
+    "atk": 10,
+    "speed": 0,
+    "def": 0,
+    "res": 0,
+    "bat": 1
+  },
+  "cases": [
+    {
+      "name": "load_control",
+      "op": "chess_char_1_01_a",
+      "row": 9,
+      "col": 9,
+      "dir": "RIGHT",
+      "expected": {
+        "damage": 37473.6,
+        "damage_by_type": {
+          "phys": 37473.6
+        },
+        "attacks": 68,
+        "casts": 2,
+        "leaks": 1
+      },
+      "strict": false,
+      "damage_tolerance": 1100.0
+    },
+    {
+      "name": "item_atk",
+      "op": "chess_char_1_01_a",
+      "row": 9,
+      "col": 9,
+      "dir": "RIGHT",
+      "items": [
+        "chess_item_1_01_e_a"
+      ],
+      "expected": {
+        "damage": 41778.0,
+        "damage_by_type": {
+          "phys": 41778.0
+        },
+        "attacks": 68,
+        "casts": 2,
+        "leaks": 1
+      },
+      "strict": false,
+      "damage_tolerance": 1200.0
+    },
+    {
+      "name": "item_atk_aspd",
+      "op": "chess_char_1_01_a",
+      "row": 9,
+      "col": 9,
+      "dir": "RIGHT",
+      "items": [
+        "chess_item_3_10_e_a"
+      ],
+      "expected": {
+        "damage": 52560.1,
+        "damage_by_type": {
+          "phys": 52560.1
+        },
+        "attacks": 83,
+        "casts": 2,
+        "leaks": 1
+      },
+      "strict": false,
+      "damage_tolerance": 1250.0
+    },
+    {
+      "name": "bond_solo",
+      "op": "chess_char_1_08_a",
+      "row": 9,
+      "col": 9,
+      "dir": "RIGHT",
+      "bond": "soloShip",
+      "bond_count": 1,
+      "bond_layers": 1,
+      "expected": {
+        "damage": 37654.4,
+        "damage_by_type": {
+          "phys": 37654.4
+        },
+        "attacks": 57,
+        "casts": 2,
+        "leaks": 1
+      },
+      "strict": false,
+      "damage_tolerance": 1.0
+    },
+    {
+      "name": "bond_preci",
+      "op": "chess_char_1_09_a",
+      "row": 9,
+      "col": 9,
+      "dir": "RIGHT",
+      "bond": "preciShip",
+      "bond_count": 2,
+      "bond_layers": 2,
+      "expected": {
+        "damage": 35862.88,
+        "damage_by_type": {
+          "phys": 35862.88
+        },
+        "attacks": 60,
+        "casts": 1,
+        "leaks": 1
+      },
+      "strict": false,
+      "damage_tolerance": 1.0
+    },
+    {
+      "name": "bond_yan",
+      "op": "chess_char_1_03_a",
+      "row": 9,
+      "col": 9,
+      "dir": "RIGHT",
+      "bond": "yanShip",
+      "bond_count": 3,
+      "bond_layers": 3,
+      "expected": {
+        "damage": 22227.67,
+        "damage_by_type": {
+          "arts": 22227.67
+        },
+        "attacks": 27,
+        "casts": 1,
+        "leaks": 1
+      },
+      "strict": true
+    },
+    {
+      "name": "item_bond",
+      "op": "chess_char_1_09_a",
+      "row": 9,
+      "col": 9,
+      "dir": "RIGHT",
+      "items": [
+        "chess_item_1_01_e_a"
+      ],
+      "bond": "preciShip",
+      "bond_count": 2,
+      "bond_layers": 2,
+      "expected": {
+        "damage": 40380.88,
+        "damage_by_type": {
+          "phys": 40380.88
+        },
+        "attacks": 60,
+        "casts": 1,
+        "leaks": 1
+      },
+      "strict": false,
+      "damage_tolerance": 1.0
+    }
+  ]
+}

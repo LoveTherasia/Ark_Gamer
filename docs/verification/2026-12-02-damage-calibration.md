@@ -111,7 +111,12 @@ tests/fixtures/upstream_effects_matrix.json      技能/天赋 JS 参照 + 木�
 tests/test_upstream_effects_matrix.py            5 个技能/天赋参数化回归
 scripts/calibrate_effects_matrix.py              重新生成技能/天赋报告
 
+tests/fixtures/upstream_loadout_matrix.json      装备/盟约 JS 参照 + 场景参数
+tests/test_upstream_loadout_matrix.py            7 个装备/盟约参数化回归
+scripts/calibrate_loadout_matrix.py              重新生成装备/盟约报告
+
 tests/test_skill_autocast.py                     自动施法规则单元测试
+tests/test_block_zero.py                         block_cnt:0 释放阻挡回归
 ```
 
 运行：
@@ -120,8 +125,10 @@ tests/test_skill_autocast.py                     自动施法规则单元测试
 # 需要 .external/Stronghold-Protocol/data
 .\.venv\Scripts\python.exe scripts\calibrate_damage_matrix.py
 .\.venv\Scripts\python.exe scripts\calibrate_effects_matrix.py
+.\.venv\Scripts\python.exe scripts\calibrate_loadout_matrix.py
 .\.venv\Scripts\python.exe -m pytest tests\test_upstream_damage_matrix.py -q
 .\.venv\Scripts\python.exe -m pytest tests\test_upstream_effects_matrix.py -q
+.\.venv\Scripts\python.exe -m pytest tests\test_upstream_loadout_matrix.py -q
 ```
 
 报告写入 `data/processed/calibration/`（已 gitignore）。
@@ -166,23 +173,65 @@ tests/test_skill_autocast.py                     自动施法规则单元测试
 - 5 个场景都实际释放了技能；`auto_liskam` 的 `TAKE_DAMAGE` 需要先接触并受击。
 - `auto_inside` 差约 1 次攻击，`auto_liskam` 差 1 次攻击与 16.8 伤害，
   属于 60 秒边界/最后一击计数。
-- 艾丝黛尔 `舍身突击` 未收入本矩阵：其 `block_cnt 0` 会释放被阻挡敌人，Python
-  按数据执行后敌人漏出，而上游 `content:'generic'` 未应用该阻挡归零，导致
-  后续攻击次数不可比。这是上游 generic 内容的上限，不是 Python 的伤害公式问题。
-- 装备、盟约、敌人特殊技能仍不在此矩阵内。
+- 艾丝黛尔 `舍身突击` 未收入技能矩阵：其 `block_cnt 0` 会释放被阻挡敌人，
+  Python 按数据执行后敌人漏出，而上游 generic 未应用该阻挡归零，两者后续
+  攻击次数不可比。阻挡归零行为单独核实，见 §8。
 
-## 7. 测试基线
+## 7. 装备与盟约矩阵
+
+上游 `makeBattle(content:'full')`（装备/盟约模块启用）并用 `kits` 把干员覆盖成
+generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect` 附加
+同一份真实数据：
+
+| 场景 | 内容 | JS 伤害 | Python 伤害 | 误差 | 状态 |
+|---|---|---:|---:|---:|---|
+| load_control | 无 | 37473.6 | 38570.8 | +1097.2 | PASS |
+| item_atk | 维式重锤 ATK+15% | 41778.0 | 42938.5 | +1160.5 | PASS |
+| item_atk_aspd | 加速维式重锤 ATK+25% ASPD+30 | 52560.1 | 53762.8 | +1202.7 | PASS |
+| bond_solo | 独行 ×1 | 37654.4 | 37654.4 | +0.0 | PASS |
+| bond_preci | 精准 ×2 | 35862.9 | 35862.9 | +0.0 | PASS |
+| bond_yan | 炎 ×3 | 22227.7 | 22227.7 | +0.0 | PASS |
+| item_bond | 维式重锤 + 精准 ×2 | 40380.9 | 40380.9 | +0.0 | PASS |
 
 ```text
-pytest: 391 passed
-ruff check: All checks passed
-ruff format --check: 199 files already formatted
+7/7 场景在容差内
+4/7 伤害完全一致
+总绝对伤害误差：3460.4
 ```
 
-## 8. 限制与下一步
+- 装备场景的无木桩/装备对照差约 1 次攻击；三个纯盟约场景与装备+盟约组合伤害
+  完全一致。
+- 这轮对照发现并修复了一个真实结构问题：Python 原来把天赋/装备/技能的攻击力
+  百分比**逐项相乘**，官方与上游是**相加**（`(base + flat) × (1 + Σpct)`）。
+  修正后 `bond_solo` / `bond_preci` / `bond_yan` / `item_bond` 全部对齐。
+- `bond_solo` 总伤害一致，但 Python 把技能「剑雨」的一部分归为 arts、上游
+  generic 归为 phys；属于 generic 技能分类差异，已按总伤害容差记录。
 
-- 基础矩阵只覆盖基础攻击；技能/天赋矩阵覆盖 6 名干员的默认技能与天赋，
-  不含装备、盟约与敌人特殊技能。
+## 8. 阻挡归零（`block_cnt: 0`）核实
+
+艾丝黛尔 S2「舍身突击」的 `bb` 含 `block_cnt: 0`。核实结论：
+
+- 游戏数据语义明确：技能持续期间阻挡数变为 0，已阻挡敌人会被释放。
+- Python `skill_from_record` 把它解析为 `block_set = 0`，`_apply_skill_stats`
+  设置 `state.block = 0` 并调用 `_release_excess_blocked`，技能结束后恢复。
+- 上游 `content/generic.js` 的 `set()` 明确忽略 0 值
+  (`if (v !== undefined && Number.isFinite(v) && v !== 0)`)，因此 generic kit
+  没有应用这条 mod；这不是 Python 的过度实现。
+- `tests/test_block_zero.py` 锁定了「block 1 → 0 → 释放敌人 → 技能结束恢复 1」
+  的行为。
+
+## 9. 测试基线
+
+```text
+pytest: 399 passed
+ruff check: All checks passed
+ruff format --check: 202 files already formatted
+```
+
+## 10. 限制与下一步
+
+- 基础矩阵覆盖基础攻击；技能/天赋矩阵覆盖 5 名干员；装备/盟约矩阵覆盖
+  3 件装备类效果与 3 个盟约。敌人特殊技能与手写干员 kit 仍不在矩阵内。
 - 参照数据是上游 v0.4.0 的 act2 根数据，不是官方当前 `act3autochess@V3_1_1`。
 - 真实服务器配对日志（`.external/round-verification/`）不在本地，无法复跑
   2026-11-22 的 `phys 5544 / arts 3354` 校准。

@@ -59,6 +59,8 @@
 - 基础伤害矩阵：`tests/fixtures/upstream_damage_matrix.json`（18 个上游 JS `makeBattle(content:'none')` 场景）、`tests/test_upstream_damage_matrix.py` 参数化回归、`scripts/calibrate_damage_matrix.py` 报告脚本。
 - 技能/天赋矩阵：`tests/fixtures/upstream_effects_matrix.json`（5 个上游 `content:'generic'` 木桩场景）、`tests/test_upstream_effects_matrix.py`、`scripts/calibrate_effects_matrix.py`。
 - 自动施法规则单测：`tests/test_skill_autocast.py`（DEFAULT/SKILL_RANGE/TAKE_DAMAGE/SP_FULL）。
+- 装备/盟约矩阵：`tests/fixtures/upstream_loadout_matrix.json`（7 个上游 `content:'full'` + generic kit 场景）、`tests/test_upstream_loadout_matrix.py`、`scripts/calibrate_loadout_matrix.py`。
+- `tests/test_block_zero.py`：`block_cnt: 0` 释放被阻挡敌人并在技能结束后恢复。
 - `docs/verification/2026-12-02-damage-calibration.md`：移动、链术师、伤害结构与技能/天赋的校准记录。
 
 ### Changed
@@ -72,13 +74,15 @@
 - 敌人移动补齐上游 `MOVE_SCALE = 0.5`：`tilesPerSecond = moveSpeed × 0.5`，修正接触/攻击/漏怪时间整体提前。
 - 链术师按连续坐标 `CHAIN_RADIUS = 1.7` 弹射，而非格子距离；主目标与弹射目标同步施加 `sluggish`；主目标死亡后仍从其最后位置继续弹射。
 - 自动施法按上游规则：`DEFAULT/SEARCH/ACTIVE_RANGE` 检查攻击范围，`SKILL_RANGE/CUSTOM_RANGE` 检查技能范围，`TAKE_DAMAGE` 受击后尝试但需要目标的技能必须有敌人，`SP_FULL` 无需敌人，`GDGLOW_SKILL_2` 检查全场目标。
+- 攻击力百分比按官方 `DIRECT_BONUS_STACKING = add` 相加：天赋/装备/盟约/技能的 ATK% 不再逐项相乘，公式为 `(base + flat) × (1 + Σpct)`。
 - 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
 
 ### Verified
 
 - 基础伤害矩阵 18/18 在容差内，15/18 伤害完全一致；总绝对伤害误差 2229.7 → 425.5。
 - 技能/天赋矩阵 5/5 在容差内，3/5 伤害完全一致；总绝对伤害误差 1114.0。
-- 测试增至 391 项（安装上游数据后）。
+- 装备/盟约矩阵 7/7 在容差内，4/7 伤害完全一致；总绝对伤害误差 3460.4。
+- 测试增至 399 项（安装上游数据后）。
 
 ## [0.3.1] - 2026-11-22
 
