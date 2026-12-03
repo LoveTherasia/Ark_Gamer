@@ -426,6 +426,8 @@ class _EnemyState:
     delayed_cancel_on_stun: bool = False
     rush_until: float = -1.0
     rush_mult: float = 1.0
+    chimera_active: bool = False
+    chimera_next: float = -1.0
     pollute_until: float = -1.0
     pollute_next: float = -1.0
     pollute_row: int = 0
@@ -3899,6 +3901,30 @@ class DeterministicBattleSimulator:
                         )
             combat_events.add("enemy-skill:delayed:hit")
 
+        def advance_chimera(enemy: _EnemyState, time_s: float) -> None:
+            if not enemy.chimera_active:
+                if enemy.hp + 1e-9 < enemy.max_hp and _enemy_has_prefab(enemy, "triggerAnim"):
+                    enemy.chimera_active = True
+                    enemy.chimera_next = time_s
+                    combat_events.add("boss:chimera:activate")
+                else:
+                    return
+            if time_s + 1e-9 < enemy.chimera_next:
+                return
+            enemy.chimera_next += 0.5
+            for ally in list(operators):
+                if ally.hp <= 0:
+                    continue
+                if (
+                    math.hypot(
+                        ally.spec.position.row - enemy.row,
+                        ally.spec.position.col - enemy.col,
+                    )
+                    <= 1.2 + 1e-9
+                ):
+                    damage_operator(enemy, ally, 50.0, "true", time_s)
+                    combat_events.add("boss:chimera:aura")
+
         def schedule_rush(enemy: _EnemyState, time_s: float) -> bool:
             if enemy.blocked_by is not None:
                 return False
@@ -4613,6 +4639,14 @@ class DeterministicBattleSimulator:
             )
             applied = min(hp_damage, max(0.0, target.hp))
             target.hp -= applied
+            if (
+                applied > 0
+                and not target.chimera_active
+                and _enemy_has_prefab(target, "triggerAnim")
+            ):
+                target.chimera_active = True
+                target.chimera_next = time_s + 0.5
+                combat_events.add("boss:chimera:activate")
             damage_by_type[damage_type] = damage_by_type.get(damage_type, 0.0) + applied
             record_enemy_damage_taken(target, applied)
             if applied > 0 and shared_damage_sink is not None:
@@ -5935,6 +5969,7 @@ class DeterministicBattleSimulator:
                     enemy.next_attack = time_s
                     continue
                 advance_pollution(enemy, time_s)
+                advance_chimera(enemy, time_s)
                 if enemy.delayed_at >= 0:
                     if time_s + 1e-9 >= enemy.delayed_at:
                         resolve_delayed(enemy, time_s)

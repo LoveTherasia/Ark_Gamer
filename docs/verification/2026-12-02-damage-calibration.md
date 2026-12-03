@@ -274,8 +274,11 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 - `Rush`：复仇者在未被阻挡且目标进入 1.5 格时获得 4.5 秒 ×3 移速。
 - `blink` / `Blink`：被阻挡时沿路径前移 1.5 格、释放阻挡并短暂无敌/不可阻挡。
 - `InvisibleCombat`：被阻挡时普通攻击按 `atk_scale`（2×）结算。
-- `Flame` 技能在当前上游 `kitHolyGuard` 中未被使用，`triggerAnim`（奇美拉）
-  与 `Doom`（昆图斯）属于 Boss 脚本，暂未纳入通用引擎。
+- `Flame` 技能在当前上游 `kitHolyGuard` 中未被使用；Boss 脚本首轮已接入
+  奇美拉：受伤后激活，0.5 秒脉冲对 1.2 格内干员造成 50 真实伤害；`Doom`
+  等其余 Boss 脚本仍待逐 Boss 移植。
+- Boss 流程：`scripts/verify_boss_flow.py` 通过真实 `BossEncounter` 跑一场
+  Boss 战，输出共享血池、字段伤害、漏怪、LP 扣减与生命剩余。
 - `TripleAttack`：凋零骑士选择最多 3 个目标，2.5 秒后对每个目标及其十字 1 格
   造成 160% ATK 法术伤害；占用攻击回合。
 - `ChargeAttack`：腐败骑士对阻挡者蓄力 4 秒，结束时对阻挡者及其十字 1 格
@@ -302,9 +305,9 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 ## 10. 测试基线
 
 ```text
-pytest: 421 passed
+pytest: 422 passed
 ruff check: All checks passed
-ruff format --check: 203 files already formatted
+ruff format --check: 204 files already formatted
 ```
 
 ## 11. 限制与下一步
