@@ -199,6 +199,10 @@ class _OperatorState:
     aura_element_gauge_resist: float = 0.0
     element_burst_recover_speed: float = 0.0
     element_damage_mult: float = 1.0
+    arcane_idle_delay: float = 0.0
+    arcane_step_interval: float = 0.0
+    arcane_step: float = 0.0
+    arcane_max: float = 0.0
     hp_regen: float = 0.0
     hp_regen_ratio: float = 0.0
     shield: float = 0.0
@@ -1199,6 +1203,10 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     aura_element_gauge_resist = 0.0
     element_burst_recover_speed = 0.0
     element_damage_mult = 1.0
+    arcane_idle_delay = 0.0
+    arcane_step_interval = 0.0
+    arcane_step = 0.0
+    arcane_max = 0.0
 
     def _pct_or_flat(value: float) -> tuple[float, float]:
         if abs(value) > 5:
@@ -1328,6 +1336,18 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
                 if value > 0:
                     element_damage_mult *= value
                     applied = True
+            elif key == "arcane_idle_delay":
+                arcane_idle_delay += max(0.0, value)
+                applied = True
+            elif key == "arcane_step_interval":
+                arcane_step_interval += max(0.0, value)
+                applied = True
+            elif key == "arcane_step":
+                arcane_step += max(0.0, value)
+                applied = True
+            elif key == "arcane_max":
+                arcane_max = max(arcane_max, max(0.0, value))
+                applied = True
             elif key == "damage_scale":
                 if value > 0:
                     damage_mult *= value
@@ -1412,6 +1432,10 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     )
     state.element_burst_recover_speed += element_burst_recover_speed
     state.element_damage_mult *= element_damage_mult
+    state.arcane_idle_delay += arcane_idle_delay
+    state.arcane_step_interval += arcane_step_interval
+    state.arcane_step += arcane_step
+    state.arcane_max = max(state.arcane_max, arcane_max)
     new_max_hp = state.max_hp * hp_mult + hp_flat
     if new_max_hp > state.max_hp:
         state.hp += new_max_hp - state.max_hp
@@ -7048,6 +7072,22 @@ class DeterministicBattleSimulator:
                 attack = (operator.base_atk + operator.static_atk_flat + atk_flat) * (
                     1.0 + operator.static_atk_pct + atk_pct
                 )
+                if (
+                    operator.arcane_max > 0
+                    and operator.arcane_step_interval > 0
+                    and operator.spec.damage_type == "arts"
+                ):
+                    idle_for = max(0.0, time_s - operator.last_attack_at)
+                    if idle_for >= operator.arcane_idle_delay:
+                        steps = int(
+                            (idle_for - operator.arcane_idle_delay)
+                            / operator.arcane_step_interval
+                        )
+                        attack *= 1.0 + min(
+                            operator.arcane_max,
+                            operator.arcane_step * steps,
+                        )
+                operator.last_attack_at = time_s
                 if operator.spec.ammo_max > 0:
                     attack *= operator.spec.ammo_scale
                 atk_scale = skill.atk_scale if active and skill else 1.0

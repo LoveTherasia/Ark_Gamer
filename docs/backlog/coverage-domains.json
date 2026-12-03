@@ -2,12 +2,12 @@
   "summary": {
     "keys": 1309,
     "entries": 5517,
-    "supported_keys": 432,
-    "partial_keys": 412,
+    "supported_keys": 433,
+    "partial_keys": 411,
     "unsupported_keys": 461,
     "not_applicable_keys": 4,
-    "supported_entries": 2839,
-    "partial_entries": 1639,
+    "supported_entries": 2841,
+    "partial_entries": 1637,
     "unsupported_entries": 1031,
     "not_applicable_entries": 8
   },
@@ -24,7 +24,7 @@
       "partial": 477
     },
     "element": {
-      "partial": 95
+      "partial": 93
     },
     "enemy-ai": {
       "unsupported": 89,

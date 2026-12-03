@@ -732,6 +732,12 @@ ENEMY_ELEMENT_BY_ID = {
     "enemy_2021_syfish": "erosion",
     "enemy_2025_syufo": "erosion",
     "enemy_10067_ftsjc": "burn",
+    "enemy_1435_dsflys": "neural",
+    "enemy_2016_csphtm": "neural",
+    "enemy_2017_csphts": "neural",
+    "enemy_10043_sailor": "erosion",
+    "enemy_10054_cjhot": "burn",
+    "enemy_10097_crshd": "neural",
 }
 
 
@@ -750,6 +756,12 @@ ENEMY_NORMAL_ELEMENT_BY_ID = {
     "enemy_1305_mhslim_2": "burn",
     "enemy_2021_syfish": "erosion",
     "enemy_2025_syufo": "erosion",
+    "enemy_1435_dsflys": "neural",
+    "enemy_2016_csphtm": "neural",
+    "enemy_2017_csphts": "neural",
+    "enemy_10043_sailor": "erosion",
+    "enemy_10054_cjhot": "burn",
+    "enemy_10097_crshd": "neural",
 }
 
 
@@ -774,6 +786,14 @@ def enemy_normal_element(enemy_raw: dict[str, Any]) -> tuple[str, float]:
         "attack@ep_damage_ratio",
         "ep_damage_ratio",
     )
+    if ratio is None:
+        candidates = {
+            round(value, 6)
+            for key, value in bb.items()
+            if key.rsplit(".", 1)[-1].endswith("ep_damage_ratio") and value > 0
+        }
+        if len(candidates) == 1:
+            ratio = candidates.pop()
     return element, max(0.0, float(ratio or 0.0))
 
 

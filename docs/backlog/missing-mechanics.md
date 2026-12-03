@@ -267,7 +267,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：supported 432 键/2839 条；partial 412 键/1639 条；unsupported 461 键/1031 条；not_applicable 4 键/8 条。damage 与 element 域均已清零 unsupported：element 接入元素治疗/倍率、元素损伤抗性、额外元素伤害、Boss/Token 元素比例、爆发恢复速度、水蚀与敌人元素倍率；剩余元素专属条件仍以 partial 记录。bond 域无 unsupported/partial 键；enemy-ai、other、terrain、animation 仍有长尾。
+  - 当前状态：supported 433 键/2841 条；partial 411 键/1637 条；unsupported 461 键/1031 条；not_applicable 4 键/8 条。damage 与 element 域均已清零 unsupported：element 接入元素治疗/倍率、元素损伤抗性、额外元素伤害、Boss/Token 元素比例、爆发恢复速度、水蚀、奥术增伤与敌人元素倍率；剩余元素专属条件仍以 partial 记录。bond 域无 unsupported/partial 键；enemy-ai、other、terrain、animation 仍有长尾。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告

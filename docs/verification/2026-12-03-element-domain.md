@@ -6,8 +6,8 @@
 
 | 状态 | 键 | 条目 |
 |---|---:|---:|
-| supported | 22 | 68 |
-| partial | 25 | 95 |
+| supported | 23 | 70 |
+| partial | 24 | 93 |
 | unsupported | **0** | **0** |
 
 本轮之前 `element` 域为：
@@ -32,13 +32,15 @@ partial     16 键 / 109 条
 - 元素伤害倍率：`ep_damage_scale`、`element_atk_scale`、`element_damage_scale`、
   `element_multiplier`。
 - 敌人元素附着：补齐海嗣/萨卡兹/灼热源石虫/骨海等常规攻击的元素类型与比例。
+- 奥术增伤：`arcane_idle_delay` / `arcane_step_interval` / `arcane_step` /
+  `arcane_max` 在停止攻击后按间隔逐层提升，攻击后重置。
 - 文档 bond：`ep_heal_base`、`ep_heal_per_stack` 与炎 bond 的
   `ep_break_recover_speed_*` 进入运行时/覆盖统计。
 - 水蚀：`attack@water_element` 解析为侵蚀 gauge 字段。
 
 ## 3. 剩余 partial
 
-剩余 25 个 element 键（95 条）主要是：
+剩余 24 个 element 键（93 条）主要是：
 
 - 角色/敌人专属条件比例：`ep_damage_ratio_m`；
 - Token 专属元素比例：`ep_damage_ratio_token`；

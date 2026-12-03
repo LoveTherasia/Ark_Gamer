@@ -557,7 +557,6 @@ partial,Passive.attack@ep_damage_ratio,2,enemy.talent
 partial,PollutedDie.projectile_life_time,2,enemy.talent
 partial,ShowTrigger.interval,2,enemy.talent
 partial,amiya3_s_2[debuff].duration,2,chess.skill
-partial,arcane_step_interval,2,chess.talent
 partial,atk_addition,2,chess.talent
 partial,atk_buff_cnt,2,item
 partial,atk_cell,2,item

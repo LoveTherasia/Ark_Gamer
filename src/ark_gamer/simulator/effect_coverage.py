@@ -113,6 +113,7 @@ SUPPORTED_OPERATOR_KEYS = {
     "element_atk_scale",
     "element_damage_scale",
     "element_multiplier",
+    "arcane_step_interval",
     "append_atk_scale",
     "aoe_scale",
     "aoe_damage_scale",
