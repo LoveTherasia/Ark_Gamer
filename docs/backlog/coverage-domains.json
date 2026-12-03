@@ -2,13 +2,13 @@
   "summary": {
     "keys": 1309,
     "entries": 5517,
-    "supported_keys": 411,
-    "partial_keys": 413,
-    "unsupported_keys": 481,
+    "supported_keys": 432,
+    "partial_keys": 412,
+    "unsupported_keys": 461,
     "not_applicable_keys": 4,
-    "supported_entries": 2783,
-    "partial_entries": 1653,
-    "unsupported_entries": 1073,
+    "supported_entries": 2839,
+    "partial_entries": 1639,
+    "unsupported_entries": 1031,
     "not_applicable_entries": 8
   },
   "domains": {
@@ -24,8 +24,7 @@
       "partial": 477
     },
     "element": {
-      "partial": 109,
-      "unsupported": 42
+      "partial": 95
     },
     "enemy-ai": {
       "unsupported": 89,

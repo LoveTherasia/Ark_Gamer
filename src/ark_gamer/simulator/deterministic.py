@@ -192,6 +192,13 @@ class _OperatorState:
     static_res_ignore_flat: float = 0.0
     status_resist: float = 0.0
     redeploy_multiplier: float = 1.0
+    element_heal_ratio: float = 0.0
+    element_heal_scale: float = 1.0
+    element_gauge_resist: float = 0.0
+    aura_element_heal_ratio: float = 0.0
+    aura_element_gauge_resist: float = 0.0
+    element_burst_recover_speed: float = 0.0
+    element_damage_mult: float = 1.0
     hp_regen: float = 0.0
     hp_regen_ratio: float = 0.0
     shield: float = 0.0
@@ -381,6 +388,10 @@ class _EnemyState:
     res_ignore_flat: float = 0.0
     res_ignore_pct: float = 0.0
     status_resist: float = 0.0
+    element_gauge_resist: float = 0.0
+    aura_element_gauge_resist: float = 0.0
+    element_damage_mult: float = 1.0
+    element_burst_recover_speed: float = 0.0
     buff_until: float = -1.0
     buff_atk_pct: float = 0.0
     buff_def_pct: float = 0.0
@@ -1182,6 +1193,12 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     res_ignore_flat = 0.0
     status_resist = 0.0
     redeploy_multiplier = 1.0
+    element_heal_ratio = 0.0
+    element_heal_scale = 1.0
+    element_gauge_resist = 0.0
+    aura_element_gauge_resist = 0.0
+    element_burst_recover_speed = 0.0
+    element_damage_mult = 1.0
 
     def _pct_or_flat(value: float) -> tuple[float, float]:
         if abs(value) > 5:
@@ -1278,6 +1295,39 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
                 elif -1.0 <= value < 0.0:
                     redeploy_multiplier *= max(0.1, 1.0 + value)
                     applied = True
+            elif key == "ep_heal_ratio":
+                element_heal_ratio += max(0.0, value)
+                applied = True
+            elif key == "ep_heal_scale":
+                if value > 0:
+                    element_heal_scale *= value
+                    applied = True
+            elif key == "ep_damage_resistance":
+                if 0.0 < value <= 1.0:
+                    if (
+                        effect.kind == "talent"
+                        and "攻击范围内" in effect.desc
+                        and ("友方" in effect.desc or "友军" in effect.desc)
+                    ):
+                        aura_element_gauge_resist += value * 100.0
+                    else:
+                        element_gauge_resist += value * 100.0
+                    applied = True
+            elif key == "ep_break_recover_speed_base":
+                element_burst_recover_speed += max(0.0, value)
+                applied = True
+            elif key == "ep_break_recover_speed_per_stack":
+                element_burst_recover_speed += max(0.0, value) * effect.layers
+                applied = True
+            elif key in {
+                "ep_damage_scale",
+                "element_atk_scale",
+                "element_damage_scale",
+                "element_multiplier",
+            }:
+                if value > 0:
+                    element_damage_mult *= value
+                    applied = True
             elif key == "damage_scale":
                 if value > 0:
                     damage_mult *= value
@@ -1350,6 +1400,18 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
         0.1,
         state.redeploy_multiplier * redeploy_multiplier,
     )
+    state.element_heal_ratio += element_heal_ratio
+    state.element_heal_scale *= element_heal_scale
+    state.element_gauge_resist = min(
+        100.0,
+        state.element_gauge_resist + element_gauge_resist,
+    )
+    state.aura_element_gauge_resist = min(
+        100.0,
+        state.aura_element_gauge_resist + aura_element_gauge_resist,
+    )
+    state.element_burst_recover_speed += element_burst_recover_speed
+    state.element_damage_mult *= element_damage_mult
     new_max_hp = state.max_hp * hp_mult + hp_flat
     if new_max_hp > state.max_hp:
         state.hp += new_max_hp - state.max_hp
@@ -1406,6 +1468,7 @@ def _make_operator_state(spec: SimOperator) -> _OperatorState:
         sp_recovery=spec.sp_recovery,
         status_resist=spec.status_resist,
         redeploy_multiplier=spec.redeploy_multiplier,
+        element_gauge_resist=spec.element_gauge_resist,
     )
     if spec.ramp_max > 0:
         state.block = 0
@@ -1478,6 +1541,9 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
     res_ignore_flat = 0.0
     res_ignore_pct = 0.0
     status_resist = 0.0
+    element_gauge_resist = 0.0
+    element_damage_mult = 1.0
+    element_burst_recover_speed = 0.0
     for effect in spec.talents:
         for key, value in effect.bb.items():
             if key == "atk":
@@ -1507,6 +1573,14 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
                     res_ignore_pct += value
             elif key == "one_minus_status_resistance" and value < 0:
                 status_resist += -value
+            elif key == "ep_damage_resistance":
+                if 0.0 < value <= 1.0:
+                    element_gauge_resist += value * 100.0
+            elif key == "ep_damage_scale":
+                if value > 0:
+                    element_damage_mult *= value
+            elif key == "ep_break_recover_speed":
+                element_burst_recover_speed += max(0.0, value)
     interval = spec.attack_interval
     if aspd:
         interval /= max(0.1, 1.0 + aspd / 100.0)
@@ -1544,6 +1618,12 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         res_ignore_flat=max(0.0, res_ignore_flat),
         res_ignore_pct=min(1.0, max(0.0, res_ignore_pct)),
         status_resist=min(1.0, max(0.0, status_resist)),
+        element_gauge_resist=min(
+            100.0,
+            max(0.0, spec.element_gauge_resist + element_gauge_resist),
+        ),
+        element_damage_mult=max(0.0, element_damage_mult),
+        element_burst_recover_speed=max(0.0, element_burst_recover_speed),
         row=float(spec.path[0].row),
         col=float(spec.path[0].col),
         skill_sp=[float(skill.initial_sp) for skill in spec.skills],
@@ -3640,6 +3720,7 @@ class DeterministicBattleSimulator:
             target: _OperatorState | _EnemyState,
             element: str,
             time_s: float,
+            source: _OperatorState | _EnemyState | None = None,
         ) -> None:
             durations = {
                 "burn": 10.0,
@@ -3649,6 +3730,17 @@ class DeterministicBattleSimulator:
                 "necrosis": 12.0,
             }
             duration = durations.get(element, 10.0)
+            recover_speed = getattr(target, "element_burst_recover_speed", 0.0)
+            if isinstance(source, _OperatorState):
+                recover_speed += source.element_burst_recover_speed
+                skill = source.skill
+                if skill is not None and _skill_is_active(source, time_s):
+                    recover_speed += skill.element_burst_recover_speed
+                    if skill.element_burst_duration > 0:
+                        duration = skill.element_burst_duration
+            elif isinstance(source, _EnemyState):
+                recover_speed += source.element_burst_recover_speed
+            duration /= max(0.1, 1.0 + max(0.0, recover_speed))
             target.element_burst_until = time_s + duration
             target.element_burst_element = element
             combat_events.add(f"element:burst:{element}")
@@ -3756,7 +3848,7 @@ class DeterministicBattleSimulator:
             element: str,
             amount: float,
             time_s: float,
-            source: _OperatorState | None = None,
+            source: _OperatorState | _EnemyState | None = None,
             *,
             heal: bool = False,
         ) -> float:
@@ -3772,9 +3864,18 @@ class DeterministicBattleSimulator:
                 if before > after:
                     combat_events.add(f"element:heal:{element}")
                 return before - after
-            resist = max(0.0, min(100.0, target.spec.element_gauge_resist))
+            resist = (
+                target.spec.element_gauge_resist
+                + getattr(target, "element_gauge_resist", 0.0)
+                + getattr(target, "aura_element_gauge_resist", 0.0)
+            )
+            resist = max(0.0, min(100.0, resist))
+            damage_mult = getattr(source, "element_damage_mult", 1.0) if source else 1.0
             gain = (
-                max(0.0, amount) * target.spec.element_taken_mult * max(0.05, 1.0 - resist / 100.0)
+                max(0.0, amount)
+                * target.spec.element_taken_mult
+                * max(0.0, damage_mult)
+                * max(0.05, 1.0 - resist / 100.0)
             )
             if gain <= 0:
                 return 0.0
@@ -3783,7 +3884,7 @@ class DeterministicBattleSimulator:
             target.element_gauges[element] = min(maximum, current + gain)
             combat_events.add(f"element:{element}")
             if target.element_gauges[element] >= maximum - 1e-9:
-                element_burst(target, element, time_s)
+                element_burst(target, element, time_s, source)
             return gain
 
         def _enemy_is_seed(enemy: _EnemyState) -> bool:
@@ -5127,19 +5228,29 @@ class DeterministicBattleSimulator:
                 projectile_skill = source.skill if source is not None else None
                 if (
                     projectile_skill is not None
-                    and projectile_skill.element_gauge_ratio > 0
+                    and (
+                        projectile_skill.element_gauge_ratio > 0
+                        or projectile_skill.element_gauge_ratio_boss > 0
+                    )
                     and projectile_skill.element
                 ):
+                    gauge_ratio = projectile_skill.element_gauge_ratio
+                    if (
+                        projectile_skill.element_gauge_ratio_boss > 0
+                        and target.spec.rank.upper() in {"BOSS", "LEADER"}
+                    ):
+                        gauge_ratio = projectile_skill.element_gauge_ratio_boss
                     gauge = (
-                        applied * projectile_skill.element_gauge_ratio
+                        applied * gauge_ratio
                         if projectile_skill.element_of_damage
-                        else source.atk * projectile_skill.element_gauge_ratio
+                        else source.atk * gauge_ratio
                     )
                     apply_element_gauge(
                         target,
                         projectile_skill.element,
                         gauge,
                         time_s,
+                        source,
                     )
             if target.hp <= 1e-9:
                 kill(target)
@@ -5589,6 +5700,7 @@ class DeterministicBattleSimulator:
                     enemy.spec.attack_element,
                     _enemy_attack_power(enemy, time_s) * enemy.spec.attack_element_ratio,
                     time_s,
+                    enemy,
                 )
             if (
                 hp_damage > 0
@@ -5909,6 +6021,7 @@ class DeterministicBattleSimulator:
                 ally.aura_res_flat = 0.0
                 ally.aura_dr = 0.0
                 ally.aura_regen_ratio = 0.0
+                ally.aura_element_gauge_resist = 0.0
             for token in operators:
                 if not token.spec.is_token:
                     continue
@@ -5938,6 +6051,7 @@ class DeterministicBattleSimulator:
                     and aura.aura_sp_recovery == 0
                     and aura.aura_dr == 0
                     and aura.aura_regen_ratio == 0
+                    and source.aura_element_gauge_resist == 0
                 ):
                     continue
                 for ally in operators:
@@ -5969,6 +6083,10 @@ class DeterministicBattleSimulator:
                     ally.aura_res_flat += aura.aura_res_flat
                     ally.aura_dr = max(ally.aura_dr, aura.aura_dr)
                     ally.aura_regen_ratio += aura.aura_regen_ratio
+                    ally.aura_element_gauge_resist = min(
+                        100.0,
+                        ally.aura_element_gauge_resist + source.aura_element_gauge_resist,
+                    )
                     if aura.aura_sp_recovery > 0:
                         _gain_sp(ally, aura.aura_sp_recovery * dt, time_s)
 
@@ -6011,6 +6129,44 @@ class DeterministicBattleSimulator:
                         record_token_healing(ally, amount)
                         record_unit_healing(operator, amount)
                         combat_events.add("trait:aura-regen")
+
+            # Element-gauge healing auras (e.g. 纯烬艾雅法拉 S1) use the same
+            # range grid as the operator and tick once per second.
+            for operator in list(operators):
+                skill = operator.skill
+                if (
+                    operator.hp <= 0
+                    or skill is None
+                    or skill.element_heal_ratio <= 0
+                    or not _skill_is_active(operator, time_s)
+                ):
+                    continue
+                amount = operator.atk * skill.element_heal_ratio * skill.element_heal_scale * dt
+                if amount <= 0:
+                    continue
+                keys = {tile.key() for tile in _operator_range(operator, time_s)}
+                for ally in operators:
+                    if (
+                        ally.hp > 0
+                        and not (ally.spec.isolated and ally is not operator)
+                        and ally.spec.position.key() in keys
+                    ):
+                        for element in (
+                            "burn",
+                            "neural",
+                            "apoptosis",
+                            "erosion",
+                            "necrosis",
+                        ):
+                            apply_element_gauge(
+                                ally,
+                                element,
+                                amount,
+                                time_s,
+                                operator,
+                                heal=True,
+                            )
+                        combat_events.add("skill:element-aura-heal")
 
             for operator in operators:
                 if operator.hp <= 0 or operator.spec.is_token:
@@ -6806,6 +6962,27 @@ class DeterministicBattleSimulator:
                         ally.hp = min(ally.max_hp, ally.hp + amount)
                         record_token_healing(ally, amount)
                         record_unit_healing(operator, amount)
+                        if operator.element_heal_ratio > 0:
+                            element_heal = (
+                                operator.atk
+                                * operator.element_heal_ratio
+                                * operator.element_heal_scale
+                            )
+                            for element in (
+                                "burn",
+                                "neural",
+                                "apoptosis",
+                                "erosion",
+                                "necrosis",
+                            ):
+                                apply_element_gauge(
+                                    ally,
+                                    element,
+                                    element_heal,
+                                    time_s,
+                                    operator,
+                                    heal=True,
+                                )
                         talent = _kit_talent(operator)
                         if talent is not None and talent.heal_shield_ratio > 0:
                             shield = operator.atk * talent.heal_shield_ratio
@@ -7153,6 +7330,24 @@ class DeterministicBattleSimulator:
                                     time_s,
                                 )
                                 combat_events.add("skill:extra-hit")
+                            if (
+                                active
+                                and skill is not None
+                                and skill.extra_element_damage_scale > 0
+                                and target in enemies
+                                and target.hp > 0
+                                and time_s + 1e-9 < target.element_burst_until
+                            ):
+                                damage_enemy(
+                                    operator,
+                                    target,
+                                    operator.atk
+                                    * skill.extra_element_damage_scale
+                                    * operator.element_damage_mult,
+                                    "elemental",
+                                    time_s,
+                                )
+                                combat_events.add("skill:extra-element-damage")
                             if active and skill is not None and skill.ally_heal_scale > 0:
                                 heal_keys = {tile.key() for tile in attack_range}
                                 others_only = "其他友方" in skill.description
@@ -7188,15 +7383,30 @@ class DeterministicBattleSimulator:
                                 applied > 0
                                 and active
                                 and skill is not None
-                                and skill.element_gauge_ratio > 0
+                                and (
+                                    skill.element_gauge_ratio > 0
+                                    or skill.element_gauge_ratio_boss > 0
+                                )
                                 and skill.element
                             ):
+                                gauge_ratio = skill.element_gauge_ratio
+                                if (
+                                    skill.element_gauge_ratio_boss > 0
+                                    and target.spec.rank.upper() in {"BOSS", "LEADER"}
+                                ):
+                                    gauge_ratio = skill.element_gauge_ratio_boss
                                 gauge = (
-                                    applied * skill.element_gauge_ratio
+                                    applied * gauge_ratio
                                     if skill.element_of_damage
-                                    else operator.atk * skill.element_gauge_ratio
+                                    else operator.atk * gauge_ratio
                                 )
-                                apply_element_gauge(target, skill.element, gauge, time_s)
+                                apply_element_gauge(
+                                    target,
+                                    skill.element,
+                                    gauge,
+                                    time_s,
+                                    operator,
+                                )
                             if target.hp <= 1e-9:
                                 kill(target)
                                 bus.emit("kill", source=operator, target=target)

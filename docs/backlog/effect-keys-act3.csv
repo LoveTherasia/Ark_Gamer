@@ -5,7 +5,6 @@ unsupported,deathrattle.delay,14,enemy.talent
 unsupported,at_root,11,item
 unsupported,attack@interval,8,chess.skill
 unsupported,attack@move_speed,8,chess.skill
-unsupported,ep_heal_ratio,8,chess.talent;chess.trait
 unsupported,max_hp_ratio,8,chess.skill;chess.talent
 unsupported,min_hp_ratio,8,chess.talent
 unsupported,not_combat,8,chess.skill;chess.talent
@@ -13,7 +12,6 @@ unsupported,delay,7,chess.talent;enemy.skill
 unsupported,dist,7,chess.skill;chess.trait;enemy.skill
 unsupported,hit_duration,7,chess.skill;enemy.skill
 unsupported,ability_range_radius,6,chess.skill
-unsupported,attack@extra_ep_damage_scale,6,chess.skill
 unsupported,confinement.max_stack_cnt,6,enemy.talent
 unsupported,confinement.max_valid_stack_cnt,6,enemy.talent
 unsupported,cooldown,6,chess.skill;chess.talent;enemy.skill
@@ -37,7 +35,6 @@ unsupported,buff_duration,4,chess.skill;chess.talent
 unsupported,chain_times,4,chess.skill
 unsupported,cost_period,4,chess.skill
 unsupported,dynamic_spd,4,chess.skill;chess.talent
-unsupported,ep_damage_resistance,4,chess.talent
 unsupported,hp_recovery_per_sec_ratio,4,chess.skill
 unsupported,layer_max,4,item
 unsupported,max_trigger_cnt,4,chess.skill
@@ -83,13 +80,11 @@ unsupported,PollutedDie.projectile_range,2,enemy.talent
 unsupported,Reborn.invincible,2,enemy.talent
 unsupported,Summon.cnt,2,enemy.talent
 unsupported,add_times,2,chess.skill
-unsupported,agoat2_s_1[aura].ep_heal_ratio,2,chess.skill
 unsupported,amiya3_s_2[debuff].move_speed,2,chess.skill
 unsupported,ammo_recover,2,chess.skill
 unsupported,arcane_idle_delay,2,chess.talent
 unsupported,arcane_max,2,chess.talent
 unsupported,arcane_step,2,chess.talent
-unsupported,arcane_step_interval,2,chess.talent
 unsupported,atk_speed_layer_max,2,item
 unsupported,attack@aim_duration,2,chess.skill
 unsupported,attack@aim_interval,2,chess.skill
@@ -130,7 +125,6 @@ unsupported,attack@tokenduration,2,chess.talent
 unsupported,attack@trait_mul,2,chess.talent
 unsupported,attack@trig_cnt,2,chess.skill
 unsupported,attack@unmoveable,2,chess.skill
-unsupported,attack@water_element,2,chess.skill
 unsupported,attack_speed_ally,2,chess.talent
 unsupported,attack_speed_ally_extra,2,chess.talent
 unsupported,attack_speed_enemy,2,chess.talent
@@ -181,9 +175,6 @@ unsupported,dynamic_dec_per_sec,2,chess.skill
 unsupported,e_attack_speed,2,chess.skill
 unsupported,e_max_stack_cnt,2,chess.skill
 unsupported,enhance_duration,2,chess.skill
-unsupported,ep_damage_ratio_m,2,chess.talent
-unsupported,ep_damage_ratio_token,2,chess.skill
-unsupported,ep_heal_scale,2,chess.talent
 unsupported,epdamage.attack@projectile_range,2,enemy.talent
 unsupported,ex_add_count,2,chess.talent
 unsupported,ex_interval,2,item
@@ -290,7 +281,6 @@ unsupported,svash2_s_3[cost].cost,2,chess.skill
 unsupported,svash2_s_3[cost].interval,2,chess.skill
 unsupported,svash2_s_3[start_cost].cost,2,chess.skill
 unsupported,sword_end_duration,2,chess.skill
-unsupported,talent@ep_break_recover_speed,2,chess.skill
 unsupported,talent@max_cast_tile_count,2,chess.skill
 unsupported,talent_cool_down,2,chess.skill
 unsupported,talent_duration,2,chess.talent
@@ -309,7 +299,6 @@ unsupported,wave_exit_distance,2,chess.skill
 unsupported,wave_speed,2,chess.skill
 unsupported,yu_t_1[enemy].interval,2,chess.talent
 unsupported,1.disarmed_duration,1,enemy.talent
-unsupported,1.ep_damage_scale,1,enemy.talent
 unsupported,1.hit_times_to_switch,1,enemy.talent
 unsupported,1.projectile_range,1,enemy.talent
 unsupported,1.shield_ratio,1,enemy.talent
@@ -318,8 +307,6 @@ unsupported,2.not_combat,1,enemy.talent
 unsupported,2.value,1,enemy.talent
 unsupported,2.vtwand.disarmed_duration,1,enemy.talent
 unsupported,2.work_time,1,enemy.talent
-unsupported,4.ep_damage_ratio_depassion,1,enemy.talent
-unsupported,4.ep_damage_ratio_passion,1,enemy.talent
 unsupported,Attack.attack@hit_interval,1,enemy.talent
 unsupported,Attack.attack@offset_bound,1,enemy.talent
 unsupported,Aura.attack_speed_per_stack,1,enemy.talent
@@ -422,12 +409,6 @@ unsupported,emit_count,1,chess.talent
 unsupported,enemy_cnvsax[cd].cooldown,1,enemy.skill
 unsupported,enhance.base_attack_time,1,enemy.talent
 unsupported,enhance.max_stack_cnt,1,enemy.talent
-unsupported,ep_break_recover_speed_base,1,bond
-unsupported,ep_break_recover_speed_max,1,bond
-unsupported,ep_break_recover_speed_per_stack,1,bond
-unsupported,ep_damage_ratio_boss,1,chess.talent
-unsupported,ep_heal_base,1,bond
-unsupported,ep_heal_per_stack,1,bond
 unsupported,ex_char_cnt,1,bond
 unsupported,extra_add,1,chess.trait
 unsupported,filter_autochess_golden,1,band
@@ -457,7 +438,6 @@ unsupported,mingold,1,band
 unsupported,minweight,1,band
 unsupported,move_speed_add,1,enemy.skill
 unsupported,no_attack_duration,1,bond
-unsupported,pow.attack@ep_damage_ratio_normal,1,enemy.talent
 unsupported,pow.time,1,enemy.talent
 unsupported,prob_base,1,bond
 unsupported,probk,1,bond
@@ -504,7 +484,6 @@ partial,attack@hp_ratio,10,chess.skill
 partial,EpDamage.attack@ep_damage_ratio,8,enemy.talent
 partial,attack@max_stack_cnt,8,chess.skill;chess.talent
 partial,attack@projectile_range,8,chess.skill;chess.talent
-partial,ep_damage_scale,8,chess.skill;chess.talent;chess.trait
 partial,damage,7,chess.talent;enemy.skill;item
 partial,dynamic,7,chess.talent;enemy.skill
 partial,epdamage.attack@ep_damage_ratio,7,enemy.talent
@@ -512,7 +491,6 @@ partial,max,7,band;item
 partial,atk_base,6,bond;chess.skill
 partial,attack@cold,6,chess.skill
 partial,attack@duration,6,chess.skill;chess.talent
-partial,element_atk_scale,6,chess.skill;chess.talent
 partial,reborn.duration,6,enemy.talent
 partial,1.ep_damage_ratio,5,enemy.talent
 partial,1.hp_ratio,5,enemy.talent
@@ -579,6 +557,7 @@ partial,Passive.attack@ep_damage_ratio,2,enemy.talent
 partial,PollutedDie.projectile_life_time,2,enemy.talent
 partial,ShowTrigger.interval,2,enemy.talent
 partial,amiya3_s_2[debuff].duration,2,chess.skill
+partial,arcane_step_interval,2,chess.talent
 partial,atk_addition,2,chess.talent
 partial,atk_buff_cnt,2,item
 partial,atk_cell,2,item
@@ -612,8 +591,6 @@ partial,attack@damage,2,chess.skill
 partial,attack@def_dec_duration,2,chess.talent
 partial,attack@def_scale,2,chess.skill
 partial,attack@demetr_s3[bonus].prob_atk_scale,2,chess.skill
-partial,attack@element_atk_scale,2,chess.skill
-partial,attack@ep_break_duration,2,chess.skill
 partial,attack@ex_atk_scale,2,chess.skill
 partial,attack@extrabomb.projectile_range,2,chess.skill
 partial,attack@fin_atk_scale,2,chess.skill
@@ -644,6 +621,7 @@ partial,attack@stun_main,2,chess.skill
 partial,attack@t2_atk,2,chess.talent
 partial,attack@t2_magic_atk_scale,2,chess.talent
 partial,attack@veen_s_2_buff[stack].max_stack_cnt,2,chess.skill
+partial,attack@water_element,2,chess.skill
 partial,bird_atk_scale,2,chess.skill
 partial,blkkgt_s_2[blocked].trig_cnt,2,chess.skill
 partial,blkkgt_s_2[not_blocked].trig_cnt,2,chess.skill
@@ -681,10 +659,9 @@ partial,duspfr_flame[cd].duration,2,enemy.skill
 partial,e_atk,2,chess.skill
 partial,e_atk_scale_end,2,chess.skill
 partial,e_force,2,chess.skill
-partial,element_damage_scale,2,chess.skill
-partial,element_multiplier,2,chess.skill
 partial,enemy_dmech_charge[sp_reduce].sp,2,enemy.skill
-partial,ep_break_duration,2,chess.skill
+partial,ep_damage_ratio_m,2,chess.talent
+partial,ep_damage_ratio_token,2,chess.skill
 partial,etlchi_t_2[heal].hp_ratio,2,chess.talent
 partial,evade.prob,2,enemy.talent
 partial,ex_atk_scale_base,2,bond
@@ -772,6 +749,8 @@ partial,2.vtshld.dynamic,1,enemy.talent
 partial,2.vtswd.dynamic,1,enemy.talent
 partial,2.vtwand.dynamic,1,enemy.talent
 partial,3.ep_damage_ratio,1,enemy.talent
+partial,4.ep_damage_ratio_depassion,1,enemy.talent
+partial,4.ep_damage_ratio_passion,1,enemy.talent
 partial,Armor.hp_ratio,1,enemy.talent
 partial,Aura.block_cnt,1,enemy.talent
 partial,Aura.max_damage_block_cnt,1,enemy.talent

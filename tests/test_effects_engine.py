@@ -238,6 +238,51 @@ def test_skill_parser_reads_generic_blackboard_aliases() -> None:
     assert skill.ally_heal_scale == 1.2
 
 
+def test_skill_parser_reads_element_variants() -> None:
+    skill = skill_from_record(
+        {
+            "skillId": "element-variants",
+            "duration": 10,
+            "bb": {
+                "attack@ep_damage_ratio": 0.15,
+                "ep_damage_ratio_boss": 0.2124,
+                "attack@extra_ep_damage_scale": 0.3,
+                "talent@ep_break_recover_speed": 0.5,
+                "agoat2_s_1[aura].ep_heal_ratio": 0.06,
+            },
+            "desc": "攻击附带凋亡损伤",
+        }
+    )
+    assert skill.element == "apoptosis"
+    assert skill.element_gauge_ratio == 0.15
+    assert skill.element_gauge_ratio_boss == 0.2124
+    assert skill.extra_element_damage_scale == 0.3
+    assert skill.element_burst_recover_speed == 0.5
+    assert skill.element_heal_ratio == 0.06
+
+
+def test_make_operator_state_applies_element_talents() -> None:
+    from ark_gamer.simulator.deterministic import _make_operator_state
+
+    operator = _operator(
+        talents=[
+            SimEffect(
+                name="元素天赋",
+                kind="talent",
+                bb={
+                    "ep_heal_ratio": 0.5,
+                    "ep_heal_scale": 1.2,
+                    "ep_damage_resistance": 0.12,
+                },
+            )
+        ]
+    )
+    state = _make_operator_state(operator)
+    assert state.element_heal_ratio == 0.5
+    assert state.element_heal_scale == 1.2
+    assert state.element_gauge_resist == 12.0
+
+
 def test_skill_parser_reads_generic_start_effects() -> None:
     shield = skill_from_record(
         {

@@ -245,10 +245,37 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         if marker in desc:
             element = element_name
             break
+    if not element and "water_element" in bb:
+        element = "erosion"
     element_gauge = _first_number(bb, "attack@ep_damage_ratio", "ep_damage_ratio")
     element_attached = bool(element) and "附带" in desc and "其他友方" not in desc
     element_of_damage = re.search(r"伤害\d+(?:\.\d+)?%的[^。，；]{0,3}损伤", desc) is not None
     ep_break = _first_number(bb, "attack@ep_break_duration", "ep_break_duration")
+    element_gauge_ratio_boss = max(
+        0.0,
+        float(bb.get("ep_damage_ratio_boss") or 0.0),
+    )
+    element_gauge_ratio_token = max(
+        0.0,
+        float(bb.get("ep_damage_ratio_token") or 0.0),
+    )
+    extra_element_damage_scale = max(
+        0.0,
+        float(_lookup(bb, "extra_ep_damage_scale", attack_first=True) or 0.0),
+    )
+    element_heal_ratio = max(
+        0.0,
+        float(bb.get("ep_heal_ratio") or bb.get("agoat2_s_1[aura].ep_heal_ratio") or 0.0),
+    )
+    element_heal_scale = max(0.0, float(bb.get("ep_heal_scale") or 1.0))
+    element_burst_recover_speed = max(
+        0.0,
+        float(bb.get("talent@ep_break_recover_speed") or bb.get("ep_break_recover_speed") or 0.0),
+    )
+    water_element_gauge = max(
+        0.0,
+        float(_lookup(bb, "water_element", attack_first=True) or 0.0),
+    )
     magic_res = _first_number(bb, "magic_resistance")
     res_mul = 1.0
     res_flat = 0.0
@@ -346,8 +373,16 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         damage_type=_damage_type(desc=desc),
         element=element,
         element_gauge_ratio=(max(0.0, float(element_gauge or 0.0)) if element_attached else 0.0),
+        element_gauge_ratio_boss=element_gauge_ratio_boss,
+        element_gauge_ratio_token=element_gauge_ratio_token,
         element_of_damage=element_of_damage,
         ep_break_duration=max(0.0, float(ep_break or 0.0)),
+        element_burst_duration=max(0.0, float(ep_break or 0.0)),
+        extra_element_damage_scale=extra_element_damage_scale,
+        element_heal_ratio=element_heal_ratio,
+        element_heal_scale=element_heal_scale,
+        element_burst_recover_speed=element_burst_recover_speed,
+        water_element_gauge=water_element_gauge,
         max_targets=max(1, int(max_targets or 1)),
         atk_pct=atk_pct,
         atk_flat=atk_flat,
@@ -640,6 +675,9 @@ _ENEMY_STAT_KEYS = {
     "magic_resist_penetrate",
     "magic_resist_penetrate_fixed",
     "one_minus_status_resistance",
+    "ep_damage_resistance",
+    "ep_damage_scale",
+    "ep_break_recover_speed",
 }
 
 
@@ -682,12 +720,36 @@ ENEMY_ELEMENT_BY_ID = {
     "enemy_10094_crstf": "neural",
     "enemy_10098_crhro": "neural",
     "enemy_10099_crvln": "neural",
+    "enemy_1148_dssbr": "neural",
+    "enemy_1148_dssbr_2": "neural",
+    "enemy_1161_tidmag": "erosion",
+    "enemy_1161_tidmag_2": "erosion",
+    "enemy_1162_magmot": "erosion",
+    "enemy_1229_darmy": "apoptosis",
+    "enemy_1229_darmy_2": "apoptosis",
+    "enemy_1305_mhslim": "burn",
+    "enemy_1305_mhslim_2": "burn",
+    "enemy_2021_syfish": "erosion",
+    "enemy_2025_syufo": "erosion",
+    "enemy_10067_ftsjc": "burn",
 }
 
 
 # Enemies whose *normal* attack carries an element (hand-authored kits).
 ENEMY_NORMAL_ELEMENT_BY_ID = {
     "enemy_1275_dwlock_2": "apoptosis",
+    "enemy_10067_ftsjc": "burn",
+    "enemy_1148_dssbr": "neural",
+    "enemy_1148_dssbr_2": "neural",
+    "enemy_1161_tidmag": "erosion",
+    "enemy_1161_tidmag_2": "erosion",
+    "enemy_1162_magmot": "erosion",
+    "enemy_1229_darmy": "apoptosis",
+    "enemy_1229_darmy_2": "apoptosis",
+    "enemy_1305_mhslim": "burn",
+    "enemy_1305_mhslim_2": "burn",
+    "enemy_2021_syfish": "erosion",
+    "enemy_2025_syufo": "erosion",
 }
 
 
@@ -702,6 +764,13 @@ def enemy_normal_element(enemy_raw: dict[str, Any]) -> tuple[str, float]:
         bb,
         "empty.attack@ep_damage_ratio",
         "EpDamage.attack@ep_damage_ratio",
+        "epdamage.attack@ep_damage_ratio",
+        "combat.attack@ep_damage_ratio",
+        "inside.attack@ep_damage_ratio",
+        "pow.attack@ep_damage_ratio_normal",
+        "pow.attack@ep_damage_ratio",
+        "EpDamage.ep_damage_ratio",
+        "ep.ep_damage_ratio",
         "attack@ep_damage_ratio",
         "ep_damage_ratio",
     )

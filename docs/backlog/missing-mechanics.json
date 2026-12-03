@@ -1143,13 +1143,13 @@
     {
       "id": "DATA-01",
       "area": "data",
-      "title": "剩余 blackboard 长尾（481 unsupported / 1073 条）",
+      "title": "剩余 blackboard 长尾（461 unsupported / 1031 条）",
       "status": "partial",
       "priority": "P0",
       "size": "XL",
       "deps": [],
       "upstream": "effect-coverage-act3.json；DATA.md",
-      "current": "supported 411 键/2783 条；partial 413 键/1653 条；unsupported 481 键/1073 条；not_applicable 4 键/8 条。damage 域已清零 unsupported：本轮接入技能倍率变体回退、额外命中、溅射倍率、受击反击、再部署倍率、基础减伤，并把剩余角色/敌人专属或展示型 damage 键逐键登记为 partial / not_applicable。bond 域仍无 unsupported/partial 键；element、enemy-ai、other、terrain、animation 仍有长尾。",
+      "current": "supported 432 键/2839 条；partial 412 键/1639 条；unsupported 461 键/1031 条；not_applicable 4 键/8 条。damage 与 element 域均已清零 unsupported：element 接入元素治疗/倍率、元素损伤抗性、额外元素伤害、Boss/Token 元素比例、爆发恢复速度、水蚀与敌人元素倍率；剩余元素专属条件仍以 partial 记录。bond 域无 unsupported/partial 键；enemy-ai、other、terrain、animation 仍有长尾。",
       "acceptance": [
         "按领域分批清零/降级为 partial",
         "每个批次更新 coverage 报告",

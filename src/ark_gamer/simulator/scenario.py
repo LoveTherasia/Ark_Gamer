@@ -74,8 +74,16 @@ class SimSkill(SchemaModel):
     element: str = ""
     element_damage: float = Field(default=0.0, ge=0)
     element_gauge_ratio: float = Field(default=0.0, ge=0)
+    element_gauge_ratio_boss: float = Field(default=0.0, ge=0)
+    element_gauge_ratio_token: float = Field(default=0.0, ge=0)
     element_of_damage: bool = False
     ep_break_duration: float = Field(default=0.0, ge=0)
+    element_burst_duration: float = Field(default=0.0, ge=0)
+    extra_element_damage_scale: float = Field(default=0.0, ge=0)
+    element_heal_ratio: float = Field(default=0.0, ge=0)
+    element_heal_scale: float = Field(default=1.0, ge=0)
+    element_burst_recover_speed: float = Field(default=0.0, ge=0)
+    water_element_gauge: float = Field(default=0.0, ge=0)
     max_targets: int = Field(default=1, ge=1)
     atk_pct: float = 0.0
     atk_flat: float = 0.0

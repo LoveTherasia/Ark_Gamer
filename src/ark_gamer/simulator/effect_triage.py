@@ -1,4 +1,4 @@
-"""Explicit damage-domain triage for blackboard keys that are not generic.
+"""Explicit damage/element triage for blackboard keys that are not generic.
 
 The coverage report distinguishes four states:
 
@@ -7,9 +7,10 @@ The coverage report distinguishes four states:
   documented approximation, but the exact conditional is not modeled;
 - ``not_applicable``: display/UI-only data with no combat effect.
 
-Keeping the list explicit prevents new damage keys from being silently
-absorbed into ``partial``.  Remove a key from ``partial`` when it gains a
-real engine path and the normal classifier will report it as supported.
+Keeping the list explicit prevents new damage/element keys from being
+silently absorbed into ``partial``.  Remove a key from ``partial`` when it
+gains a real engine path and the normal classifier will report it as
+supported.
 """
 
 from __future__ import annotations
@@ -240,12 +241,19 @@ _PARTIAL = frozenset(
         "talent_scale_multiplier",
         "trait_scale",
         "vampire.heal_scale",
+        # element: character/enemy-specific conditional ratios or map effects.
+        "arcane_step_interval",
+        "attack@water_element",
+        "ep_damage_ratio_m",
+        "ep_damage_ratio_token",
+        "4.ep_damage_ratio_depassion",
+        "4.ep_damage_ratio_passion",
     }
 )
 
 
 def effect_triage(key: str) -> CoverageStatus | None:
-    """Explicit disposition for a remaining damage-domain key."""
+    """Explicit disposition for a remaining damage/element key."""
 
     if key in _NOT_APPLICABLE:
         return "not_applicable"
