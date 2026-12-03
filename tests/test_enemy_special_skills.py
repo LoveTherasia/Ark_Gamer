@@ -8,10 +8,14 @@ import pytest
 from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import (
     DeterministicBattleSimulator,
+    _apply_status,
+    _enemy_target,
     _make_enemy_state,
+    _make_operator_state,
 )
 from ark_gamer.simulator.effects import enemy_skills
 from ark_gamer.simulator.hooks import HookBus
+from ark_gamer.simulator.kits import OnHitStatus
 from ark_gamer.simulator.scenario import SimEnemy, SimOperator, SimScenario
 
 DATA = Path(__file__).resolve().parents[1] / ".external" / "Stronghold-Protocol" / "data"
@@ -101,6 +105,45 @@ def test_bornbugs_spawns_three_children() -> None:
     assert "enemy-skill:BornBugs" in result.applied_effects
 
 
+def test_cannon_is_immune_to_control_during_the_barrage() -> None:
+    from random import Random
+
+    enemy = _enemy("enemy_cannon_test")
+    state = _make_enemy_state(enemy, 0.0)
+    state.cannon_until = 10.0
+    events: set[str] = set()
+    _apply_status(
+        state,
+        OnHitStatus(key="stun", duration=5.0),
+        1.0,
+        Random(0),
+        events,
+    )
+    assert "status:immune:stun" in events
+    assert state.stun_until <= 1.0
+
+
+def test_polluted_ranged_attack_ignores_flying_targets() -> None:
+    from ark_gamer.simulator.scenario import SimEnemySkill
+
+    enemy = _enemy("enemy_polluted_test")
+    enemy.range_radius = 2.2
+    enemy.apply_way = "ALL"
+    enemy.skills = [
+        SimEnemySkill(
+            skill_id="PollutedRangedAtk",
+            prefab_key="PollutedRangedAtk",
+            sp_cost=2,
+        )
+    ]
+    state = _make_enemy_state(enemy, 0.0)
+    flying = _operator()
+    flying.flying = True
+    assert _enemy_target(state, [_make_operator_state(flying)]) is None
+    flying.flying = False
+    assert _enemy_target(state, [_make_operator_state(flying)]) is not None
+
+
 def test_stuncombat_uses_the_nth_normal_attack() -> None:
     from ark_gamer.simulator.scenario import SimEnemySkill
 
@@ -116,6 +159,42 @@ def test_stuncombat_uses_the_nth_normal_attack() -> None:
     state = _make_enemy_state(enemy, 0.0)
     assert state.stuncombat_every == 3
     assert state.stuncombat_duration == 7.0
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_death_eye_normal_attacks_attach_apoptosis() -> None:
+    from ark_gamer.data import load_stronghold_data
+    from ark_gamer.simulator.effects import enemy_normal_element
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1275_dwlock_2"]
+    stats = raw.get("stats") or {}
+    element, ratio = enemy_normal_element(raw)
+    assert element == "apoptosis"
+    assert ratio > 0
+    enemy = _enemy("enemy_1275_dwlock_2", name="萨卡兹王庭军精锐术师")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.res = float(stats.get("res") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.range_radius = float(stats.get("rangeRadius") or 0)
+    enemy.apply_way = "RANGED"
+    enemy.damage_type = str(stats.get("dmgType") or "arts")
+    enemy.attack_element = element
+    enemy.attack_element_ratio = ratio
+    enemy.skills = []
+    scenario = SimScenario(
+        scenario_id="deatheye-normal",
+        life=28,
+        max_time_s=12,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "element:apoptosis" in result.applied_effects
 
 
 @pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")

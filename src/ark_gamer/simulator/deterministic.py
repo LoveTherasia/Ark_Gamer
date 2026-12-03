@@ -1023,6 +1023,10 @@ def _enemy_damage_scale(enemy: _EnemyState, time_s: float) -> float:
     return 1.0
 
 
+def _enemy_has_prefab(enemy: _EnemyState, prefab: str) -> bool:
+    return any(skill.prefab_key == prefab for skill in enemy.spec.skills)
+
+
 def _enemy_target_in_range(enemy: _EnemyState, operator: _OperatorState) -> bool:
     if enemy.blocked_by is operator:
         return True
@@ -1044,11 +1048,13 @@ def _enemy_target(
         return enemy.blocked_by
     if enemy.spec.apply_way == "MELEE" or enemy.spec.range_radius <= 0:
         return None
+    ground_only = _enemy_has_prefab(enemy, "PollutedRangedAtk")
     candidates = [
         operator
         for operator in operators
         if operator.hp > 0
         and not operator.spec.untargetable
+        and not (ground_only and operator.spec.flying)
         and _enemy_target_in_range(enemy, operator)
     ]
     if not candidates:
@@ -1745,7 +1751,11 @@ def _apply_status(
         return
     duration = frame_seconds(status.duration)
     key = status.key
-    if key in target.spec.status_immunities:
+    if key in target.spec.status_immunities or (
+        target.cannon_until >= 0
+        and time_s + 1e-9 < target.cannon_until
+        and key in {"stun", "freeze", "cold", "levitate", "sleep"}
+    ):
         events.add(f"status:immune:{key}")
         return
     value = status.value
@@ -5063,8 +5073,11 @@ class DeterministicBattleSimulator:
                     combat_events.add("talent:dodge-aspd")
                 counter_attack(target, enemy, time_s)
                 return
+            raw_attack = _enemy_attack_power(enemy, time_s)
+            if _enemy_has_prefab(enemy, "PollutedRangedAtk") and enemy.blocked_by is target:
+                raw_attack *= 2.0
             damage = _damage(
-                _enemy_attack_power(enemy, time_s),
+                raw_attack,
                 _operator_defense(target, time_s),
                 _operator_res(target, time_s),
                 enemy.spec.damage_type,
@@ -5106,6 +5119,13 @@ class DeterministicBattleSimulator:
             target.hp -= hp_damage
             record_operator_damage_taken(target, hp_damage)
             record_enemy_damage(enemy, hp_damage)
+            if enemy.spec.attack_element and enemy.spec.attack_element_ratio > 0:
+                apply_element_gauge(
+                    target,
+                    enemy.spec.attack_element,
+                    _enemy_attack_power(enemy, time_s) * enemy.spec.attack_element_ratio,
+                    time_s,
+                )
             if (
                 hp_damage > 0
                 and talent is not None

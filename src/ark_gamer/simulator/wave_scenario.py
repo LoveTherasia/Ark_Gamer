@@ -19,6 +19,7 @@ from .effects import (
     enemy_attack_timing,
     enemy_catalog_keys,
     enemy_death_effects,
+    enemy_normal_element,
     enemy_skills,
     enemy_talent_effects,
     kjerag_giant_spawn,
@@ -347,6 +348,7 @@ def build_wave_scenario(
         unbalance_immune = any("unbalance" in name for name in immunity_names)
         scaled_atk = float(stats.get("atk") or 0) * scale["atk"]
         attack_windup, attack_rest = enemy_attack_timing(raw)
+        attack_element, attack_element_ratio = enemy_normal_element(raw)
         death_explosion, death_spawns = enemy_death_effects(raw, attack=scaled_atk)
         enemies.append(
             SimEnemy(
@@ -369,6 +371,8 @@ def build_wave_scenario(
                 attack_interval=float(stats.get("bat") or 1.5),
                 attack_windup=attack_windup,
                 attack_rest=attack_rest,
+                attack_element=attack_element,
+                attack_element_ratio=attack_element_ratio,
                 range_radius=float(stats.get("rangeRadius") or 0),
                 apply_way=str(raw.get("applyWay") or "MELEE").upper(),
                 damage_type=str(stats.get("dmgType") or "phys"),
@@ -405,6 +409,7 @@ def build_wave_scenario(
             stats = raw.get("stats") or {}
             attack = float(stats.get("atk") or 0) * scale["atk"]
             attack_windup, attack_rest = enemy_attack_timing(raw)
+            attack_element, attack_element_ratio = enemy_normal_element(raw)
             explosion, spawns = enemy_death_effects(raw, attack=attack)
             catalog[key] = SimEnemy(
                 enemy_id=key,
@@ -420,6 +425,8 @@ def build_wave_scenario(
                 attack_interval=float(stats.get("bat") or 1.5),
                 attack_windup=attack_windup,
                 attack_rest=attack_rest,
+                attack_element=attack_element,
+                attack_element_ratio=attack_element_ratio,
                 apply_way=str(raw.get("applyWay") or "MELEE").upper(),
                 damage_type=str(stats.get("dmgType") or "phys"),
                 path=paths[0],

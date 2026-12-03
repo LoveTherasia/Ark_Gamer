@@ -493,6 +493,29 @@ ENEMY_ELEMENT_BY_ID = {
 }
 
 
+# Enemies whose *normal* attack carries an element (hand-authored kits).
+ENEMY_NORMAL_ELEMENT_BY_ID = {
+    "enemy_1275_dwlock_2": "apoptosis",
+}
+
+
+def enemy_normal_element(enemy_raw: dict[str, Any]) -> tuple[str, float]:
+    """(element, ratio) attached by this enemy's normal attack, if any."""
+
+    element = ENEMY_NORMAL_ELEMENT_BY_ID.get(str(enemy_raw.get("key") or ""), "")
+    if not element:
+        return "", 0.0
+    bb = (enemy_raw.get("talents") or {}).get("bb") or {}
+    ratio = _first_number(
+        bb,
+        "empty.attack@ep_damage_ratio",
+        "EpDamage.attack@ep_damage_ratio",
+        "attack@ep_damage_ratio",
+        "ep_damage_ratio",
+    )
+    return element, max(0.0, float(ratio or 0.0))
+
+
 def enemy_attack_timing(enemy_raw: dict[str, Any]) -> tuple[float, float]:
     """(wind-up, rest) seconds from the enemy's attack clip.
 

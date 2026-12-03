@@ -22,6 +22,7 @@ from .effects import (
     enemy_attack_timing,
     enemy_catalog_keys,
     enemy_death_effects,
+    enemy_normal_element,
     enemy_skills,
     enemy_talent_effects,
     equipment_effect,
@@ -570,6 +571,8 @@ def build_scenario_from_observation(
                 attack_interval=float(stats.get("bat") or 1.5),
                 attack_windup=enemy_attack_timing(enemy_record)[0],
                 attack_rest=enemy_attack_timing(enemy_record)[1],
+                attack_element=enemy_normal_element(enemy_record)[0],
+                attack_element_ratio=enemy_normal_element(enemy_record)[1],
                 range_radius=float(preview.get("range_radius") or stats.get("rangeRadius") or 0),
                 apply_way=str(
                     preview.get("apply_way") or enemy_record.get("applyWay") or "MELEE"

@@ -601,6 +601,8 @@ class SimEnemy(SchemaModel):
     range_radius: float = Field(default=0.0, ge=0)
     apply_way: str = "MELEE"
     damage_type: str = "phys"
+    attack_element: str = ""
+    attack_element_ratio: float = Field(default=0.0, ge=0)
     damage_cap: float = Field(default=0.0, ge=0)
     part_of: str = ""
     damage_transfer_ratio: float = Field(default=1.0, ge=0, le=1)

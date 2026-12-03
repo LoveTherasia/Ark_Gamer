@@ -262,12 +262,15 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 - `stuncombat`：按上游 `nthAttackStatus` 语义，改为**每第 N 次普通攻击**
   附带眩晕（`N = spCost + 1`），不再额外触发一次技能攻击；粉碎攻坚手为每 3 次
   攻击眩晕 7 秒。`tests/test_enemy_special_skills.py` 锁定该计数。
-- `DeathEye`：锁定范围内优先级最高目标，持续 8 秒、每秒 40% ATK 法术伤害，
-  结束时对目标及周围 1 格附加 200% ATK 凋亡损伤；眩晕/沉默/目标死亡会中断。
+- `DeathEye`：普通攻击附带 25% ATK 的凋亡损伤；技能锁定范围内优先级最高目标，
+  持续 8 秒、每秒 40% ATK 法术伤害，结束时对目标及周围 1 格附加 200% ATK
+  凋亡损伤；眩晕/沉默/目标死亡会中断。
 - `Cannon`：锁定范围内生命上限最高的干员，以其为中心生成 9 格炮击区，
-  5 秒内每 0.5 秒对区内生命比例最高者造成 55% ATK 法术伤害。
+  5 秒内每 0.5 秒对区内生命比例最高者造成 55% ATK 法术伤害；炮击期间免疫
+  眩晕/冻结/寒冷/浮空/睡眠。
 - `PollutedRangedAtk`：初始技力满，首次攻击与之后每 3 次攻击触发秽蚀轰击；
-  在目标位置留下 10 秒污染区域，每秒对范围内单位造成 50/25 真实伤害。
+  只选择地面目标；阻挡时普通攻击造成 200% 伤害；在目标位置留下 10 秒污染
+  区域，每秒对范围内单位造成 50/25 真实伤害。
 - 已有的通用技能仍可用：`PowerAttack` 的 `atk_scale`、`stuncombat` /
   `CrossAttack` 的眩晕、`boomb` 的移速字段、死亡爆炸/分裂数据。
 
@@ -284,7 +287,7 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 ## 10. 测试基线
 
 ```text
-pytest: 411 passed
+pytest: 414 passed
 ruff check: All checks passed
 ruff format --check: 203 files already formatted
 ```
