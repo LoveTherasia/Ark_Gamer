@@ -7080,8 +7080,7 @@ class DeterministicBattleSimulator:
                     idle_for = max(0.0, time_s - operator.last_attack_at)
                     if idle_for >= operator.arcane_idle_delay:
                         steps = int(
-                            (idle_for - operator.arcane_idle_delay)
-                            / operator.arcane_step_interval
+                            (idle_for - operator.arcane_idle_delay) / operator.arcane_step_interval
                         )
                         attack *= 1.0 + min(
                             operator.arcane_max,
