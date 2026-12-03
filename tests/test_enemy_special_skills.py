@@ -99,6 +99,48 @@ def test_bornbugs_spawns_three_children() -> None:
 
 
 @pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_power_attack_attaches_erosion() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1183_mlasrt"]
+    skills = enemy_skills(raw)
+    assert skills[0].prefab_key == "PowerAttack"
+    assert skills[0].element == "erosion"
+    assert float(skills[0].bb.get("ep_damage_ratio") or 0) > 0
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1183_mlasrt", name="无胄盟清扫小队")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.range_radius = float(stats.get("rangeRadius") or 0)
+    enemy.apply_way = "RANGED"
+    enemy.skills = skills
+    scenario = SimScenario(
+        scenario_id="erosion",
+        life=28,
+        max_time_s=30,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "element:erosion" in result.applied_effects
+
+
+def test_enemy_attack_timing_uses_the_clip() -> None:
+    from ark_gamer.simulator.effects import enemy_attack_timing
+
+    assert enemy_attack_timing({"attackAnim": {"dur": 1.0, "hit": 0.267}}) == (
+        0.267,
+        0.733,
+    )
+    assert enemy_attack_timing({}) == (0.0, 0.35)
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
 def test_seed_dives_and_self_destructs() -> None:
     from ark_gamer.data import load_stronghold_data
 

@@ -230,7 +230,7 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 |---|---|---:|---:|---|
 | 粉碎攻坚手 | `stuncombat` | 3000 | 13000 | 眩晕时序/覆盖率仍有差异 |
 | 重弩突袭者 | `CrossAttack` | 2400 | 6800 | 蓄力/对齐/眩晕已实现；攻击序列仍有差距 |
-| 无胄盟清扫小队 | `PowerAttack` | 11050 | 7700 | 远程停步/攻击序列不同 |
+| 无胄盟清扫小队 | `PowerAttack` | 11050 | 7700 | 远程停步/侵蚀已接入，攻击序列仍不同 |
 | 暴鸰 | `boomb` | 800 | 800 | 投弹流程已实现，承伤一致 |
 | 枯朽萃聚使徒 | `BornBugs` | 3000 | 5500 | 召唤 + 枯朽之种自爆已接入，整体节奏仍不同 |
 
@@ -254,6 +254,11 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
   以 10 格/秒扑向最近目标，命中造成 100% ATK 物理伤害并自毁；目标提前死亡时
   只飞到最后一个位置后消失。`tests/test_enemy_special_skills.py` 覆盖
   SeedDive / hit 与自毁。
+- 远程停步：敌人攻击前摇与后摇按 `attackAnim.hit/dur` 占用移动时间
+  （无 clip 时后摇 0.35 秒），期间 `hold_until` 阻止移动，与上游 `attackStand`
+  对齐。
+- 敌人元素附着：按上游手写映射为 `enemy_1183_mlasrt` 等补充 element
+  （侵蚀/神经），技能命中时累积元素 gauge。
 - 已有的通用技能仍可用：`PowerAttack` 的 `atk_scale`、`stuncombat` /
   `CrossAttack` 的眩晕、`boomb` 的移速字段、死亡爆炸/分裂数据。
 
@@ -270,7 +275,7 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 ## 10. 测试基线
 
 ```text
-pytest: 405 passed
+pytest: 407 passed
 ruff check: All checks passed
 ruff format --check: 203 files already formatted
 ```

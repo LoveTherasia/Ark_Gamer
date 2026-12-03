@@ -16,6 +16,7 @@ from .effects import (
     bond_effect,
     bond_global_effects,
     doc_bond_spec,
+    enemy_attack_timing,
     enemy_catalog_keys,
     enemy_death_effects,
     enemy_skills,
@@ -345,6 +346,7 @@ def build_wave_scenario(
         no_displace = any("displace" in name for name in immunity_names)
         unbalance_immune = any("unbalance" in name for name in immunity_names)
         scaled_atk = float(stats.get("atk") or 0) * scale["atk"]
+        attack_windup, attack_rest = enemy_attack_timing(raw)
         death_explosion, death_spawns = enemy_death_effects(raw, attack=scaled_atk)
         enemies.append(
             SimEnemy(
@@ -365,7 +367,8 @@ def build_wave_scenario(
                 unbalance_immune=unbalance_immune,
                 speed=float(stats.get("moveSpeed") or 1) * scale["speed"] * move_multiplier,
                 attack_interval=float(stats.get("bat") or 1.5),
-                attack_windup=float(((raw.get("attackAnim") or {}).get("hit")) or 0),
+                attack_windup=attack_windup,
+                attack_rest=attack_rest,
                 range_radius=float(stats.get("rangeRadius") or 0),
                 apply_way=str(raw.get("applyWay") or "MELEE").upper(),
                 damage_type=str(stats.get("dmgType") or "phys"),
@@ -401,6 +404,7 @@ def build_wave_scenario(
                 continue
             stats = raw.get("stats") or {}
             attack = float(stats.get("atk") or 0) * scale["atk"]
+            attack_windup, attack_rest = enemy_attack_timing(raw)
             explosion, spawns = enemy_death_effects(raw, attack=attack)
             catalog[key] = SimEnemy(
                 enemy_id=key,
@@ -414,7 +418,8 @@ def build_wave_scenario(
                 element_res=float(stats.get("elementDmgRes") or 0),
                 speed=float(stats.get("moveSpeed") or 1) * scale["speed"] * move_multiplier,
                 attack_interval=float(stats.get("bat") or 1.5),
-                attack_windup=float(((raw.get("attackAnim") or {}).get("hit")) or 0),
+                attack_windup=attack_windup,
+                attack_rest=attack_rest,
                 apply_way=str(raw.get("applyWay") or "MELEE").upper(),
                 damage_type=str(stats.get("dmgType") or "phys"),
                 path=paths[0],

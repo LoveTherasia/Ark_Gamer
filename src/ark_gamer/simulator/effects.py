@@ -482,6 +482,33 @@ def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
     return effects
 
 
+# Hand-authored enemy content whose element attachment is not spelled out in
+# bbStr (server/sim/content/enemies/special.js).
+ENEMY_ELEMENT_BY_ID = {
+    "enemy_1183_mlasrt": "erosion",
+    "enemy_2009_csaudc": "neural",
+    "enemy_10094_crstf": "neural",
+    "enemy_10098_crhro": "neural",
+    "enemy_10099_crvln": "neural",
+}
+
+
+def enemy_attack_timing(enemy_raw: dict[str, Any]) -> tuple[float, float]:
+    """(wind-up, rest) seconds from the enemy's attack clip.
+
+    Upstream ``attackStand`` uses ``attackAnim.hit`` for the strike and the
+    remaining clip for the post-attack stand; an enemy without a clip stands
+    ``ATTACK_PAUSE`` (0.35 s).
+    """
+
+    anim = enemy_raw.get("attackAnim") or {}
+    hit = max(0.0, float(anim.get("hit") or 0))
+    duration = max(0.0, float(anim.get("dur") or 0))
+    if duration > 0:
+        return min(hit, duration), max(0.0, duration - hit)
+    return 0.0, 0.35
+
+
 def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
     """Convert enemy skill records into timed attack/buff descriptors."""
 
@@ -544,6 +571,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
         levitate = float(bb.get("levitate") or bb.get("attack@levitate") or 0.0)
         prob = float(bb.get("prob") or bb.get("attack@prob") or 1.0)
         move_speed = float(bb.get("move_speed") or 1.0)
+        element = ENEMY_ELEMENT_BY_ID.get(str(enemy_raw.get("key") or ""), "")
         result.append(
             SimEnemySkill(
                 skill_id=str(raw.get("skillId") or raw.get("prefabKey") or f"enemy-skill-{index}"),
@@ -583,6 +611,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                     if special_summon is not None and summon_key == special_summon[0]
                     else max(1, int(bb.get("count") or bb.get("cnt") or 1))
                 ),
+                element=element,
                 bb=bb,
             )
         )

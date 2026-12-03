@@ -3948,6 +3948,14 @@ class DeterministicBattleSimulator:
                 record_operator_damage_taken(target, hp_damage)
                 record_enemy_damage(enemy, hp_damage)
                 took_damage = took_damage or hp_damage > 0 or absorbed > 0
+                element_ratio = float(skill.bb.get("ep_damage_ratio") or 0.0)
+                if skill.element and element_ratio > 0:
+                    apply_element_gauge(
+                        target,
+                        skill.element,
+                        _enemy_attack_power(enemy, time_s) * element_ratio,
+                        time_s,
+                    )
                 if skill.aoe_radius > 0:
                     for ally in operators:
                         if ally is target or ally.hp <= 0:
@@ -4812,6 +4820,9 @@ class DeterministicBattleSimulator:
         ) -> None:
             record_enemy_attack(enemy)
             if enemy_skill_attack(enemy, target, time_s):
+                enemy.hold_until = max(
+                    enemy.hold_until, time_s + frame_seconds(enemy.spec.attack_rest)
+                )
                 return
             if target.spec.dodge > 0 and rng.random() < min(1.0, target.spec.dodge):
                 combat_events.add("dodge:all")
@@ -5497,6 +5508,9 @@ class DeterministicBattleSimulator:
                         continue
                     strike_enemy(enemy, enemy_target, time_s)
                     cancel_enemy_windup(enemy)
+                    enemy.hold_until = max(
+                        enemy.hold_until, time_s + frame_seconds(enemy.spec.attack_rest)
+                    )
                     enemy.next_attack = time_s + frame_seconds(enemy.interval)
                     continue
                 if time_s + 1e-6 < enemy.next_attack:
@@ -5506,9 +5520,15 @@ class DeterministicBattleSimulator:
                     continue
                 if enemy.spec.attack_windup > 0:
                     enemy.pending_target = enemy_target
-                    enemy.pending_strike_at = time_s + enemy.spec.attack_windup
+                    enemy.pending_strike_at = time_s + frame_seconds(enemy.spec.attack_windup)
+                    enemy.hold_until = max(
+                        enemy.hold_until, time_s + frame_seconds(enemy.spec.attack_windup)
+                    )
                     continue
                 strike_enemy(enemy, enemy_target, time_s)
+                enemy.hold_until = max(
+                    enemy.hold_until, time_s + frame_seconds(enemy.spec.attack_rest)
+                )
                 enemy.next_attack = time_s + frame_seconds(enemy.interval)
 
             for enemy in list(enemies):

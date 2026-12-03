@@ -596,6 +596,7 @@ class SimEnemy(SchemaModel):
     speed: float = Field(default=1.0, ge=0)
     attack_interval: float = Field(default=1.5, gt=0)
     attack_windup: float = Field(default=0.0, ge=0)
+    attack_rest: float = Field(default=0.35, ge=0)
     range_radius: float = Field(default=0.0, ge=0)
     apply_way: str = "MELEE"
     damage_type: str = "phys"

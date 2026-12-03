@@ -19,6 +19,7 @@ from .effects import (
     bond_effect,
     bond_global_effects,
     doc_bond_spec,
+    enemy_attack_timing,
     enemy_catalog_keys,
     enemy_death_effects,
     enemy_skills,
@@ -567,7 +568,8 @@ def build_scenario_from_observation(
                 ),
                 speed=float(preview.get("speed") or stats.get("moveSpeed") or 1),
                 attack_interval=float(stats.get("bat") or 1.5),
-                attack_windup=float(((enemy_record.get("attackAnim") or {}).get("hit")) or 0),
+                attack_windup=enemy_attack_timing(enemy_record)[0],
+                attack_rest=enemy_attack_timing(enemy_record)[1],
                 range_radius=float(preview.get("range_radius") or stats.get("rangeRadius") or 0),
                 apply_way=str(
                     preview.get("apply_way") or enemy_record.get("applyWay") or "MELEE"
