@@ -17,10 +17,13 @@ from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.boss import BossEncounter
 from ark_gamer.simulator.multiplayer import FieldSpec
 
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_DATA = ROOT / ".external" / "Stronghold-Protocol" / "data"
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=None)
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
     parser.add_argument("--boss-id", default="boss_4")
     parser.add_argument("--round", type=int, default=14)
     parser.add_argument("--match-seed", type=int, default=4)
@@ -30,11 +33,21 @@ def main() -> int:
     roster = [
         chess_id
         for chess_id, raw in data.chess.items()
-        if isinstance(raw, dict) and str(raw.get("rarity") or "").upper() in {"6", "TIER_6"}
+        if isinstance(raw, dict)
+        and str(raw.get("rarity") or "").upper() in {"6", "TIER_6"}
+        and str(raw.get("profession") or "").upper() in {"SNIPER", "CASTER"}
     ][:4]
+    # Boss fields use rows 1..6; long-range operators can hit the boss from
+    # spawn instead of waiting for it to reach the melee lane.
+    tiles = [
+        (GridPosition(row=2, col=8), "RIGHT"),
+        (GridPosition(row=2, col=9), "RIGHT"),
+        (GridPosition(row=3, col=8), "RIGHT"),
+        (GridPosition(row=3, col=9), "RIGHT"),
+    ]
     placements = [
-        (chess_id, GridPosition(row=9, col=5 + index), "RIGHT")
-        for index, chess_id in enumerate(roster)
+        (chess_id, tile, direction)
+        for (tile, direction), chess_id in zip(tiles, roster, strict=False)
     ]
     field = FieldSpec(player_id="p1", placements=placements, life=28)
     encounter = BossEncounter(

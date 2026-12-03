@@ -89,7 +89,7 @@
 - `AOEAttack` 1 格溅射、`StunAttack` 0.7×/25s 解析、`InvisibleShield` 范围隐匿已接入。
 - `TripleAttack` 3 目标延迟十字溅射、`ChargeAttack` 4 秒蓄力十字 300% 物理伤害已接入。
 - `Rush` 4.5 秒 ×3 移速、`blink` 越过阻挡者 1.5 格、`InvisibleCombat` 阻挡时普攻 ×2 已接入。
-- Boss 脚本首轮：奇美拉受伤激活、0.5 秒污染光环（1.2 格、50 真实伤害）；新增 `scripts/verify_boss_flow.py` 跑通 BossEncounter 流程。
+- Boss 脚本首轮：奇美拉受伤激活、0.5 秒污染光环（1.2 格、50 真实伤害）；`BossEncounter` 按 `bosses.json.templates` 选择 Boss 波，新增 `scripts/verify_boss_flow.py`，实测 Boss 承伤 1488.6。
 - 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
 
 ### Verified

@@ -277,8 +277,13 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 - `Flame` 技能在当前上游 `kitHolyGuard` 中未被使用；Boss 脚本首轮已接入
   奇美拉：受伤后激活，0.5 秒脉冲对 1.2 格内干员造成 50 真实伤害；`Doom`
   等其余 Boss 脚本仍待逐 Boss 移植。
-- Boss 流程：`scripts/verify_boss_flow.py` 通过真实 `BossEncounter` 跑一场
-  Boss 战，输出共享血池、字段伤害、漏怪、LP 扣减与生命剩余。
+- Boss 流程：`BossEncounter` 现在按 `bosses.json` 的 `templates[mode].template`
+  选择 Boss 波，而不是让生成波次覆盖模板。`scripts/verify_boss_flow.py`
+  端到端输出共享血池、字段伤害、漏怪、LP 扣减与生命剩余；本地 act2 数据
+  `boss_4` 实测 Boss 承伤 **1488.6**、池 707261/708750。
+- Boss 技能：`Tidewater` / `Rockfall` 通过通用技能流程执行；`SummonTentac`
+  （缺少可解析 summon key）、`Doom`、`ShieldBurst` 与多阶段 Boss 脚本仍未
+  逐 Boss 移植。
 - `TripleAttack`：凋零骑士选择最多 3 个目标，2.5 秒后对每个目标及其十字 1 格
   造成 160% ATK 法术伤害；占用攻击回合。
 - `ChargeAttack`：腐败骑士对阻挡者蓄力 4 秒，结束时对阻挡者及其十字 1 格

@@ -232,7 +232,8 @@ status:stun
 地面限定与阻挡近战 ×2；`AOEAttack`、`StunAttack`、`InvisibleShield`、
 `TripleAttack`、`ChargeAttack`、`Rush`、`blink`、`InvisibleCombat` 已接入；
 攻击型技能按 `next_attack` 占用攻击回合；Boss 首轮接入奇美拉激活/污染光环，
-`scripts/verify_boss_flow.py` 可跑通 BossEncounter 流程。控制对照见验证记录。
+`BossEncounter` 按 `bosses.json.templates` 选波，`scripts/verify_boss_flow.py`
+可跑出真实 Boss 承伤。控制对照见验证记录。
 
 自动施法规则：
 

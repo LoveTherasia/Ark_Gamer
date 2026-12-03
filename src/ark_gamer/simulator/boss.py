@@ -87,35 +87,37 @@ class BossEncounter:
         seed: int = 1,
         boss_id: str | None = None,
     ) -> None:
+        from ..data.versions import resolve_mode_id
+        from ..simulator.enemy_generator import setup_match_waves
+
         self.data = load_stronghold_data(data_dir)
         self.match_seed = match_seed
         self.round_number = round_number
-        self.mode_id = mode_id
         self.solo = solo
         self.seed = seed
         self.boss_id = boss_id
+        self.mode_id = resolve_mode_id(
+            self.data.config,
+            mode_id,
+            version=self.data.version,
+        )
+        mode = (self.data.config.get("modes") or {}).get(self.mode_id) or {}
+        setup = setup_match_waves(
+            self.data,
+            match_seed,
+            mode_id=self.mode_id,
+            solo=solo,
+        )
         if self.boss_id is None:
-            from ..data.versions import resolve_mode_id
-            from ..simulator.enemy_generator import setup_match_waves
-
-            resolved = resolve_mode_id(
-                self.data.config,
-                mode_id,
-                version=self.data.version,
-            )
-            mode = (self.data.config.get("modes") or {}).get(resolved) or {}
-            setup = setup_match_waves(
-                self.data,
-                match_seed,
-                mode_id=resolved,
-                solo=solo,
-            )
-            self.mode_id = resolved
             if round_number == mode.get("hiddenRound"):
                 self.boss_id = setup.hidden_boss_id
             else:
                 self.boss_id = setup.boss_id
         assert self.boss_id is not None
+        boss_raw = self.data.bosses.get(self.boss_id) or {}
+        templates = boss_raw.get("templates") if isinstance(boss_raw, dict) else None
+        entry = templates.get(self.mode_id) if isinstance(templates, dict) else None
+        self.boss_wave_id = str((entry or {}).get("template") or "")
         self.pool = BossPool(
             boss_id=self.boss_id,
             max_hp=boss_max_hp(self.data, self.mode_id or "", self.boss_id),
@@ -128,12 +130,15 @@ class BossEncounter:
         for index, player in enumerate(players):
             scenario = build_wave_scenario(
                 self.data.root,
-                wave_id="",
+                wave_id=self.boss_wave_id,
                 placements=player.placements,
                 mode_id=self.mode_id,
                 round_number=self.round_number,
                 life=player.life,
-                match_seed=self.match_seed,
+                # A named boss must use its own template wave; the generated
+                # normal wave would otherwise override the template and can be a
+                # different boss (or no boss at all).
+                match_seed=None if self.boss_wave_id else self.match_seed,
                 solo=self.solo,
                 owner_player_id=player.player_id,
             )

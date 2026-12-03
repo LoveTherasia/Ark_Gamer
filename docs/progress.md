@@ -138,9 +138,9 @@ mypy (simulator/data/meta modules): Success
 问题，改为官方「相加」规则 `(base + flat) × (1 + Σpct)`。阻挡归零
 （`block_cnt: 0`）已核实并由 `tests/test_block_zero.py` 锁定。
 
-敌人特殊技能（2026-12-03）：`BornBugs` 已映射为召唤 3 个
-`enemy_1269_nhfly`；敌人技能按上游 `spCost + 1` 次攻击触发。控制对照显示
-眩晕序列、`boomb` 投弹与子单位 AI 仍需逐敌人移植上游手写 kit。详见
+Boss 流程（2026-12-03）：`BossEncounter` 按 `bosses.json.templates` 选波，
+`scripts/verify_boss_flow.py` 已跑出真实 Boss 承伤 1488.6、池 707261/708750；
+奇美拉激活/污染光环已接入，其余 Boss 技能仍待逐 Boss 移植。详见
 [`verification/2026-12-02-damage-calibration.md`](verification/2026-12-02-damage-calibration.md)。
 
 真实服务器：Stronghold-Protocol 0.3.3 + stronghold-mcp `c94612b`（0.1.0）+ `stronghold-agent` 插件。
