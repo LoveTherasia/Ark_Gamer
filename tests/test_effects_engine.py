@@ -238,6 +238,21 @@ def test_skill_parser_reads_generic_blackboard_aliases() -> None:
     assert skill.ally_heal_scale == 1.2
 
 
+def test_skill_parser_reads_projectile_speed_fields() -> None:
+    skill = skill_from_record(
+        {
+            "skillId": "projectile-speed",
+            "duration": 10,
+            "bb": {
+                "attack@projectile_move_speed": 1.0,
+                "projectile_move_scale": 0.05,
+            },
+        }
+    )
+    assert skill.projectile_speed == 1.0
+    assert skill.enemy_projectile_scale == 0.05
+
+
 def test_skill_parser_reads_element_variants() -> None:
     skill = skill_from_record(
         {

@@ -7435,7 +7435,11 @@ class DeterministicBattleSimulator:
                                 target=target,
                                 row=operator.spec.position.row,
                                 col=operator.spec.position.col,
-                                speed=OPERATOR_PROJECTILE_SPEEDS[projectile_kind],
+                                speed=(
+                                    skill.projectile_speed
+                                    if active and skill is not None and skill.projectile_speed > 0
+                                    else OPERATOR_PROJECTILE_SPEEDS[projectile_kind]
+                                ),
                                 attack=attack,
                                 atk_scale=atk_scale,
                                 damage_type=damage_type,
@@ -8191,7 +8195,14 @@ class DeterministicBattleSimulator:
                 delta_row = shot_target.spec.position.row - projectile.row
                 delta_col = shot_target.spec.position.col - projectile.col
                 distance = math.hypot(delta_row, delta_col)
-                step = projectile.speed * dt
+                projectile_scale = 1.0
+                for state in operators:
+                    if state.hp > 0 and state.skill is not None and _skill_is_active(state, time_s):
+                        projectile_scale = min(
+                            projectile_scale,
+                            state.skill.enemy_projectile_scale,
+                        )
+                step = projectile.speed * projectile_scale * dt
                 projectile.age += dt
                 if distance <= step:
                     projectiles.remove(projectile)

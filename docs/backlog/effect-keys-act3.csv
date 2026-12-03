@@ -103,7 +103,6 @@ unsupported,attack@max_walk_target,2,chess.skill
 unsupported,attack@prob_knockback,2,chess.skill
 unsupported,attack@prob_once,2,chess.skill
 unsupported,attack@prob_twice,2,chess.skill
-unsupported,attack@projectile_move_speed,2,chess.skill
 unsupported,attack@projectile_turn_speed,2,chess.skill
 unsupported,attack@s2_limited_stack_cnt,2,chess.talent
 unsupported,attack@shield_duration,2,chess.talent
@@ -244,7 +243,6 @@ unsupported,prob_normal,2,chess.talent
 unsupported,prob_special,2,chess.talent
 unsupported,projectile_extend,2,chess.talent
 unsupported,projectile_extend_max,2,chess.talent
-unsupported,projectile_move_scale,2,chess.skill
 unsupported,projectile_move_speed,2,chess.skill
 unsupported,radius,2,item
 unsupported,random_birth_delay,2,chess.skill

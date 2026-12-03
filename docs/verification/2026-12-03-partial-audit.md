@@ -60,7 +60,7 @@ partial: 409 键 / 1626 条
 ## 6. 验证
 
 ```text
-pytest: 435 passed
+pytest: 436 passed
 ruff check: All checks passed
 ruff format --check: 207 files already formatted
 ```

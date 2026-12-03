@@ -80,6 +80,8 @@ class SimSkill(SchemaModel):
     ep_break_duration: float = Field(default=0.0, ge=0)
     element_burst_duration: float = Field(default=0.0, ge=0)
     extra_element_damage_scale: float = Field(default=0.0, ge=0)
+    projectile_speed: float = Field(default=0.0, ge=0)
+    enemy_projectile_scale: float = Field(default=1.0, ge=0)
     element_heal_ratio: float = Field(default=0.0, ge=0)
     element_heal_scale: float = Field(default=1.0, ge=0)
     element_burst_recover_speed: float = Field(default=0.0, ge=0)

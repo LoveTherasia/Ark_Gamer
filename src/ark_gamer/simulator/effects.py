@@ -265,6 +265,11 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         0.0,
         float(_lookup(bb, "extra_ep_damage_scale", attack_first=True) or 0.0),
     )
+    projectile_speed = max(0.0, float(bb.get("attack@projectile_move_speed") or 0.0))
+    enemy_projectile_scale = max(
+        0.0,
+        float(bb.get("projectile_move_scale") or 1.0),
+    )
     element_heal_ratio = max(
         0.0,
         float(bb.get("ep_heal_ratio") or bb.get("agoat2_s_1[aura].ep_heal_ratio") or 0.0),
@@ -381,6 +386,8 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         ep_break_duration=max(0.0, float(ep_break or 0.0)),
         element_burst_duration=max(0.0, float(ep_break or 0.0)),
         extra_element_damage_scale=extra_element_damage_scale,
+        projectile_speed=projectile_speed,
+        enemy_projectile_scale=enemy_projectile_scale,
         element_heal_ratio=element_heal_ratio,
         element_heal_scale=element_heal_scale,
         element_burst_recover_speed=element_burst_recover_speed,

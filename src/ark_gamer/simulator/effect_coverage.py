@@ -114,6 +114,8 @@ SUPPORTED_OPERATOR_KEYS = {
     "element_damage_scale",
     "element_multiplier",
     "arcane_step_interval",
+    "attack@projectile_move_speed",
+    "projectile_move_scale",
     "damage_scale_cold",
     "damage_scale_freeze",
     "stun_main",
