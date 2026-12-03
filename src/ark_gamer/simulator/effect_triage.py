@@ -25,6 +25,11 @@ _NOT_APPLICABLE = frozenset(
         "cost_scale_display",
         "damage_reduce_scale_display",
         "damage_scale_display",
+        # No neutral miner/creep units exist in the lane simulator; these
+        # fields only feed that absent subsystem. block_mcreep_cnt itself is
+        # implemented as the enemy's block weight.
+        "BlockMcreep.range_radius",
+        "BlockMcreep.range_radius_add",
     }
 )
 
@@ -33,7 +38,6 @@ _PARTIAL = frozenset(
         "1.block_damage_max_times",
         "1.damage_atk_scale",
         "1.scale_attribute",
-        "Aura.block_cnt",
         "Aura.max_damage_block_cnt",
         "Bleeding.attack@bleeding_damage",
         "ColdShield.max_stack_cnt",

@@ -15,6 +15,8 @@ from typing import Any
 from .scenario import (
     SimDocBond,
     SimEffect,
+    SimEnemyAura,
+    SimEnemyConfinement,
     SimEnemyDeathExplosion,
     SimEnemyDeathSpawn,
     SimEnemyDeathZone,
@@ -266,6 +268,11 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         float(_lookup(bb, "extra_ep_damage_scale", attack_first=True) or 0.0),
     )
     projectile_speed = max(0.0, float(bb.get("attack@projectile_move_speed") or 0.0))
+    projectile_turn_speed = max(
+        0.0,
+        float(bb.get("attack@projectile_turn_speed") or 0.0),
+    )
+    projectile_life_time = max(0.0, float(bb.get("projectile_life_time") or 0.0))
     enemy_projectile_scale = max(
         0.0,
         float(bb.get("projectile_move_scale") or 1.0),
@@ -387,6 +394,8 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         element_burst_duration=max(0.0, float(ep_break or 0.0)),
         extra_element_damage_scale=extra_element_damage_scale,
         projectile_speed=projectile_speed,
+        projectile_turn_speed=projectile_turn_speed,
+        projectile_life_time=projectile_life_time,
         enemy_projectile_scale=enemy_projectile_scale,
         element_heal_ratio=element_heal_ratio,
         element_heal_scale=element_heal_scale,
@@ -832,6 +841,83 @@ def enemy_attack_timing(enemy_raw: dict[str, Any]) -> tuple[float, float]:
     return 0.0, 0.35
 
 
+def enemy_normal_attack_profile(enemy_raw: dict[str, Any]) -> tuple[float, int]:
+    """Return ``(interval_override, hits_per_attack)`` for burst attacks.
+
+    ``Boom.attack@cooldown`` + ``Boom.attack@attack_cd`` is the full cycle of
+    enemies like 喷射罐 whose normal attack is a fixed multi-hit sequence and
+    does not use the normal attack interval.
+    """
+
+    bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+    hits = max(1, int(bb.get("Boom.attack@times") or 1))
+    cycle = max(0.0, float(bb.get("Boom.attack@cooldown") or 0.0)) + max(
+        0.0,
+        float(bb.get("Boom.attack@attack_cd") or 0.0),
+    )
+    return cycle, hits
+
+
+def enemy_confinement_effect(enemy_raw: dict[str, Any]) -> SimEnemyConfinement | None:
+    """Parse the prisoner confinement/release state from ``talents.bb``."""
+
+    bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+    attacks = max(0, int(bb.get("confinement.times") or 0))
+    if attacks == 0:
+        return None
+    return SimEnemyConfinement(
+        attacks=attacks,
+        attack_speed=float(bb.get("confinement.attack_speed") or 0.0),
+        defense=max(0.0, float(bb.get("confinement.def") or 0.0)),
+        liberty_atk=float(bb.get("liberty.atk") or 0.0),
+        liberty_res=max(0.0, float(bb.get("liberty.magic_resistance") or 0.0)),
+        liberty_hp_regen=max(0.0, float(bb.get("liberty.hp_recovery_per_sec") or 0.0)),
+        liberty_def_penetrate=max(
+            0.0,
+            float(bb.get("liberty.def_penetrate") or 0.0),
+        ),
+    )
+
+
+def enemy_aura_effect(enemy_raw: dict[str, Any]) -> SimEnemyAura | None:
+    """Build the generic ally-buff aura from an enemy's talent blackboard.
+
+    Only data-driven, well-defined keys become runtime fields; unknown aura
+    keys stay in ``bb`` for the coverage report.
+    """
+
+    bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+    if not bb:
+        return None
+    block_penalty = max(0, -int(bb.get("Aura.block_cnt") or 0))
+    operator_aspd = max(
+        0.0,
+        float(bb.get("Aura.base_attack_speed") or 0.0)
+        + float(bb.get("Aura.attack_speed_per_stack") or 0.0),
+    )
+    self_atk_per_token = max(0.0, float(bb.get("aura.atk") or 0.0))
+    self_atk_max_tokens = max(0, int(bb.get("aura.max_valid_stack_cnt") or 0))
+    ally_atk_pct = 0.0
+    ally_atk_max_stacks = 0
+    for key, value in bb.items():
+        if key.startswith("aura.") and key.endswith("].atk"):
+            ally_atk_pct = max(ally_atk_pct, float(value))
+        if key.startswith("aura.") and key.endswith("].max_valid_stack_cnt"):
+            ally_atk_max_stacks = max(ally_atk_max_stacks, int(value))
+    if block_penalty == 0 and operator_aspd == 0 and self_atk_per_token == 0 and ally_atk_pct == 0:
+        return None
+    radius = float(bb.get("Aura.range_radius") or bb.get("aura.range_radius") or 1.0)
+    return SimEnemyAura(
+        radius=max(1e-6, radius),
+        block_penalty=block_penalty,
+        operator_aspd=operator_aspd,
+        self_atk_per_token=self_atk_per_token,
+        self_atk_max_tokens=self_atk_max_tokens,
+        ally_atk_pct=ally_atk_pct,
+        ally_atk_max_stacks=ally_atk_max_stacks,
+    )
+
+
 def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
     """Convert enemy skill records into timed attack/buff descriptors."""
 
@@ -1029,6 +1115,12 @@ def enemy_death_effects(
             damage_type="phys",
             cold=max(0.0, float(bb.get("boom.cold") or 0.0)),
             freeze=max(0.0, float(bb.get("boom.freeze") or 0.0)),
+        )
+    elif "Boom.heal_scale" in bb:
+        explosion = SimEnemyDeathExplosion(
+            radius=max(0.0, float(bb.get("Boom.projectile_range") or 1.2)),
+            heal=max(0.0, attack * float(bb.get("Boom.heal_scale") or 0.0)),
+            damage_type="phys",
         )
     return explosion, death_zone, spawns
 

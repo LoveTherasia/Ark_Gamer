@@ -16,19 +16,19 @@
 ## 2. 当前分布
 
 ```text
-unsupported: 445 键 / 980 条
-  ├─ 通用约 173 键 / 376 条
-  └─ 专属约 275 键 / 611 条
+unsupported: 430 键 / 948 条
+  ├─ 通用约 158 键 / 343 条
+  └─ 专属约 272 键 / 605 条
 
-partial: 407 键 / 1618 条
-  ├─ 通用约 250 键 / 1227 条
+partial: 405 键 / 1614 条
+  ├─ 通用约 240 键 / 1199 条
   └─ 专属约 165 键 / 415 条
 ```
 
 因此剩余内容中：
 
-- **通用族约 414 键 / 1576 条**
-- **专属族约 438 键 / 1022 条**
+- **通用族约 398 键 / 1542 条**
+- **专属族约 437 键 / 1020 条**
 
 `partial` 里通用参数占比很高，主要是 `prob` / `interval` / `duration` /
 `cnt` / `hp_ratio` / `sp` / `range_radius` / `max_stack_cnt` 等被多个来源
@@ -41,14 +41,31 @@ partial: 407 键 / 1618 条
   - `deathrattle.delay`
   - `deathrattle.cnt`
   - `Attack.enemy_key` / `Attack.delay`
-- **死亡爆炸**
-  - `boom.atk_scale`
+- **死亡爆炸/治疗**
+  - `boom.atk_scale` / `boom.cold` / `boom.freeze`
+  - `Boom.heal_scale` / `Boom.projectile_range`
 - **死亡生成偏移**
   - deathrattle.offset_bound
 - **死亡污染区域**
   - PollutedDie.projectile_range
   - PollutedDie.projectile_life_time
   - PollutedDie.polluted_damage_low/high
+- **阻挡交互**
+  - `BlockMcreep.block_mcreep_cnt`
+  - `buff_to_blocker.block_cnt` / `max_valid_stack_cnt`
+- **敌方光环**
+  - `Aura.block_cnt`
+  - `Aura.base_attack_speed` / `Aura.attack_speed_per_stack`
+  - `aura.atk` / `aura.max_valid_stack_cnt`
+  - `aura.*[attr_buff].atk` / `max_valid_stack_cnt`
+- **囚犯禁锢/解放**
+  - `confinement.times` / `confinement.attack_speed` / `confinement.def`
+  - `liberty.atk` / `liberty.magic_resistance` / `liberty.hp_recovery_per_sec`
+  - `liberty.def_penetrate`
+- **周期普攻**
+  - `Boom.attack@times` / `@cooldown` / `@attack_cd`
+- **弹道生命周期**
+  - `attack@projectile_turn_speed` / `projectile_life_time`
 - **敌人首次攻击/爆头**
   - `FirstAttack.attack@first_atk_scale`
   - `shotbuff.attack@headshot_atk_scale`
@@ -61,20 +78,18 @@ partial: 407 键 / 1618 条
 
 优先级较高：
 
-1. `PollutedDie.*` / `Boom.cold` / `boom.freeze` 的死亡区域与状态
-2. `Bleeding.*` 命中后 DoT
-3. `BlockMcreep.*` / `buff_to_blocker.*` 阻挡交互
-4. `projectile_*` 的自定义飞行速度/转向/寿命
-5. `aura.*` 的敌方属性光环与堆叠
-6. `max_stack_cnt` / `atk_step` / `*_per_interval` 的通用 ramp
-7. `deathrattle.offset_bound` 的生成位置偏移
+1. `max_stack_cnt` / `atk_step` / `*_per_interval` 的剩余 ramp
+2. `aura.enemy_talent_disabled` / `Aura.max_damage_block_cnt`
+3. `ProjectileBoomRange.*` 的落点范围爆炸
+4. `Passive.*` / `Charge.*` 的剩余堆叠语义
+5. 角色/敌人专属 zone、形态与多段倍率
 
 这些可以继续用通用层完成，不必逐角色硬编码。
 
 ## 5. 验证
 
 ```text
-pytest: 437 passed
+pytest: 448 passed
 ruff check: All checks passed
-ruff format --check: 209 files already formatted
+ruff format --check: 210 files already formatted
 ```

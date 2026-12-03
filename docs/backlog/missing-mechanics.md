@@ -263,11 +263,11 @@ python scripts/backlog.py render
     - [ ] replacedCount float32/banker rounding
     - [ ] timing 重算并保持窗口
 
-- [ ] **DATA-01 — 剩余 blackboard 长尾（445 unsupported / 980 条）**
+- [ ] **DATA-01 — 剩余 blackboard 长尾（430 unsupported / 948 条）**
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：supported 453 键/2911 条；partial 407 键/1618 条；unsupported 445 键/980 条；not_applicable 4 键/8 条。本轮通用层新增：BlockMcreep 阻挡权重、buff_to_blocker 阻挡数增益、deathrattle/Attack 死亡替换与 offset、boom/DeadBoom 死亡爆炸、首次攻击/爆头、Bleeding DoT、PollutedDie 污染区域、弹速覆盖/缩放；damage 与 element 仍为 unsupported=0。剩余通用族约 414 键/1576 条，专属族约 438 键/1022 条（启发式口径）。
+  - 当前状态：supported 468 键/2941 条；partial 405 键/1614 条；unsupported 430 键/948 条；not_applicable 6 键/14 条。本轮通用层新增：BlockMcreep/buff_to_blocker 阻挡交互、敌方光环（阻挡/攻速/攻击）、囚犯 confinement/liberty 阶段切换、弹道转向与寿命、Boom 周期普攻与死亡治疗；damage 与 element 仍为 unsupported=0。剩余通用族约 398 键/1542 条，专属族约 437 键/1020 条（启发式口径）。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告

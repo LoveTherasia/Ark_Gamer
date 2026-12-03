@@ -98,6 +98,10 @@
 - 通用敌人机制：`deathrattle` / `Attack` 死亡替换、`deathrattle.offset_bound` 生成偏移、`boom.atk_scale` 死亡爆炸与寒冷/冻结、`DeadBoom` 攻速 debuff、`FirstAttack` / `shotbuff` 首次攻击与爆头、`Bleeding` 命中 DoT、`PollutedDie` 死亡污染区域已接入。
 - 通用弹道：`attack@projectile_move_speed` 覆盖干员弹速，`projectile_move_scale` 缩放敌方弹速。
 - 通用阻挡：`BlockMcreep.block_mcreep_cnt` 作为敌人阻挡权重，`buff_to_blocker.block_cnt/max_valid_stack_cnt` 提升阻挡者有效阻挡数。
+- 通用敌方光环：`Aura.block_cnt` 降低范围内干员阻挡数，`Aura.base_attack_speed` / `Aura.attack_speed_per_stack` 提供攻速光环，`aura.atk` / `aura.*[attr_buff].atk` 支持召唤物攻击叠层。
+- 通用囚犯机制：`confinement.*` 初始禁锢与 `liberty.*` 解放后的攻击/法抗/自回/穿透。
+- 通用弹道生命周期：`attack@projectile_turn_speed` 与 `projectile_life_time`。
+- 通用死亡/周期爆炸：`Boom.heal_scale` / `Boom.projectile_range` 死亡治疗，`Boom.attack@times/cooldown/attack_cd` 周期多段普攻。
 - 新增 `ark-gamer task` 持久化任务清单：`init/next/done/block/status --require-complete`，配合 `AGENTS.md` 作为多步骤工作的闭环。
 - 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
 
@@ -107,7 +111,7 @@
 - 技能/天赋矩阵 5/5 在容差内，3/5 伤害完全一致；总绝对伤害误差 1114.0。
 - 装备/盟约矩阵 7/7 在容差内，4/7 伤害完全一致；总绝对伤害误差 3460.4。
 - 敌人特殊技能首轮：`BornBugs` 召唤与枯朽之种自爆、`stuncombat` 第 N 次普攻眩晕、眩晕后补攻击修复、`CrossAttack`、`boomb`、远程停步、元素附着、`DeathEye`、`Cannon`、`PollutedRangedAtk` 已接入；整体攻击序列仍有差距。
-- 测试增至 442 项（安装上游数据后）。
+- 测试增至 448 项（安装上游数据后）。
 
 ## [0.3.1] - 2026-11-22
 

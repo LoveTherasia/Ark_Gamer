@@ -160,6 +160,7 @@ class _OperatorState:
     interval: float
     block: int
     sp: float
+    block_penalty: int = 0
     taunt: int = 0
     charges: int = 0
     skill: SimSkill | None = None
@@ -332,6 +333,10 @@ class _EnemyState:
     unbalance_until: float = -1.0
     channel_until: float = -1.0
     next_attack: float = 0.0
+    confined: bool = False
+    confinement_count: int = 0
+    released_interval: float = 0.0
+    hp_regen: float = 0.0
     damage_taken_mult: float = 1.0
     shields: list[_ShieldState] = field(default_factory=list)
     damage_reductions: list[tuple[float, frozenset[str], str, int, int]] = field(
@@ -373,6 +378,7 @@ class _EnemyState:
     levitate_until: float = -1.0
     atk_debuff_mult: float = 1.0
     atk_debuff_until: float = -1.0
+    aura_atk_mult: float = 1.0
     def_debuff_flat: float = 0.0
     def_debuff_until: float = -1.0
     dot_damage: float = 0.0
@@ -510,6 +516,11 @@ class _OperatorProjectile:
     returning: bool = False
     return_to: _OperatorState | None = None
     visual: str = "arrow"
+    turn_speed: float = 0.0
+    dir_row: float = 0.0
+    dir_col: float = 0.0
+    life_time: float = 0.0
+    age: float = 0.0
 
 
 class _EventSet(set[str]):
@@ -1658,6 +1669,10 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
     if aspd:
         interval /= max(0.1, 1.0 + aspd / 100.0)
     max_hp = spec.hp * hp_mult
+    confined, confined_interval, released_interval = _enemy_confinement_intervals(
+        spec,
+        max(0.05, interval),
+    )
     state = _EnemyState(
         spec=spec,
         spawn_at=spawn_at,
@@ -1667,7 +1682,9 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         defense=spec.defense * def_mult,
         res=min(100.0, spec.res + res_flat),
         speed=spec.speed * speed_mult,
-        interval=max(0.05, interval),
+        interval=confined_interval if confined else released_interval,
+        confined=confined,
+        released_interval=released_interval,
         channel_until=(
             spawn_at + frame_seconds(spec.channel_duration) if spec.channel_duration > 0 else -1.0
         ),
@@ -1683,7 +1700,7 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         base_defense=spec.defense * def_mult,
         base_res=min(100.0, spec.res + res_flat),
         base_speed=spec.speed * speed_mult,
-        base_interval=max(0.05, interval),
+        base_interval=released_interval,
         base_max_hp=max_hp,
         base_damage_taken_mult=max(0.0, damage_taken_mult),
         def_ignore_flat=max(0.0, def_ignore_flat),
@@ -1970,12 +1987,31 @@ def _skill_is_active(state: _OperatorState, time_s: float) -> bool:
 
 def _enemy_defense(enemy: _EnemyState, time_s: float) -> float:
     debuff = enemy.def_debuff_flat if time_s + 1e-9 < enemy.def_debuff_until else 0.0
-    return max(0.0, enemy.defense + debuff)
+    confined = enemy.spec.confinement
+    bonus = confined.defense if confined is not None and enemy.confined else 0.0
+    return max(0.0, enemy.defense + debuff + bonus)
 
 
 def _enemy_attack_power(enemy: _EnemyState, time_s: float) -> float:
     mult = enemy.atk_debuff_mult if time_s + 1e-9 < enemy.atk_debuff_until else 1.0
-    return enemy.atk * max(0.0, mult)
+    confined = enemy.spec.confinement
+    if confined is not None and confined.attacks > 0 and not enemy.confined:
+        mult *= 1.0 + confined.liberty_atk
+    return enemy.atk * max(0.0, mult) * max(0.0, enemy.aura_atk_mult)
+
+
+def _enemy_confinement_intervals(
+    spec: SimEnemy,
+    interval: float,
+) -> tuple[bool, float, float]:
+    """Return ``(confined, current_interval, released_interval)``."""
+
+    confined = spec.confinement
+    released = max(0.05, interval)
+    if confined is None or confined.attacks <= 0:
+        return False, released, released
+    scale = max(0.1, 1.0 + confined.attack_speed / 100.0)
+    return True, max(0.05, released / scale), released
 
 
 def _enemy_arts_fragile_scale(
@@ -2126,6 +2162,23 @@ def _consume_skill(state: _OperatorState) -> None:
         state.sp = skill.sp_cost
 
 
+def _turn_toward(
+    dir_row: float,
+    dir_col: float,
+    target_row: float,
+    target_col: float,
+    max_turn: float,
+) -> tuple[float, float]:
+    """Rotate a 2D direction toward another by at most ``max_turn`` radians."""
+
+    current = math.atan2(dir_row, dir_col)
+    target = math.atan2(target_row, target_col)
+    diff = (target - current + math.pi) % (2.0 * math.pi) - math.pi
+    diff = max(-max_turn, min(max_turn, diff))
+    angle = current + diff
+    return math.sin(angle), math.cos(angle)
+
+
 def _effective_block(state: _OperatorState) -> int:
     """Block capacity including ``buff_to_blocker`` stacks from held enemies."""
 
@@ -2133,7 +2186,7 @@ def _effective_block(state: _OperatorState) -> int:
     cap = max((enemy.spec.blocker_block_bonus_max for enemy in state.blocked), default=0)
     if cap > 0:
         bonus = min(bonus, cap)
-    return max(0, state.block + bonus)
+    return max(0, state.block + bonus - state.block_penalty)
 
 
 def _release_excess_blocked(state: _OperatorState) -> None:
@@ -2695,6 +2748,25 @@ class DeterministicBattleSimulator:
 
         def record_enemy_attack(source: _EnemyState) -> None:
             enemy_unit_stat(source).attacks += 1
+            confinement = source.spec.confinement
+            if confinement is None or confinement.attacks <= 0 or not source.confined:
+                return
+            source.confinement_count += 1
+            if source.confinement_count < max(1, confinement.attacks - 1):
+                return
+            source.confined = False
+            if source.released_interval > 0:
+                source.interval = source.released_interval
+            if confinement.liberty_res > 0:
+                source.res = min(100.0, source.res + confinement.liberty_res)
+            if confinement.liberty_hp_regen > 0:
+                source.hp_regen += confinement.liberty_hp_regen
+            if confinement.liberty_def_penetrate > 0:
+                source.def_ignore_pct = min(
+                    1.0,
+                    source.def_ignore_pct + confinement.liberty_def_penetrate,
+                )
+            combat_events.add("enemy:liberty")
 
         def record_enemy_damage(source: _EnemyState, amount: float) -> None:
             if amount > 0:
@@ -3189,12 +3261,24 @@ class DeterministicBattleSimulator:
             enemy.defense = new_spec.defense
             enemy.res = new_spec.res
             enemy.speed = new_spec.speed
-            enemy.interval = max(0.05, new_spec.attack_interval)
+            (
+                enemy_confined,
+                enemy_confined_interval,
+                enemy_released_interval,
+            ) = _enemy_confinement_intervals(
+                new_spec,
+                max(0.05, new_spec.attack_interval),
+            )
+            enemy.interval = enemy_confined_interval if enemy_confined else enemy_released_interval
+            enemy.confined = enemy_confined
+            enemy.confinement_count = 0
+            enemy.released_interval = enemy_released_interval
+            enemy.hp_regen = 0.0
             enemy.base_atk = enemy.atk
             enemy.base_defense = enemy.defense
             enemy.base_res = enemy.res
             enemy.base_speed = enemy.speed
-            enemy.base_interval = enemy.interval
+            enemy.base_interval = enemy_released_interval
             enemy.base_max_hp = enemy.max_hp
             enemy.base_damage_taken_mult = 1.0
             enemy.damage_taken_mult = 1.0
@@ -3293,6 +3377,20 @@ class DeterministicBattleSimulator:
                                 time_s_state[0] + frame_seconds(explosion.debuff_duration),
                             )
                             combat_events.add("status:aspd-down")
+                if explosion.heal > 0:
+                    for ally in list(enemies):
+                        if ally is enemy or ally.hp <= 0:
+                            continue
+                        ally_tile = _current_tile(ally)
+                        if (
+                            math.hypot(
+                                ally_tile.row - tile.row,
+                                ally_tile.col - tile.col,
+                            )
+                            <= explosion.radius + 1e-9
+                        ):
+                            ally.hp = min(ally.max_hp, ally.hp + explosion.heal)
+                    combat_events.add("enemy:death-heal")
                 combat_events.add("enemy:death-explosion")
             if enemy in enemies and enemy.spec.death_spawns:
                 for spawn in enemy.spec.death_spawns:
@@ -5817,7 +5915,7 @@ class DeterministicBattleSimulator:
                     combat_events.add("talent:dodge-aspd")
                 counter_attack(target, enemy, time_s)
                 return
-            raw_attack = _enemy_attack_power(enemy, time_s)
+            raw_attack = _enemy_attack_power(enemy, time_s) * max(1, enemy.spec.normal_hits)
             headshot_triggered = False
             if not enemy.first_attack_used:
                 raw_attack *= enemy.first_attack_scale
@@ -6192,6 +6290,8 @@ class DeterministicBattleSimulator:
                     enemy.dot_damage = 0.0
                     enemy.dot_until = -1.0
                     enemy.dot_source = None
+                if enemy.hp_regen > 0 and enemy.hp > 0:
+                    enemy.hp = min(enemy.max_hp, enemy.hp + enemy.hp_regen * dt)
             for enemy in list(enemies):
                 enemy_aura = enemy.spec.aura
                 if enemy_aura is None or enemy.hp <= 0:
@@ -6228,6 +6328,52 @@ class DeterministicBattleSimulator:
                 ally.aura_dr = 0.0
                 ally.aura_regen_ratio = 0.0
                 ally.aura_element_gauge_resist = 0.0
+                ally.block_penalty = 0
+            for enemy in enemies:
+                enemy.aura_atk_mult = 1.0
+            living_tokens = [enemy for enemy in enemies if enemy.hp > 0 and enemy.spec.token_only]
+            ally_atk_sources = [
+                enemy
+                for enemy in enemies
+                if enemy.hp > 0 and enemy.spec.aura is not None and enemy.spec.aura.ally_atk_pct > 0
+            ]
+            for source in enemies:
+                enemy_aura = source.spec.aura
+                if enemy_aura is None or source.hp <= 0:
+                    continue
+                if enemy_aura.self_atk_per_token > 0:
+                    stacks = len(living_tokens)
+                    if enemy_aura.self_atk_max_tokens > 0:
+                        stacks = min(stacks, enemy_aura.self_atk_max_tokens)
+                    source.aura_atk_mult = max(
+                        source.aura_atk_mult,
+                        1.0 + enemy_aura.self_atk_per_token * stacks,
+                    )
+                if enemy_aura.block_penalty > 0:
+                    for ally in operators:
+                        if (
+                            math.hypot(
+                                ally.spec.position.row - source.row,
+                                ally.spec.position.col - source.col,
+                            )
+                            <= enemy_aura.radius + 1e-9
+                        ):
+                            ally.block_penalty = max(
+                                ally.block_penalty,
+                                enemy_aura.block_penalty,
+                            )
+                if enemy_aura.operator_aspd > 0:
+                    for ally in operators:
+                        ally.aura_aspd += enemy_aura.operator_aspd
+            if ally_atk_sources:
+                aura = ally_atk_sources[0].spec.aura
+                if aura is not None:
+                    stacks = len(ally_atk_sources)
+                    if aura.ally_atk_max_stacks > 0:
+                        stacks = min(stacks, aura.ally_atk_max_stacks)
+                    bonus = aura.ally_atk_pct * stacks
+                    for token in living_tokens:
+                        token.aura_atk_mult *= 1.0 + bonus
             for token in operators:
                 if not token.spec.is_token:
                     continue
@@ -7457,6 +7603,18 @@ class DeterministicBattleSimulator:
                                 skill_kit=skill_kit,
                                 talent=talent,
                                 visual=projectile_kind,
+                                turn_speed=(
+                                    skill.projectile_turn_speed
+                                    if active and skill is not None
+                                    else 0.0
+                                ),
+                                dir_row=float(target.row - operator.spec.position.row),
+                                dir_col=float(target.col - operator.spec.position.col),
+                                life_time=(
+                                    skill.projectile_life_time
+                                    if active and skill is not None
+                                    else 0.0
+                                ),
                             )
                         )
                         combat_events.add(f"projectile:operator:{projectile_kind}")
@@ -8129,6 +8287,14 @@ class DeterministicBattleSimulator:
             # Rates are display-only in the upstream loop; no state to settle here.
             # Projectiles: homing enemy shots move after allies act and settle on arrival.
             for operator_projectile in list(operator_projectiles):
+                operator_projectile.age += dt
+                if (
+                    operator_projectile.life_time > 0
+                    and operator_projectile.age > operator_projectile.life_time + 1e-9
+                ):
+                    operator_projectiles.remove(operator_projectile)
+                    combat_events.add("projectile:expire")
+                    continue
                 if operator_projectile.returning:
                     return_to = operator_projectile.return_to
                     if return_to is None or return_to not in operators:
@@ -8172,6 +8338,21 @@ class DeterministicBattleSimulator:
                 delta_col = tile.col - operator_projectile.col
                 distance = math.hypot(delta_row, delta_col)
                 step = operator_projectile.speed * dt
+                if operator_projectile.turn_speed > 0 and (
+                    operator_projectile.dir_row or operator_projectile.dir_col
+                ):
+                    dir_row, dir_col = _turn_toward(
+                        operator_projectile.dir_row,
+                        operator_projectile.dir_col,
+                        delta_row,
+                        delta_col,
+                        operator_projectile.turn_speed * dt,
+                    )
+                    operator_projectile.dir_row = dir_row
+                    operator_projectile.dir_col = dir_col
+                else:
+                    operator_projectile.dir_row = delta_row / distance if distance > 0 else 0.0
+                    operator_projectile.dir_col = delta_col / distance if distance > 0 else 0.0
                 if distance <= step:
                     operator_projectiles.remove(operator_projectile)
                     combat_events.add(f"projectile:impact:{operator_projectile.visual}")
@@ -8195,8 +8376,8 @@ class DeterministicBattleSimulator:
                             )
                         )
                 else:
-                    operator_projectile.row += delta_row / distance * step
-                    operator_projectile.col += delta_col / distance * step
+                    operator_projectile.row += operator_projectile.dir_row * step
+                    operator_projectile.col += operator_projectile.dir_col * step
             for projectile in list(projectiles):
                 shot_target: _OperatorState = projectile.target
                 if shot_target not in operators or shot_target.hp <= 0:

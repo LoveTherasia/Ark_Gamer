@@ -17,8 +17,11 @@ from .effects import (
     bond_global_effects,
     doc_bond_spec,
     enemy_attack_timing,
+    enemy_aura_effect,
     enemy_catalog_keys,
+    enemy_confinement_effect,
     enemy_death_effects,
+    enemy_normal_attack_profile,
     enemy_normal_element,
     enemy_skills,
     enemy_talent_effects,
@@ -348,6 +351,7 @@ def build_wave_scenario(
         unbalance_immune = any("unbalance" in name for name in immunity_names)
         scaled_atk = float(stats.get("atk") or 0) * scale["atk"]
         attack_windup, attack_rest = enemy_attack_timing(raw)
+        boom_interval, normal_hits = enemy_normal_attack_profile(raw)
         attack_element, attack_element_ratio = enemy_normal_element(raw)
         death_explosion, death_zone, death_spawns = enemy_death_effects(raw, attack=scaled_atk)
         talent_bb = (raw.get("talents") or {}).get("bb") or {}
@@ -380,9 +384,10 @@ def build_wave_scenario(
                 no_displace=no_displace,
                 unbalance_immune=unbalance_immune,
                 speed=float(stats.get("moveSpeed") or 1) * scale["speed"] * move_multiplier,
-                attack_interval=float(stats.get("bat") or 1.5),
+                attack_interval=boom_interval or float(stats.get("bat") or 1.5),
                 attack_windup=attack_windup,
                 attack_rest=attack_rest,
+                normal_hits=normal_hits,
                 attack_element=attack_element,
                 attack_element_ratio=attack_element_ratio,
                 range_radius=float(stats.get("rangeRadius") or 0),
@@ -400,6 +405,9 @@ def build_wave_scenario(
                 path=path,
                 skills=enemy_skills(raw),
                 talents=enemy_talent_effects(raw),
+                aura=enemy_aura_effect(raw),
+                token_only=bool(raw.get("tokenOnly")),
+                confinement=enemy_confinement_effect(raw),
                 death_explosion=death_explosion,
                 death_zone=death_zone,
                 death_spawns=death_spawns,
@@ -422,6 +430,7 @@ def build_wave_scenario(
             stats = raw.get("stats") or {}
             attack = float(stats.get("atk") or 0) * scale["atk"]
             attack_windup, attack_rest = enemy_attack_timing(raw)
+            boom_interval, normal_hits = enemy_normal_attack_profile(raw)
             attack_element, attack_element_ratio = enemy_normal_element(raw)
             explosion, zone, spawns = enemy_death_effects(raw, attack=attack)
             talent_bb = (raw.get("talents") or {}).get("bb") or {}
@@ -450,9 +459,10 @@ def build_wave_scenario(
                     int(talent_bb.get("buff_to_blocker.max_valid_stack_cnt") or 0),
                 ),
                 speed=float(stats.get("moveSpeed") or 1) * scale["speed"] * move_multiplier,
-                attack_interval=float(stats.get("bat") or 1.5),
+                attack_interval=boom_interval or float(stats.get("bat") or 1.5),
                 attack_windup=attack_windup,
                 attack_rest=attack_rest,
+                normal_hits=normal_hits,
                 attack_element=attack_element,
                 attack_element_ratio=attack_element_ratio,
                 apply_way=str(raw.get("applyWay") or "MELEE").upper(),
@@ -460,6 +470,9 @@ def build_wave_scenario(
                 path=paths[0],
                 skills=enemy_skills(raw),
                 talents=enemy_talent_effects(raw),
+                aura=enemy_aura_effect(raw),
+                token_only=bool(raw.get("tokenOnly")),
+                confinement=enemy_confinement_effect(raw),
                 death_explosion=explosion,
                 death_zone=zone,
                 death_spawns=spawns,

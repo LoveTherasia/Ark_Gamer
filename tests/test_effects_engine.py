@@ -18,6 +18,7 @@ from ark_gamer.simulator.scenario import (
     SimDocBond,
     SimEffect,
     SimEnemy,
+    SimEnemyConfinement,
     SimEnemyDeathSpawn,
     SimEnemySkill,
     SimOperator,
@@ -245,11 +246,15 @@ def test_skill_parser_reads_projectile_speed_fields() -> None:
             "duration": 10,
             "bb": {
                 "attack@projectile_move_speed": 1.0,
+                "attack@projectile_turn_speed": 5.0,
+                "projectile_life_time": 3.5,
                 "projectile_move_scale": 0.05,
             },
         }
     )
     assert skill.projectile_speed == 1.0
+    assert skill.projectile_turn_speed == 5.0
+    assert skill.projectile_life_time == 3.5
     assert skill.enemy_projectile_scale == 0.05
 
 
@@ -619,6 +624,179 @@ def test_skill_record_splits_percent_and_flat_stats() -> None:
     assert flat.def_pct == 0.0
     assert flat.hp_flat == 5000
     assert flat.hp_pct == 0.0
+
+
+def test_boom_cycle_hits_and_death_heal() -> None:
+    from ark_gamer.simulator.effects import (
+        enemy_death_effects,
+        enemy_normal_attack_profile,
+    )
+
+    interval, hits = enemy_normal_attack_profile(
+        {
+            "talents": {
+                "bb": {
+                    "Boom.attack@times": 3,
+                    "Boom.attack@cooldown": 4,
+                    "Boom.attack@attack_cd": 3,
+                }
+            }
+        }
+    )
+    assert interval == 7
+    assert hits == 3
+    assert enemy_normal_attack_profile({"talents": {"bb": {}}}) == (0.0, 1)
+
+    explosion, _zone, _spawns = enemy_death_effects(
+        {
+            "talents": {
+                "bb": {
+                    "Boom.projectile_range": 1.2,
+                    "Boom.heal_scale": 5,
+                }
+            }
+        },
+        attack=300,
+    )
+    assert explosion is not None
+    assert explosion.radius == 1.2
+    assert explosion.heal == 1500
+    assert explosion.damage == 0
+
+
+def test_enemy_confinement_effect_parses_prisoner_states() -> None:
+    from ark_gamer.simulator.effects import enemy_confinement_effect
+
+    confinement = enemy_confinement_effect(
+        {
+            "talents": {
+                "bb": {
+                    "confinement.times": 4,
+                    "confinement.attack_speed": -50,
+                    "confinement.def": 300,
+                    "liberty.atk": 0.5,
+                    "liberty.magic_resistance": 40,
+                    "liberty.hp_recovery_per_sec": 150,
+                    "liberty.def_penetrate": 0.8,
+                    "confinement.max_stack_cnt": -1,
+                }
+            }
+        }
+    )
+    assert confinement is not None
+    assert confinement.attacks == 4
+    assert confinement.attack_speed == -50
+    assert confinement.defense == 300
+    assert confinement.liberty_atk == 0.5
+    assert confinement.liberty_res == 40
+    assert confinement.liberty_hp_regen == 150
+    assert confinement.liberty_def_penetrate == 0.8
+    assert enemy_confinement_effect({"talents": {"bb": {"atk": 10}}}) is None
+
+
+def test_confinement_interval_and_release_bonuses() -> None:
+    from ark_gamer.simulator.deterministic import (
+        _enemy_attack_power,
+        _enemy_defense,
+        _make_enemy_state,
+    )
+
+    enemy = _enemy(hp=100)
+    enemy.atk = 100
+    enemy.defense = 100
+    enemy.attack_interval = 1.0
+    enemy.confinement = SimEnemyConfinement(
+        attacks=4,
+        attack_speed=-50,
+        defense=300,
+        liberty_atk=0.5,
+    )
+    state = _make_enemy_state(enemy, 0.0)
+    assert state.confined is True
+    assert state.interval == 2.0
+    assert state.released_interval == 1.0
+    assert _enemy_defense(state, 0.0) == 400
+    assert _enemy_attack_power(state, 0.0) == 100
+    state.confined = False
+    assert _enemy_defense(state, 0.0) == 100
+    assert _enemy_attack_power(state, 0.0) == 150
+
+
+def test_enemy_aura_effect_parses_generic_auras() -> None:
+    from ark_gamer.simulator.effects import enemy_aura_effect
+
+    block_aura = enemy_aura_effect(
+        {"talents": {"bb": {"Aura.range_radius": 1.8, "Aura.block_cnt": -1}}}
+    )
+    assert block_aura is not None
+    assert block_aura.radius == 1.8
+    assert block_aura.block_penalty == 1
+
+    self_aura = enemy_aura_effect(
+        {"talents": {"bb": {"aura.atk": 0.15, "aura.max_valid_stack_cnt": 6}}}
+    )
+    assert self_aura is not None
+    assert self_aura.self_atk_per_token == 0.15
+    assert self_aura.self_atk_max_tokens == 6
+
+    ally_aura = enemy_aura_effect(
+        {
+            "talents": {
+                "bb": {
+                    "aura.enemy_dsuply_t[attr_buff].atk": 0.1,
+                    "aura.enemy_dsuply_t[attr_buff].max_valid_stack_cnt": 5,
+                }
+            }
+        }
+    )
+    assert ally_aura is not None
+    assert ally_aura.ally_atk_pct == 0.1
+    assert ally_aura.ally_atk_max_stacks == 5
+
+    aspd_aura = enemy_aura_effect(
+        {
+            "talents": {
+                "bb": {
+                    "Aura.base_attack_speed": 20,
+                    "Aura.attack_speed_per_stack": 0,
+                }
+            }
+        }
+    )
+    assert aspd_aura is not None
+    assert aspd_aura.operator_aspd == 20
+
+    assert enemy_aura_effect({"talents": {"bb": {"atk": 10}}}) is None
+
+
+def test_aura_block_penalty_reduces_effective_block() -> None:
+    from ark_gamer.simulator.deterministic import (
+        _effective_block,
+        _make_operator_state,
+    )
+
+    operator = _operator()
+    operator.block = 2
+    state = _make_operator_state(operator)
+    assert _effective_block(state) == 2
+    state.block_penalty = 1
+    assert _effective_block(state) == 1
+    state.block_penalty = 3
+    assert _effective_block(state) == 0
+
+
+def test_aura_attack_multiplier_scales_enemy_power() -> None:
+    from ark_gamer.simulator.deterministic import (
+        _enemy_attack_power,
+        _make_enemy_state,
+    )
+
+    enemy = _enemy(hp=100)
+    enemy.atk = 100
+    state = _make_enemy_state(enemy, 0.0)
+    assert _enemy_attack_power(state, 0.0) == 100
+    state.aura_atk_mult = 1.5
+    assert _enemy_attack_power(state, 0.0) == 150
 
 
 def test_blocker_bonus_increases_effective_block() -> None:

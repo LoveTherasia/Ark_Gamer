@@ -115,6 +115,8 @@ SUPPORTED_OPERATOR_KEYS = {
     "element_multiplier",
     "arcane_step_interval",
     "attack@projectile_move_speed",
+    "attack@projectile_turn_speed",
+    "projectile_life_time",
     "projectile_move_scale",
     "damage_scale_cold",
     "damage_scale_freeze",
@@ -398,10 +400,30 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
             continue
         talents = enemy.get("talents") or {}
         for key, value in _numeric_entries(talents.get("bb")):
-            if key.startswith(("DeadSpawn.", "PollutedDie.")) or key in {
+            is_aura_buff = key in {
+                "Aura.block_cnt",
+                "Aura.base_attack_speed",
+                "Aura.attack_speed_per_stack",
+                "aura.atk",
+                "aura.max_valid_stack_cnt",
+            } or (key.startswith("aura.") and key.endswith(("].atk", "].max_valid_stack_cnt")))
+            is_death_buff = key.startswith(("DeadSpawn.", "PollutedDie.")) or key in {
                 "BlockMcreep.block_mcreep_cnt",
                 "buff_to_blocker.block_cnt",
                 "buff_to_blocker.max_valid_stack_cnt",
+                "confinement.times",
+                "confinement.attack_speed",
+                "confinement.def",
+                "confinement.max_stack_cnt",
+                "confinement.max_valid_stack_cnt",
+                "liberty.atk",
+                "liberty.magic_resistance",
+                "liberty.hp_recovery_per_sec",
+                "liberty.def_penetrate",
+                "Boom.heal_scale",
+                "Boom.projectile_range",
+                "Boom.attack@cooldown",
+                "Boom.attack@attack_cd",
                 "deathrattle.delay",
                 "deathrattle.cnt",
                 "deathrattle.offset_bound",
@@ -409,7 +431,8 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 "DeadBoom.attack_speed",
                 "DeadBoom.attack_speed_add",
                 "DeadBoom.duration",
-            }:
+            }
+            if is_aura_buff or is_death_buff:
                 add("enemy.talent", key, value, _classify_enemy, "supported")
             elif key.startswith(("deathrattle.", "Attack.")) or key.startswith("DeadBoom."):
                 add("enemy.talent", key, value, _classify_enemy, "partial")
@@ -424,10 +447,9 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
     rows: list[KeyCount] = []
     for key, count in counts.items():
         status = _combine_status(statuses[key])
-        if status == "unsupported":
-            triaged = effect_triage(key)
-            if triaged is not None:
-                status = triaged
+        triaged = effect_triage(key)
+        if triaged is not None and (status == "unsupported" or triaged == "not_applicable"):
+            status = triaged
         rows.append(KeyCount(key=key, count=count, status=status))
     rows.sort(key=lambda row: (-row.count, row.key))
 

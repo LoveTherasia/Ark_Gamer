@@ -81,6 +81,8 @@ class SimSkill(SchemaModel):
     element_burst_duration: float = Field(default=0.0, ge=0)
     extra_element_damage_scale: float = Field(default=0.0, ge=0)
     projectile_speed: float = Field(default=0.0, ge=0)
+    projectile_turn_speed: float = Field(default=0.0, ge=0)
+    projectile_life_time: float = Field(default=0.0, ge=0)
     enemy_projectile_scale: float = Field(default=1.0, ge=0)
     element_heal_ratio: float = Field(default=0.0, ge=0)
     element_heal_scale: float = Field(default=1.0, ge=0)
@@ -578,6 +580,7 @@ class SimEnemyRebirth(SchemaModel):
 class SimEnemyDeathExplosion(SchemaModel):
     radius: float = Field(default=1.0, gt=0)
     damage: float = Field(default=0.0, ge=0)
+    heal: float = Field(default=0.0, ge=0)
     damage_type: str = "arts"
     cold: float = Field(default=0.0, ge=0)
     freeze: float = Field(default=0.0, ge=0)
@@ -603,6 +606,22 @@ class SimEnemyDeathZone(SchemaModel):
     damage_type: str = "true"
 
 
+class SimEnemyConfinement(SchemaModel):
+    """Initial confinement state that flips after N attacks.
+
+    Prisoners start confined (lower attack speed, sometimes extra defense) and
+    switch to a released state before their ``attacks``-th attack.
+    """
+
+    attacks: int = Field(default=0, ge=0)
+    attack_speed: float = 0.0
+    defense: float = Field(default=0.0, ge=0)
+    liberty_atk: float = 0.0
+    liberty_res: float = Field(default=0.0, ge=0)
+    liberty_hp_regen: float = Field(default=0.0, ge=0)
+    liberty_def_penetrate: float = Field(default=0.0, ge=0, le=1)
+
+
 class SimEnemyAura(SchemaModel):
     radius: float = Field(default=1.0, gt=0)
     damage_per_sec: float = Field(default=0.0, ge=0)
@@ -610,6 +629,21 @@ class SimEnemyAura(SchemaModel):
     interval: float = Field(default=0.5, gt=0)
     affects_flying: bool = True
     affects_stealth: bool = True
+    # ``Aura.block_cnt`` (negative) reduces the block capacity of operators
+    # inside ``radius``; the same aura does not stack with itself.
+    block_penalty: int = Field(default=0, ge=0)
+    # ``Aura.base_attack_speed`` / ``Aura.attack_speed_per_stack`` grant an
+    # attack-speed bonus to the owner's side.  These tokens are player-owned
+    # summons, so the bonus is applied to every deployed operator.
+    operator_aspd: float = 0.0
+    # ``aura.atk`` / ``aura.max_valid_stack_cnt``: the source gains ATK per
+    # living summon (``token_only`` enemies).
+    self_atk_per_token: float = Field(default=0.0, ge=0)
+    self_atk_max_tokens: int = Field(default=0, ge=0)
+    # ``aura.<group>[attr_buff].atk``: summons gain ATK; the number of aura
+    # sources is capped by the matching ``max_valid_stack_cnt``.
+    ally_atk_pct: float = Field(default=0.0, ge=0)
+    ally_atk_max_stacks: int = Field(default=0, ge=0)
 
 
 class SimEnemyTeleport(SchemaModel):
@@ -647,6 +681,9 @@ class SimEnemy(SchemaModel):
     block_weight: int = Field(default=1, ge=0)
     blocker_block_bonus: int = Field(default=0, ge=0)
     blocker_block_bonus_max: int = Field(default=0, ge=0)
+    token_only: bool = False
+    confinement: SimEnemyConfinement | None = None
+    normal_hits: int = Field(default=1, ge=1)
     unblockable: bool = False
     untargetable: bool = False
     static_body: bool = False

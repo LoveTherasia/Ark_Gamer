@@ -20,8 +20,11 @@ from .effects import (
     bond_global_effects,
     doc_bond_spec,
     enemy_attack_timing,
+    enemy_aura_effect,
     enemy_catalog_keys,
+    enemy_confinement_effect,
     enemy_death_effects,
+    enemy_normal_attack_profile,
     enemy_normal_element,
     enemy_skills,
     enemy_talent_effects,
@@ -548,6 +551,7 @@ def build_scenario_from_observation(
             enemy_record, attack=atk_value
         )
         talent_bb = (enemy_record.get("talents") or {}).get("bb") or {}
+        boom_interval, normal_hits = enemy_normal_attack_profile(enemy_record)
         enemies.append(
             SimEnemy(
                 enemy_id=enemy_key,
@@ -584,9 +588,10 @@ def build_scenario_from_observation(
                     "unbalance" in name for name in _immunity_names(enemy_record, stats)
                 ),
                 speed=float(preview.get("speed") or stats.get("moveSpeed") or 1),
-                attack_interval=float(stats.get("bat") or 1.5),
+                attack_interval=boom_interval or float(stats.get("bat") or 1.5),
                 attack_windup=enemy_attack_timing(enemy_record)[0],
                 attack_rest=enemy_attack_timing(enemy_record)[1],
+                normal_hits=normal_hits,
                 attack_element=enemy_normal_element(enemy_record)[0],
                 attack_element_ratio=enemy_normal_element(enemy_record)[1],
                 range_radius=float(preview.get("range_radius") or stats.get("rangeRadius") or 0),
@@ -606,6 +611,9 @@ def build_scenario_from_observation(
                 path=path,
                 skills=enemy_skills(enemy_record),
                 talents=enemy_talent_effects(enemy_record),
+                aura=enemy_aura_effect(enemy_record),
+                token_only=bool(enemy_record.get("tokenOnly")),
+                confinement=enemy_confinement_effect(enemy_record),
                 death_explosion=death_explosion,
                 death_zone=death_zone,
                 death_spawns=death_spawns,
@@ -633,6 +641,7 @@ def build_scenario_from_observation(
             attack = float(stats.get("atk") or 0)
             explosion, zone, spawns = enemy_death_effects(record, attack=attack)
             talent_bb = (record.get("talents") or {}).get("bb") or {}
+            boom_interval, normal_hits = enemy_normal_attack_profile(record)
             catalog[key] = SimEnemy(
                 enemy_id=key,
                 name=str(record.get("name") or key),
@@ -657,12 +666,16 @@ def build_scenario_from_observation(
                     int(talent_bb.get("buff_to_blocker.max_valid_stack_cnt") or 0),
                 ),
                 speed=float(stats.get("moveSpeed") or 1),
-                attack_interval=float(stats.get("bat") or 1.5),
+                attack_interval=boom_interval or float(stats.get("bat") or 1.5),
+                normal_hits=normal_hits,
                 apply_way=str(record.get("applyWay") or "MELEE").upper(),
                 damage_type=str(stats.get("dmgType") or "phys"),
                 path=list(enemies[0].path),
                 skills=enemy_skills(record),
                 talents=enemy_talent_effects(record),
+                aura=enemy_aura_effect(record),
+                token_only=bool(record.get("tokenOnly")),
+                confinement=enemy_confinement_effect(record),
                 death_explosion=explosion,
                 death_zone=zone,
                 death_spawns=spawns,
