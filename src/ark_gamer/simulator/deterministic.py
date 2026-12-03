@@ -2126,9 +2126,19 @@ def _consume_skill(state: _OperatorState) -> None:
         state.sp = skill.sp_cost
 
 
+def _effective_block(state: _OperatorState) -> int:
+    """Block capacity including ``buff_to_blocker`` stacks from held enemies."""
+
+    bonus = sum(max(0, enemy.spec.blocker_block_bonus) for enemy in state.blocked)
+    cap = max((enemy.spec.blocker_block_bonus_max for enemy in state.blocked), default=0)
+    if cap > 0:
+        bonus = min(bonus, cap)
+    return max(0, state.block + bonus)
+
+
 def _release_excess_blocked(state: _OperatorState) -> None:
     used = sum(max(1, enemy.spec.block_weight) for enemy in state.blocked)
-    while state.blocked and used > max(0, state.block):
+    while state.blocked and used > max(0, _effective_block(state)):
         enemy = state.blocked.pop()
         used -= max(1, enemy.spec.block_weight)
         enemy.blocked_by = None
@@ -6872,7 +6882,7 @@ class DeterministicBattleSimulator:
                 if not _enemy_keeps_block(enemy, time_s):
                     continue
                 for operator in operators:
-                    if operator.hp <= 0 or operator.block <= 0:
+                    if operator.hp <= 0 or _effective_block(operator) <= 0:
                         continue
                     if enemy.spec.flying and not operator.spec.block_fly:
                         continue
@@ -6890,7 +6900,7 @@ class DeterministicBattleSimulator:
                     ):
                         continue
                     used = sum(max(1, held.spec.block_weight) for held in operator.blocked)
-                    if used + max(1, enemy.spec.block_weight) > operator.block:
+                    if used + max(1, enemy.spec.block_weight) > _effective_block(operator):
                         continue
                     enemy.blocked_by = operator
                     operator.blocked.append(enemy)
@@ -7379,7 +7389,7 @@ class DeterministicBattleSimulator:
                 if operator.spec.hit_all_blocked or (
                     skill_kit is not None and skill_kit.hit_all_blocked
                 ):
-                    max_targets = max(max_targets, operator.block)
+                    max_targets = max(max_targets, _effective_block(operator))
                 if operator.spec.range_aoe:
                     selected = list(targets)
                 else:

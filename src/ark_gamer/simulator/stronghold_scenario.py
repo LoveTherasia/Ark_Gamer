@@ -547,6 +547,7 @@ def build_scenario_from_observation(
         death_explosion, death_zone, death_spawns = enemy_death_effects(
             enemy_record, attack=atk_value
         )
+        talent_bb = (enemy_record.get("talents") or {}).get("bb") or {}
         enemies.append(
             SimEnemy(
                 enemy_id=enemy_key,
@@ -558,7 +559,20 @@ def build_scenario_from_observation(
                 res=float(preview.get("res") or stats.get("res") or 0),
                 element_res=float(preview.get("element_res") or stats.get("elementDmgRes") or 0),
                 weight=max(0, int(stats.get("massLevel") or 0)),
-                block_weight=max(1, int(stats.get("blockCnt") or 1)),
+                block_weight=max(
+                    1,
+                    int(
+                        talent_bb.get("BlockMcreep.block_mcreep_cnt") or stats.get("blockCnt") or 1
+                    ),
+                ),
+                blocker_block_bonus=max(
+                    0,
+                    int(talent_bb.get("buff_to_blocker.block_cnt") or 0),
+                ),
+                blocker_block_bonus_max=max(
+                    0,
+                    int(talent_bb.get("buff_to_blocker.max_valid_stack_cnt") or 0),
+                ),
                 unblockable=any(
                     "unblockable" in name for name in _immunity_names(enemy_record, stats)
                 ),
@@ -618,6 +632,7 @@ def build_scenario_from_observation(
             stats = record.get("stats") or {}
             attack = float(stats.get("atk") or 0)
             explosion, zone, spawns = enemy_death_effects(record, attack=attack)
+            talent_bb = (record.get("talents") or {}).get("bb") or {}
             catalog[key] = SimEnemy(
                 enemy_id=key,
                 name=str(record.get("name") or key),
@@ -627,6 +642,20 @@ def build_scenario_from_observation(
                 defense=float(stats.get("def") or 0),
                 res=float(stats.get("res") or 0),
                 element_res=float(stats.get("elementDmgRes") or 0),
+                block_weight=max(
+                    1,
+                    int(
+                        talent_bb.get("BlockMcreep.block_mcreep_cnt") or stats.get("blockCnt") or 1
+                    ),
+                ),
+                blocker_block_bonus=max(
+                    0,
+                    int(talent_bb.get("buff_to_blocker.block_cnt") or 0),
+                ),
+                blocker_block_bonus_max=max(
+                    0,
+                    int(talent_bb.get("buff_to_blocker.max_valid_stack_cnt") or 0),
+                ),
                 speed=float(stats.get("moveSpeed") or 1),
                 attack_interval=float(stats.get("bat") or 1.5),
                 apply_way=str(record.get("applyWay") or "MELEE").upper(),

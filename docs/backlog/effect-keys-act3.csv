@@ -43,7 +43,6 @@ unsupported,token_cost_modify,4,chess.skill
 unsupported,trig_cnt,4,chess.skill;chess.talent
 unsupported,value2,4,chess.skill;chess.talent
 unsupported,1.regenerate_duration,3,enemy.talent
-unsupported,BlockMcreep.block_mcreep_cnt,3,enemy.talent
 unsupported,BlockMcreep.range_radius_add,3,enemy.talent
 unsupported,add_count,3,band;chess.talent
 unsupported,aura.enemy_talent_disabled,3,enemy.talent
@@ -490,8 +489,6 @@ partial,atk_step,4,chess.skill;enemy.skill
 partial,attack@atk_scale_2,4,chess.trait
 partial,attack@magic_atk_scale,4,chess.skill
 partial,attack@projectile_delay_time,4,chess.skill
-partial,buff_to_blocker.block_cnt,4,enemy.talent
-partial,buff_to_blocker.max_valid_stack_cnt,4,enemy.talent
 partial,damage_resistance_scale,4,chess.skill
 partial,delta,4,band;item
 partial,max_count,4,band;chess.talent

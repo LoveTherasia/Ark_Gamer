@@ -621,6 +621,25 @@ def test_skill_record_splits_percent_and_flat_stats() -> None:
     assert flat.hp_pct == 0.0
 
 
+def test_blocker_bonus_increases_effective_block() -> None:
+    from ark_gamer.simulator.deterministic import (
+        _effective_block,
+        _make_enemy_state,
+        _make_operator_state,
+    )
+
+    operator = _operator()
+    operator.block = 1
+    state = _make_operator_state(operator)
+    enemy = _enemy(hp=100)
+    enemy.blocker_block_bonus = 1
+    enemy.blocker_block_bonus_max = 6
+    enemy_state = _make_enemy_state(enemy, 0.0)
+    enemy_state.blocked_by = state
+    state.blocked.append(enemy_state)
+    assert _effective_block(state) == 2
+
+
 def test_enemy_first_attack_and_headshot_talents() -> None:
     from ark_gamer.simulator.deterministic import _make_enemy_state
 

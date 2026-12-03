@@ -350,6 +350,16 @@ def build_wave_scenario(
         attack_windup, attack_rest = enemy_attack_timing(raw)
         attack_element, attack_element_ratio = enemy_normal_element(raw)
         death_explosion, death_zone, death_spawns = enemy_death_effects(raw, attack=scaled_atk)
+        talent_bb = (raw.get("talents") or {}).get("bb") or {}
+        block_weight = max(
+            1,
+            int(talent_bb.get("BlockMcreep.block_mcreep_cnt") or stats.get("blockCnt") or 1),
+        )
+        blocker_block_bonus = max(0, int(talent_bb.get("buff_to_blocker.block_cnt") or 0))
+        blocker_block_bonus_max = max(
+            0,
+            int(talent_bb.get("buff_to_blocker.max_valid_stack_cnt") or 0),
+        )
         enemies.append(
             SimEnemy(
                 enemy_id=key,
@@ -362,7 +372,9 @@ def build_wave_scenario(
                 res=float(stats.get("res") or 0),
                 element_res=float(stats.get("elementDmgRes") or 0),
                 weight=max(0, int(stats.get("massLevel") or 0)),
-                block_weight=max(1, int(stats.get("blockCnt") or 1)),
+                block_weight=block_weight,
+                blocker_block_bonus=blocker_block_bonus,
+                blocker_block_bonus_max=blocker_block_bonus_max,
                 unblockable=any("unblockable" in name for name in immunity_names),
                 static_body=bool(raw.get("staticBody")),
                 no_displace=no_displace,
@@ -412,6 +424,7 @@ def build_wave_scenario(
             attack_windup, attack_rest = enemy_attack_timing(raw)
             attack_element, attack_element_ratio = enemy_normal_element(raw)
             explosion, zone, spawns = enemy_death_effects(raw, attack=attack)
+            talent_bb = (raw.get("talents") or {}).get("bb") or {}
             catalog[key] = SimEnemy(
                 enemy_id=key,
                 name=str(raw.get("name") or key),
@@ -422,6 +435,20 @@ def build_wave_scenario(
                 defense=float(stats.get("def") or 0),
                 res=float(stats.get("res") or 0),
                 element_res=float(stats.get("elementDmgRes") or 0),
+                block_weight=max(
+                    1,
+                    int(
+                        talent_bb.get("BlockMcreep.block_mcreep_cnt") or stats.get("blockCnt") or 1
+                    ),
+                ),
+                blocker_block_bonus=max(
+                    0,
+                    int(talent_bb.get("buff_to_blocker.block_cnt") or 0),
+                ),
+                blocker_block_bonus_max=max(
+                    0,
+                    int(talent_bb.get("buff_to_blocker.max_valid_stack_cnt") or 0),
+                ),
                 speed=float(stats.get("moveSpeed") or 1) * scale["speed"] * move_multiplier,
                 attack_interval=float(stats.get("bat") or 1.5),
                 attack_windup=attack_windup,

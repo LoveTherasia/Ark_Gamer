@@ -97,6 +97,7 @@
 - 角色 kit 移植：灵知寒冷/冻结增伤、佩佩主目标眩晕已接入；剩余高阶角色专属分支继续逐角色处理。
 - 通用敌人机制：`deathrattle` / `Attack` 死亡替换、`deathrattle.offset_bound` 生成偏移、`boom.atk_scale` 死亡爆炸与寒冷/冻结、`DeadBoom` 攻速 debuff、`FirstAttack` / `shotbuff` 首次攻击与爆头、`Bleeding` 命中 DoT、`PollutedDie` 死亡污染区域已接入。
 - 通用弹道：`attack@projectile_move_speed` 覆盖干员弹速，`projectile_move_scale` 缩放敌方弹速。
+- 通用阻挡：`BlockMcreep.block_mcreep_cnt` 作为敌人阻挡权重，`buff_to_blocker.block_cnt/max_valid_stack_cnt` 提升阻挡者有效阻挡数。
 - 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
 
 ### Verified
@@ -105,7 +106,7 @@
 - 技能/天赋矩阵 5/5 在容差内，3/5 伤害完全一致；总绝对伤害误差 1114.0。
 - 装备/盟约矩阵 7/7 在容差内，4/7 伤害完全一致；总绝对伤害误差 3460.4。
 - 敌人特殊技能首轮：`BornBugs` 召唤与枯朽之种自爆、`stuncombat` 第 N 次普攻眩晕、眩晕后补攻击修复、`CrossAttack`、`boomb`、远程停步、元素附着、`DeathEye`、`Cannon`、`PollutedRangedAtk` 已接入；整体攻击序列仍有差距。
-- 测试增至 436 项（安装上游数据后）。
+- 测试增至 437 项（安装上游数据后）。
 
 ## [0.3.1] - 2026-11-22
 

@@ -645,6 +645,8 @@ class SimEnemy(SchemaModel):
     damage_reductions: list[SimDamageReduction] = Field(default_factory=list)
     weight: int = Field(default=0, ge=0)
     block_weight: int = Field(default=1, ge=0)
+    blocker_block_bonus: int = Field(default=0, ge=0)
+    blocker_block_bonus_max: int = Field(default=0, ge=0)
     unblockable: bool = False
     untargetable: bool = False
     static_body: bool = False

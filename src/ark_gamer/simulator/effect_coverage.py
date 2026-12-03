@@ -399,6 +399,9 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
         talents = enemy.get("talents") or {}
         for key, value in _numeric_entries(talents.get("bb")):
             if key.startswith(("DeadSpawn.", "PollutedDie.")) or key in {
+                "BlockMcreep.block_mcreep_cnt",
+                "buff_to_blocker.block_cnt",
+                "buff_to_blocker.max_valid_stack_cnt",
                 "deathrattle.delay",
                 "deathrattle.cnt",
                 "deathrattle.offset_bound",
