@@ -240,6 +240,9 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
   由现有 enemy-summon 流程生成；`tests/test_enemy_special_skills.py` 覆盖。
 - 敌人技能攻击计数：按上游 `helpers.js nthOf(spCost) = spCost + 1`，
   `spCost` 为 N 的技能在第 N+1 次攻击触发，而不是第 N 次。
+- 修复眩晕结束后的「补攻击爆发」：干员的 `next_attack` 若已过期，现在只攻击
+  一次并从当前时间重新计时；此前会在 0.2 秒内连发 6 次（粉碎攻坚手场景从
+  54 次攻击降到 35 次）。`tests/test_enemy_special_skills.py` 锁定该行为。
 - 已有的通用技能仍可用：`PowerAttack` 的 `atk_scale`、`stuncombat` /
   `CrossAttack` 的眩晕、`boomb` 的移速字段、死亡爆炸/分裂数据。
 
@@ -256,7 +259,7 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 ## 10. 测试基线
 
 ```text
-pytest: 401 passed
+pytest: 402 passed
 ruff check: All checks passed
 ruff format --check: 203 files already formatted
 ```

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -95,3 +96,49 @@ def test_bornbugs_spawns_three_children() -> None:
     result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7, hooks=bus)
     assert spawned >= 4  # the parent + 3 枯朽之种
     assert "enemy-skill:BornBugs" in result.applied_effects
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_stun_does_not_cause_a_catch_up_attack_burst() -> None:
+    """After a stun ends the unit fires once, then resumes its interval."""
+
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1045_hammer"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1045_hammer", name="粉碎攻坚手")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.attack_windup = float(((raw.get("attackAnim") or {}).get("hit")) or 0)
+    enemy.skills = enemy_skills(raw)
+    scenario = SimScenario(
+        scenario_id="stun-burst",
+        life=28,
+        max_time_s=30,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[enemy],
+    )
+    bus = HookBus()
+    now = [0.0]
+    attacks: list[float] = []
+
+    def on_tick(event) -> None:
+        now[0] = float(event.get("time") or 0.0)
+
+    def on_attack(event) -> None:
+        source = event.get("source")
+        if getattr(getattr(source, "spec", None), "operator_id", None) == "op":
+            attacks.append(now[0])
+
+    bus.on("tick", on_tick)
+    bus.on("before_attack", on_attack)
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7, hooks=bus)
+    assert "status:stun" in result.applied_effects
+    assert len(attacks) > 1
+    gaps = [b - a for a, b in pairwise(attacks)]
+    assert min(gaps) >= 0.5

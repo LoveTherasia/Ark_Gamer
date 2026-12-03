@@ -5967,7 +5967,9 @@ class DeterministicBattleSimulator:
                             operator.ammo_remaining -= 1
                         if operator.burst_pending:
                             operator.burst_pending = False
-                        operator.next_attack += frame_seconds(_current_interval(operator, time_s))
+                        operator.next_attack = max(operator.next_attack, time_s) + frame_seconds(
+                            _current_interval(operator, time_s)
+                        )
                         continue
                     for target in selected:
                         for _ in range(hit_times):
@@ -6474,7 +6476,12 @@ class DeterministicBattleSimulator:
                     operator.token_attack_count += 1
                     if operator.token_attack_count % operator.token_split_every == 0:
                         spawn_token_clone(operator, time_s)
-                operator.next_attack += frame_seconds(_current_interval(operator, time_s))
+                # If the unit was stunned (or otherwise idle) past its scheduled
+                # attack, fire once and restart the interval from now — never a
+                # burst of catch-up attacks.
+                operator.next_attack = max(operator.next_attack, time_s) + frame_seconds(
+                    _current_interval(operator, time_s)
+                )
 
             for operator in list(operators):
                 if operator.hp <= 0:
