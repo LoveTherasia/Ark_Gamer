@@ -528,9 +528,6 @@ partial,Aura.range_radius,2,enemy.talent
 partial,Bleeding.attack@duration,2,enemy.talent
 partial,Bleeding.hp_ratio,2,enemy.talent
 partial,Bleeding.interval,2,enemy.talent
-partial,DeadBoom.attack_speed,2,enemy.talent
-partial,DeadBoom.attack_speed_add,2,enemy.talent
-partial,DeadBoom.duration,2,enemy.talent
 partial,DeadBoom.interval,2,enemy.talent
 partial,Empty.attack@chuang_atk_scale,2,enemy.talent
 partial,Empty.sp,2,enemy.talent

@@ -33,7 +33,7 @@
 - ✅ PRTS 0.3.3 核对：同赛季存档 + 技能表 + 敌人表；638 条技能数值 0 差异，10/10 领袖血池一致，249 个敌人仅 2 项 `massLevel` 待确认。
 - ✅ 版本化数据读取：默认 `act3autochess@V3_1`（0.4.0 / 规程），保留 `act2autochess@V2_2`（0.3.3）历史基线；`data versions` / `data check-update` 可检查本地与官方赛季。
 - ✅ 官方出怪生成器：Python 实现 match seed → setup → schedule → pick → 占位符替换，act2/act3 各 15 回合与 JS 对拍一致。
-- ✅ P0 战斗机制：22/24 完成。30Hz 完整帧顺序、Hook Bus、四类伤害与限伤/生命流失、地形与部署合法性、多地图寻路、敌人远程弹道/前摇/channel、完整索敌、阻挡与释放、重量与推拉、SP/技能触发/runtime kind、62 个子职业、141 个干员 kit 与 smoke；剩余 DATA-01 blackboard 长尾（partial）与 DATA-02 敌人技能（partial，SIM-26/27/28 已完成）。
+- ✅ P0 战斗机制：22/24 完成。30Hz 完整帧顺序、Hook Bus、四类伤害与限伤/生命流失、地形与部署合法性、多地图寻路、敌人远程弹道/前摇/channel、完整索敌、阻挡与释放、重量与推拉、SP/技能触发/runtime kind、62 个子职业、141 个干员 kit 与 smoke；DATA-02 敌人技能已完成，剩余 DATA-01 blackboard 长尾（partial）。
 - ✅ P1 全部完成（24/24）：SIM-05 地图装置、SIM-08 可选中、SIM-10 穿透/暴击/闪避/格挡、SIM-11 护盾/伤判链、SIM-12 治疗/孤立、SIM-14 状态叠加、SIM-15 元素 gauge、SIM-19 技能结束、SIM-22 Token、SIM-25 技能调度、SIM-26 形态切换、SIM-27 死亡爆炸/分裂/召唤、SIM-28 敌人光环/区域伤害、SIM-29 恐惧/诱导/隐匿恢复/传送、SIM-31 投射物/回环、SIM-32 DP 经济与再部署、SIM-33 战斗结果统计、GEN-05 悬赏敌人、META-01 Match 状态机、META-02 策略指令、META-03 机变、META-04 悬赏/商店/战术决策、TEST-04 覆盖阈值。
 - ✅ Meta 与多人玩法：META-05..12/14、SIM-30/34/35/36 已完成。
 - ✅ 剩余收尾：OBS-01/02、DATA-02/03/04、META-13/15/16 已完成；DATA-01 仍为 partial（bond 域 unsupported 已清零）；总进度 68/69。
@@ -72,7 +72,7 @@
 - 🟡 4 干员（16/32）优于 2 干员 lower（9/32），但与 split（14/32）接近；lower/upper 仍未解决，不能作为真实通关结论。
 - ✅ 数据已实际进入引擎：雷蛇「反击电弧」、战术防御、装备/盟约数值、敌人技能与眩晕状态均有 `applied_effects` 记录。
 - ✅ 效果覆盖记录（0.3.3）：924 个键/4422 条；supported 227 键/1996 条，partial 117/761，unsupported 580/1665。
-- ✅ 效果覆盖记录（当前规程）：1309 个键/5517 条；supported 445 键/2890 条，partial 412/1632，unsupported 448/987，not_applicable 4/8；band 经济钩子、元素损伤附着、敌人死亡分裂/爆炸、盟约休整期/上阶/沙地/巨像/临时层/医护已接入；通用技能 blackboard 别名、穿透、护盾、自伤/自疗、推拉、充能、额外命中/溅射/反击、再部署与敌人穿透/抵抗也已接入；bond、damage、element 域均无 unsupported 键。详见 [`verification/2026-12-03-element-domain.md`](verification/2026-12-03-element-domain.md)。
+- ✅ 效果覆盖记录（当前规程）：1309 个键/5517 条；supported 448 键/2896 条，partial 409/1626，unsupported 448/987，not_applicable 4/8；band 经济钩子、元素损伤附着、敌人死亡分裂/爆炸、盟约休整期/上阶/沙地/巨像/临时层/医护已接入；通用技能 blackboard 别名、穿透、护盾、自伤/自疗、推拉、充能、额外命中/溅射/反击、再部署与敌人穿透/抵抗也已接入；bond、damage、element 域均无 unsupported 键。详见 [`verification/2026-12-03-element-domain.md`](verification/2026-12-03-element-domain.md)。
 - 🟡 召唤、元素 gauge、地图装置、弹道和多段伤判链已接入；持续地形（blower/mire/coldWind）与 turret 攻击仍是长尾。
 - ❌ 没有可用 `train=True` 秒算训练房；真实训练用普通 solo 房间，每回合约 30–60 秒。
 
@@ -114,7 +114,7 @@
 ```text
 pytest: 435 passed（安装上游 0.4.0 数据后；未安装时 296 passed / 139 skipped）
 ruff check: All checks passed
-ruff format --check: 203 files already formatted
+ruff format --check: 210 files already formatted
 mypy (simulator/data/meta modules): Success
 ```
 

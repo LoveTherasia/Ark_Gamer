@@ -714,6 +714,8 @@ def test_enemy_death_effects_read_official_keys() -> None:
     assert explosion is not None
     assert explosion.damage == 310
     assert explosion.damage_type == "arts"
+    assert explosion.attack_speed_debuff == 40
+    assert explosion.debuff_duration == 15
 
 
 def test_enemy_death_spawns_from_catalog() -> None:

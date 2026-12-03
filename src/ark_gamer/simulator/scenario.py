@@ -579,6 +579,8 @@ class SimEnemyDeathExplosion(SchemaModel):
     damage_type: str = "arts"
     cold: float = Field(default=0.0, ge=0)
     freeze: float = Field(default=0.0, ge=0)
+    attack_speed_debuff: float = Field(default=0.0, ge=0)
+    debuff_duration: float = Field(default=0.0, ge=0)
 
 
 class SimEnemyDeathSpawn(SchemaModel):

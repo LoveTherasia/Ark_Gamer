@@ -234,6 +234,8 @@ class _OperatorState:
     aura_regen_ratio: float = 0.0
     aspd_bonus: float = 0.0
     aspd_bonus_until: float = -1.0
+    aspd_debuff: float = 0.0
+    aspd_debuff_until: float = -1.0
     stack_aspd: float = 0.0
     stack_timer: float = 0.0
     stack_count: int = 0
@@ -2248,8 +2250,10 @@ def _current_interval(state: _OperatorState, time_s: float) -> float:
     aspd_bonus = state.stack_aspd + state.aura_aspd + _hp_aspd_bonus(state)
     if time_s + 1e-9 < state.aspd_bonus_until and state.aspd_bonus > 0:
         aspd_bonus += state.aspd_bonus
-    if aspd_bonus > 0:
-        interval /= 1.0 + aspd_bonus / 100.0
+    if time_s + 1e-9 < state.aspd_debuff_until and state.aspd_debuff > 0:
+        aspd_bonus -= state.aspd_debuff
+    if aspd_bonus != 0:
+        interval /= max(0.1, 1.0 + aspd_bonus / 100.0)
     return max(0.05, interval)
 
 
@@ -3265,6 +3269,20 @@ class DeterministicBattleSimulator:
                                 time_s_state[0],
                             )
                             combat_events.add("status:freeze")
+                        if (
+                            operator.hp > 0
+                            and explosion.attack_speed_debuff > 0
+                            and explosion.debuff_duration > 0
+                        ):
+                            operator.aspd_debuff = max(
+                                operator.aspd_debuff,
+                                explosion.attack_speed_debuff,
+                            )
+                            operator.aspd_debuff_until = max(
+                                operator.aspd_debuff_until,
+                                time_s_state[0] + frame_seconds(explosion.debuff_duration),
+                            )
+                            combat_events.add("status:aspd-down")
                 combat_events.add("enemy:death-explosion")
             if enemy in enemies and enemy.spec.death_spawns:
                 for spawn in enemy.spec.death_spawns:

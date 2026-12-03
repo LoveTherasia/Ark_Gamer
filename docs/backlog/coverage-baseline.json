@@ -1,12 +1,12 @@
 {
   "keys": 1309,
   "entries": 5517,
-  "supported_keys": 445,
-  "partial_keys": 412,
+  "supported_keys": 448,
+  "partial_keys": 409,
   "unsupported_keys": 448,
   "not_applicable_keys": 4,
-  "supported_entries": 2890,
-  "partial_entries": 1632,
+  "supported_entries": 2896,
+  "partial_entries": 1626,
   "unsupported_entries": 987,
   "not_applicable_entries": 8
 }

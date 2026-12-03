@@ -1007,6 +1007,13 @@ def enemy_death_effects(
             radius=1.25,
             damage=max(0.0, attack),
             damage_type="arts",
+            attack_speed_debuff=max(
+                0.0,
+                -float(
+                    bb.get("DeadBoom.attack_speed", 0.0) + bb.get("DeadBoom.attack_speed_add", 0.0)
+                ),
+            ),
+            debuff_duration=max(0.0, float(bb.get("DeadBoom.duration") or 0.0)),
         )
     elif "boom.atk_scale" in bb:
         explosion = SimEnemyDeathExplosion(

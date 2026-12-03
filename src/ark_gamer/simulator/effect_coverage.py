@@ -401,6 +401,9 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 "deathrattle.cnt",
                 "deathrattle.offset_bound",
                 "Attack.delay",
+                "DeadBoom.attack_speed",
+                "DeadBoom.attack_speed_add",
+                "DeadBoom.duration",
             }:
                 add("enemy.talent", key, value, _classify_enemy, "supported")
             elif key.startswith(("deathrattle.", "Attack.")) or key.startswith("DeadBoom."):
