@@ -419,6 +419,11 @@ class _EnemyState:
     stuncombat_count: int = 0
     stuncombat_every: int = 0
     stuncombat_duration: float = 0.0
+    delayed_at: float = -1.0
+    delayed_targets: list[tuple[_OperatorState, int, int]] = field(default_factory=list)
+    delayed_atk: float = 0.0
+    delayed_damage_type: str = "arts"
+    delayed_cancel_on_stun: bool = False
     pollute_until: float = -1.0
     pollute_next: float = -1.0
     pollute_row: int = 0
@@ -3848,6 +3853,126 @@ class DeterministicBattleSimulator:
                 combat_events.add("status:stun")
             combat_events.add("enemy-skill:CrossAttack:shot")
 
+        def schedule_delayed(
+            enemy: _EnemyState,
+            time_s: float,
+            *,
+            delay: float,
+            atk: float,
+            damage_type: str,
+            cancel_on_stun: bool,
+        ) -> None:
+            enemy.delayed_at = time_s + delay
+            enemy.delayed_atk = atk
+            enemy.delayed_damage_type = damage_type
+            enemy.delayed_cancel_on_stun = cancel_on_stun
+            enemy.hold_until = max(enemy.hold_until, time_s + delay)
+            enemy.disarm_until = max(enemy.disarm_until, time_s + delay)
+
+        def resolve_delayed(enemy: _EnemyState, time_s: float) -> None:
+            enemy.delayed_at = -1.0
+            if enemy.delayed_cancel_on_stun and _enemy_disabled(enemy, time_s):
+                enemy.delayed_targets = []
+                enemy.hold_until = time_s
+                combat_events.add("enemy-skill:delayed:cancel")
+                return
+            targets = list(enemy.delayed_targets)
+            enemy.delayed_targets = []
+            enemy.hold_until = time_s
+            for target, row, col in targets:
+                for ally in list(operators):
+                    if ally.hp <= 0:
+                        continue
+                    distance = abs(ally.spec.position.row - row) + abs(ally.spec.position.col - col)
+                    if ally is target or distance <= 1:
+                        damage_operator(
+                            enemy,
+                            ally,
+                            enemy.delayed_atk,
+                            enemy.delayed_damage_type,
+                            time_s,
+                        )
+            combat_events.add("enemy-skill:delayed:hit")
+
+        def schedule_triple(enemy: _EnemyState, time_s: float) -> bool:
+            if enemy.delayed_at >= 0 or time_s + 1e-6 < enemy.next_attack:
+                return False
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key != "TripleAttack":
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    return False
+                reach = max(0.1, enemy.spec.range_radius or 2.5)
+                candidates = [
+                    ally
+                    for ally in operators
+                    if ally.hp > 0
+                    and math.hypot(
+                        ally.spec.position.row - enemy.row,
+                        ally.spec.position.col - enemy.col,
+                    )
+                    <= reach + 1e-9
+                ]
+                if not candidates:
+                    return False
+                candidates.sort(key=lambda ally: (ally.taunt, ally.spec.aggro_seq), reverse=True)
+                selected = candidates[:3]
+                enemy.delayed_targets = [
+                    (ally, ally.spec.position.row, ally.spec.position.col) for ally in selected
+                ]
+                delay = max(0.0, float(skill.bb.get("dekght_2[aoe].interval") or 0.0))
+                atk = _enemy_attack_power(enemy, time_s) * max(
+                    0.0, float(skill.bb.get("dekght_2[aoe].atk_scale") or skill.atk_scale)
+                )
+                schedule_delayed(
+                    enemy,
+                    time_s,
+                    delay=delay,
+                    atk=atk,
+                    damage_type="arts",
+                    cancel_on_stun=False,
+                )
+                cooldown = frame_seconds(max(0.0, skill.cooldown))
+                enemy.skill_next[index] = time_s + delay + cooldown
+                enemy.next_attack = max(enemy.next_attack, time_s + delay + cooldown)
+                combat_events.add("enemy-skill:TripleAttack:cast")
+                return True
+            return False
+
+        def schedule_charge(enemy: _EnemyState, time_s: float) -> bool:
+            if enemy.delayed_at >= 0 or time_s + 1e-6 < enemy.next_attack:
+                return False
+            if enemy.blocked_by is None:
+                return False
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key != "ChargeAttack":
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    return False
+                target = enemy.blocked_by
+                enemy.delayed_targets = [
+                    (target, target.spec.position.row, target.spec.position.col)
+                ]
+                delay = max(0.0, float(skill.bb.get("duration") or 4.0))
+                atk = _enemy_attack_power(enemy, time_s) * max(
+                    0.0,
+                    float(skill.bb.get("dekght[aoe].atk_scale") or skill.atk_scale),
+                )
+                schedule_delayed(
+                    enemy,
+                    time_s,
+                    delay=delay,
+                    atk=atk,
+                    damage_type="phys",
+                    cancel_on_stun=True,
+                )
+                cooldown = frame_seconds(max(0.0, skill.cooldown))
+                enemy.skill_next[index] = time_s + delay + cooldown
+                enemy.next_attack = max(enemy.next_attack, time_s + delay + cooldown)
+                combat_events.add("enemy-skill:ChargeAttack:cast")
+                return True
+            return False
+
         def schedule_deatheye(enemy: _EnemyState, time_s: float) -> bool:
             if enemy.deatheye_target is not None:
                 return False
@@ -4040,6 +4165,8 @@ class DeterministicBattleSimulator:
                     "DeathEye",
                     "Cannon",
                     "stuncombat",
+                    "TripleAttack",
+                    "ChargeAttack",
                 }:
                     # Scheduled from the tick loop so they can fire at their own
                     # range, not only when a normal melee attack is about to happen.
@@ -5737,6 +5864,14 @@ class DeterministicBattleSimulator:
                     enemy.next_attack = time_s
                     continue
                 advance_pollution(enemy, time_s)
+                if enemy.delayed_at >= 0:
+                    if time_s + 1e-9 >= enemy.delayed_at:
+                        resolve_delayed(enemy, time_s)
+                    continue
+                if schedule_triple(enemy, time_s):
+                    continue
+                if schedule_charge(enemy, time_s):
+                    continue
                 if advance_deatheye(enemy, time_s):
                     continue
                 if advance_cannon(enemy, time_s):

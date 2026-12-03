@@ -106,6 +106,61 @@ def test_bornbugs_spawns_three_children() -> None:
 
 
 @pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_triple_attack_delayed_cross_hits() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1513_dekght_2"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1513_dekght_2", name="凋零骑士")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.range_radius = float(stats.get("rangeRadius") or 0)
+    enemy.skills = enemy_skills(raw)
+    scenario = SimScenario(
+        scenario_id="triple",
+        life=28,
+        max_time_s=28,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy-skill:TripleAttack:cast" in result.applied_effects
+    assert "enemy-skill:delayed:hit" in result.applied_effects
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_charge_attack_delayed_cross_hits() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1513_dekght"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1513_dekght", name="腐败骑士")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.skills = enemy_skills(raw)
+    scenario = SimScenario(
+        scenario_id="charge",
+        life=28,
+        max_time_s=30,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy-skill:ChargeAttack:cast" in result.applied_effects
+    assert "enemy-skill:delayed:hit" in result.applied_effects
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
 def test_aoe_and_stun_attack_patterns_are_parsed() -> None:
     from ark_gamer.data import load_stronghold_data
 

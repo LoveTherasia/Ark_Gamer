@@ -112,7 +112,7 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 416 passed（安装上游 0.4.0 数据后；未安装时 284 passed / 132 skipped）
+pytest: 418 passed（安装上游 0.4.0 数据后；未安装时 284 passed / 134 skipped）
 ruff check: All checks passed
 ruff format --check: 203 files already formatted
 mypy (simulator/data/meta modules): Success

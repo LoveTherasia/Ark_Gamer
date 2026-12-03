@@ -271,6 +271,10 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 - `Cannon`：锁定范围内生命上限最高的干员，以其为中心生成 9 格炮击区，
   5 秒内每 0.5 秒对区内生命比例最高者造成 55% ATK 法术伤害；炮击期间免疫
   眩晕/冻结/寒冷/浮空/睡眠。
+- `TripleAttack`：凋零骑士选择最多 3 个目标，2.5 秒后对每个目标及其十字 1 格
+  造成 160% ATK 法术伤害；占用攻击回合。
+- `ChargeAttack`：腐败骑士对阻挡者蓄力 4 秒，结束时对阻挡者及其十字 1 格
+  造成 300% ATK 物理伤害；蓄力期间缴械，被眩晕会取消。
 - `AOEAttack`：悖谬暴虐兵长的 150% 攻击附带 1 格溅射；`StunAttack` 按
   `atk_scale 0.7 + stun 25s` 解析并由通用技能流程执行；`InvisibleShield` 改为
   给范围内其他敌人施加隐匿（而非护盾），持续 3 秒。
@@ -293,7 +297,7 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 ## 10. 测试基线
 
 ```text
-pytest: 416 passed
+pytest: 418 passed
 ruff check: All checks passed
 ruff format --check: 203 files already formatted
 ```
