@@ -54,6 +54,31 @@ def _first_number(bb: dict[str, float], *keys: str) -> float | None:
     return None
 
 
+def _lookup(
+    bb: dict[str, float],
+    key: str,
+    *,
+    attack_first: bool = False,
+) -> float | None:
+    """Read one blackboard key with upstream's plain/``attack@`` aliases.
+
+    ``server/sim/content/generic.js`` reads stat modifiers as plain → ``attack@``
+    → ``skill@`` and per-attack values in the reverse order.  Keeping the same
+    precedence avoids double-counting when a record carries both (薄绿's
+    ``attack@atk_scale`` per hit and ``atk_scale`` at skill end).
+    """
+
+    aliases = (
+        (f"attack@{key}", key, f"skill@{key}")
+        if attack_first
+        else (key, f"attack@{key}", f"skill@{key}")
+    )
+    for alias in aliases:
+        if alias in bb:
+            return bb[alias]
+    return None
+
+
 def _pct_or_flat(value: float | None, *, threshold: float = 5.0) -> tuple[float, float]:
     """Split one blackboard number into (percent, flat).
 
@@ -103,23 +128,48 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     skill_type = str(raw.get("skillType") or "MANUAL")
     duration_type = str(raw.get("durationType") or "NONE")
     raw_duration = float(raw.get("duration") or 0)
-    max_charges = max(1, int(raw.get("maxChargeTime") or 1))
-    max_targets = _first_number(bb, "attack@max_target", "max_target", "max_targets")
-    interval_pct = _first_number(bb, "base_attack_time")
-    atk_pct, atk_flat = _pct_or_flat(_first_number(bb, "atk"))
-    hp_pct, hp_flat = _pct_or_flat(_first_number(bb, "max_hp"))
-    def_pct, def_flat = _pct_or_flat(_first_number(bb, "def"))
-    atk_scale = _first_number(bb, "attack@atk_scale", "atk_scale")
-    hit_times = _first_number(bb, "attack@times", "times")
-    stun = _first_number(bb, "attack@stun", "stun")
-    freeze = _first_number(bb, "attack@freeze", "freeze")
-    sleep = _first_number(bb, "attack@sleep", "sleep")
-    fear = _first_number(bb, "attack@fear", "fear")
-    slow = _first_number(bb, "attack@sluggish", "sluggish")
-    cold = _first_number(bb, "attack@cold", "cold")
-    levitate = _first_number(bb, "attack@levitate", "levitate")
+    max_charges = max(1, int(raw.get("maxChargeTime") or bb.get("ct") or 1))
+    max_targets = _lookup(bb, "max_target", attack_first=True)
+    if max_targets is None:
+        max_targets = _first_number(bb, "max_targets")
+    interval_pct = _lookup(bb, "base_attack_time")
+    atk_pct, atk_flat = _pct_or_flat(_lookup(bb, "atk"))
+    hp_pct, hp_flat = _pct_or_flat(_lookup(bb, "max_hp"))
+    def_pct, def_flat = _pct_or_flat(_lookup(bb, "def"))
+    atk_scale = _lookup(bb, "atk_scale", attack_first=True)
+    hit_times = _lookup(bb, "times", attack_first=True)
+    stun = _lookup(bb, "stun", attack_first=True)
+    freeze = _lookup(bb, "freeze", attack_first=True)
+    sleep = _lookup(bb, "sleep", attack_first=True)
+    fear = _lookup(bb, "fear", attack_first=True)
+    slow = _lookup(bb, "sluggish", attack_first=True)
+    cold = _lookup(bb, "cold", attack_first=True)
+    levitate = _lookup(bb, "levitate", attack_first=True)
+    silence = _lookup(bb, "silence", attack_first=True)
+    bind = _lookup(bb, "root", attack_first=True)
+    if bind is None:
+        bind = _lookup(bb, "unmovable", attack_first=True)
     stun_prob = _first_number(bb, "attack@buff_prob", "attack@prob", "prob")
     ammo = _first_number(bb, "attack@trigger_time", "trigger_time", "ammo")
+    range_extend = int(max(0.0, float(_lookup(bb, "ability_range_forward_extend") or 0.0)))
+    splash_radius = max(0.0, float(bb.get("attack@range_radius") or 0.0))
+    force = _lookup(bb, "force", attack_first=True)
+    push_force: int | None = None
+    pull_force: int | None = None
+    push_mode = "radial"
+    pull_mode = "front"
+    if force is not None and force > 0:
+        pull = "拖拽" in desc or (
+            "推开" not in desc
+            and "击退" not in desc
+            and str(raw.get("subProfessionId")) == "hookmaster"
+        )
+        directional = "攻击方向" in desc or "向前" in desc or "身前方向" in desc
+        if pull:
+            pull_force = int(max(0.0, force))
+        else:
+            push_force = int(max(0.0, force))
+            push_mode = "directional" if directional else "radial"
     element = ""
     for marker, element_name in (
         ("凋亡损伤", "apoptosis"),
@@ -143,9 +193,58 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
             res_mul = max(0.0, 1.0 + magic_res)
         else:
             res_flat = magic_res
-    block_value = _first_number(bb, "block_cnt", "block")
+    block_value = _lookup(bb, "block_cnt")
+    if block_value is None:
+        block_value = _lookup(bb, "block")
     block_set = 0 if block_value == 0 else None
     block_delta = int(block_value) if block_value not in (None, 0) else 0
+    def_ignore_flat = max(0.0, float(_lookup(bb, "def_penetrate_fixed") or 0.0))
+    res_ignore_flat = max(
+        0.0,
+        float(_lookup(bb, "magic_resist_penetrate_fixed") or 0.0),
+    )
+    raw_def_penetrate = _lookup(bb, "def_penetrate")
+    def_ignore_pct = (
+        max(0.0, min(1.0, float(raw_def_penetrate)))
+        if raw_def_penetrate is not None and 0.0 < raw_def_penetrate <= 1.0
+        else 0.0
+    )
+    raw_status_resist = _lookup(bb, "one_minus_status_resistance")
+    status_resist = (
+        max(0.0, min(1.0, -float(raw_status_resist)))
+        if raw_status_resist is not None and raw_status_resist < 0
+        else 0.0
+    )
+    heal_scale = max(0.0, float(_lookup(bb, "heal_scale", attack_first=True) or 0.0))
+    # Non-medic healing skills: the generic upstream kit heals the most
+    # injured ally in range on each hit when the text says 恢复/治疗…友方.
+    ally_heal_scale = 0.0
+    if heal_scale > 0 and re.search(r"(恢复|治疗)[^。；]*友方", desc):
+        ally_heal_scale = heal_scale
+    raw_hp_ratio = _lookup(bb, "hp_ratio")
+    self_heal_ratio = 0.0
+    self_damage_ratio = 0.0
+    if raw_hp_ratio is not None and 0.0 < raw_hp_ratio <= 1.0:
+        if re.search(r"(立即流失|流失)\d+(?:\.\d+)?%[^。；]*生命", desc):
+            self_damage_ratio = float(raw_hp_ratio)
+        elif re.search(r"(恢复|回复)[^。；]*生命", desc) and "流失" not in desc:
+            self_heal_ratio = float(raw_hp_ratio)
+    shield_ratio = 0.0
+    shield_duration = 0.0
+    raw_shield_ratio = _lookup(bb, "shield_max_hp_ratio")
+    if raw_shield_ratio is None and "屏障" in desc and raw_hp_ratio is not None:
+        raw_shield_ratio = raw_hp_ratio
+    if raw_shield_ratio is not None and float(raw_shield_ratio) > 0:
+        shield_ratio = float(raw_shield_ratio)
+        shield_duration = max(
+            0.0,
+            float(
+                _lookup(bb, "shield_max_duration") or _lookup(bb, "duration") or raw_duration or 0.0
+            ),
+        )
+    no_attack = bool(
+        re.search(r"(^|[，；。;])停止(主动)?攻击(敌人)?([，；。;]|$)", desc) and "之后" not in desc
+    )
     range_grid_raw = raw.get("rangeGrid")
     range_grid = None
     if isinstance(range_grid_raw, list):
@@ -222,7 +321,26 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         slow_mult=0.2,
         cold_duration=max(0.0, float(cold or 0)),
         levitate_duration=max(0.0, float(levitate or 0)),
+        silence_duration=max(0.0, float(silence or 0)),
+        bind_duration=max(0.0, float(bind or 0)),
         stun_prob=min(1.0, max(0.0, float(1.0 if stun_prob is None else stun_prob))),
+        range_extend=range_extend,
+        splash_radius=splash_radius,
+        push_force=push_force,
+        push_mode=push_mode,
+        pull_force=pull_force,
+        pull_mode=pull_mode,
+        def_ignore_flat=def_ignore_flat,
+        def_ignore_pct=def_ignore_pct,
+        res_ignore_flat=res_ignore_flat,
+        status_resist=status_resist,
+        heal_scale=heal_scale,
+        ally_heal_scale=ally_heal_scale,
+        no_attack=no_attack,
+        self_heal_ratio=self_heal_ratio,
+        self_damage_ratio=self_damage_ratio,
+        shield_ratio=shield_ratio,
+        shield_duration=shield_duration,
         active=active,
     )
 
@@ -448,6 +566,11 @@ _ENEMY_STAT_KEYS = {
     "block_cnt",
     "damage_resistance",
     "range_radius",
+    "def_penetrate",
+    "def_penetrate_fixed",
+    "magic_resist_penetrate",
+    "magic_resist_penetrate_fixed",
+    "one_minus_status_resistance",
 }
 
 

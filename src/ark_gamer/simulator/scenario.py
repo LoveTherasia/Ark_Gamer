@@ -105,6 +105,28 @@ class SimSkill(SchemaModel):
     cold_duration: float = Field(default=0.0, ge=0)
     levitate_duration: float = Field(default=0.0, ge=0)
     stun_prob: float = Field(default=1.0, ge=0, le=1)
+    # Generic blackboard fields shared by every operator skill.  The values are
+    # plain numbers from the data; the engine applies them only while the skill
+    # is active (or once at skill start for the start-only ones).
+    def_ignore_flat: float = Field(default=0.0, ge=0)
+    def_ignore_pct: float = Field(default=0.0, ge=0, le=1)
+    res_ignore_flat: float = Field(default=0.0, ge=0, le=100)
+    status_resist: float = Field(default=0.0, ge=0, le=1)
+    heal_scale: float = Field(default=0.0, ge=0)
+    ally_heal_scale: float = Field(default=0.0, ge=0)
+    silence_duration: float = Field(default=0.0, ge=0)
+    bind_duration: float = Field(default=0.0, ge=0)
+    range_extend: int = Field(default=0, ge=0)
+    splash_radius: float = Field(default=0.0, ge=0)
+    push_force: int | None = Field(default=None, ge=0)
+    push_mode: str = "radial"
+    pull_force: int | None = Field(default=None, ge=0)
+    pull_mode: str = "front"
+    no_attack: bool = False
+    self_heal_ratio: float = Field(default=0.0, ge=0)
+    self_damage_ratio: float = Field(default=0.0, ge=0)
+    shield_ratio: float = Field(default=0.0, ge=0)
+    shield_duration: float = Field(default=0.0, ge=0)
     cast_at_s: float | None = Field(default=None, ge=0)
     active: bool = True
 

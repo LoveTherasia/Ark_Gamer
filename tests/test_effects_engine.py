@@ -206,6 +206,104 @@ def test_skill_parser_reads_attached_element_damage() -> None:
     assert of_damage.element_of_damage is True
 
 
+def test_skill_parser_reads_generic_blackboard_aliases() -> None:
+    skill = skill_from_record(
+        {
+            "skillId": "generic-aliases",
+            "name": "通用别名",
+            "skillType": "MANUAL",
+            "duration": 10,
+            "bb": {
+                "attack@atk": 0.4,
+                "skill@def": 0.2,
+                "attack@max_target": 3,
+                "attack@base_attack_time": -0.25,
+                "def_penetrate_fixed": 120,
+                "magic_resist_penetrate_fixed": 15,
+                "def_penetrate": 0.3,
+                "one_minus_status_resistance": -0.5,
+                "attack@heal_scale": 1.2,
+            },
+            "desc": "攻击力提升，治疗友方单位",
+        }
+    )
+    assert skill.atk_pct == 0.4
+    assert skill.def_pct == 0.2
+    assert skill.max_targets == 3
+    assert skill.bat_pct == -0.25
+    assert skill.def_ignore_flat == 120
+    assert skill.res_ignore_flat == 15
+    assert skill.def_ignore_pct == 0.3
+    assert skill.status_resist == 0.5
+    assert skill.ally_heal_scale == 1.2
+
+
+def test_skill_parser_reads_generic_start_effects() -> None:
+    shield = skill_from_record(
+        {
+            "skillId": "shield",
+            "duration": 8,
+            "bb": {"shield_max_hp_ratio": 0.4, "shield_max_duration": 5},
+            "desc": "获得屏障",
+        }
+    )
+    assert shield.shield_ratio == 0.4
+    assert shield.shield_duration == 5
+
+    loss = skill_from_record(
+        {
+            "skillId": "loss",
+            "duration": 8,
+            "bb": {"hp_ratio": 0.15},
+            "desc": "立即流失15%当前生命值",
+        }
+    )
+    assert loss.self_damage_ratio == 0.15
+    assert loss.self_heal_ratio == 0
+
+    heal = skill_from_record(
+        {
+            "skillId": "heal",
+            "duration": 8,
+            "bb": {"hp_ratio": 0.4},
+            "desc": "立即恢复最大生命的40%",
+        }
+    )
+    assert heal.self_heal_ratio == 0.4
+    assert heal.self_damage_ratio == 0
+
+    stop = skill_from_record(
+        {
+            "skillId": "stop",
+            "duration": 8,
+            "desc": "停止攻击，防御力提升",
+            "bb": {"def": 1.0},
+        }
+    )
+    assert stop.no_attack is True
+
+
+def test_skill_defense_penetration_changes_damage() -> None:
+    skill = SimSkill(
+        skill_id="pen",
+        name="穿甲",
+        sp_cost=0,
+        duration=1,
+        atk_scale=1.0,
+        def_ignore_flat=100,
+    )
+    scenario = SimScenario(
+        scenario_id="pen",
+        life=5,
+        operators=[_operator(skills=[skill])],
+        enemies=[_enemy(hp=150, defense=100)],
+        max_time_s=1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    enemy_stats = next(stat for stat in result.unit_stats if stat.side == "enemy")
+    assert enemy_stats.damage_taken >= 100
+
+
 def test_operator_skill_stun_is_recorded() -> None:
     skill = SimSkill(
         skill_id="stun-skill",

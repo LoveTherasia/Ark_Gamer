@@ -188,6 +188,9 @@ class _OperatorState:
     bond_doc_res: float = 0.0
     static_def_ignore_pct: float = 0.0
     static_res_ignore_pct: float = 0.0
+    static_def_ignore_flat: float = 0.0
+    static_res_ignore_flat: float = 0.0
+    status_resist: float = 0.0
     hp_regen: float = 0.0
     hp_regen_ratio: float = 0.0
     shield: float = 0.0
@@ -372,6 +375,11 @@ class _EnemyState:
     base_interval: float = 1.0
     base_max_hp: float = 0.0
     base_damage_taken_mult: float = 1.0
+    def_ignore_flat: float = 0.0
+    def_ignore_pct: float = 0.0
+    res_ignore_flat: float = 0.0
+    res_ignore_pct: float = 0.0
+    status_resist: float = 0.0
     buff_until: float = -1.0
     buff_atk_pct: float = 0.0
     buff_def_pct: float = 0.0
@@ -755,6 +763,18 @@ def _status_immune(
     return key.lower() in {name.lower() for name in target.spec.status_immunities}
 
 
+def _target_status_resist(
+    target: _OperatorState | _EnemyState,
+    time_s: float,
+) -> float:
+    resist = max(target.spec.status_resist, getattr(target, "status_resist", 0.0))
+    if isinstance(target, _OperatorState):
+        skill = target.skill
+        if skill is not None and _skill_is_active(target, time_s):
+            resist += skill.status_resist
+    return max(0.0, min(1.0, resist))
+
+
 def _apply_status_record(
     target: _OperatorState | _EnemyState,
     key: str,
@@ -775,7 +795,7 @@ def _apply_status_record(
         return False
     if _status_immune(target, key, refresh):
         return False
-    resist = max(0.0, min(1.0, target.spec.status_resist))
+    resist = _target_status_resist(target, time_s)
     duration *= 1.0 - resist
     if duration <= 1e-9:
         return False
@@ -909,13 +929,26 @@ def _attacker_penetration(
     res_flat = spec.res_ignore_flat
     res_pct = spec.res_ignore_pct
     if isinstance(source, _OperatorState):
+        def_flat += source.static_def_ignore_flat
+        res_flat += source.static_res_ignore_flat
         def_pct += source.static_def_ignore_pct
         res_pct += source.static_res_ignore_pct
-        if active and skill_kit is not None:
-            def_flat += skill_kit.def_ignore_flat
-            res_flat += skill_kit.res_ignore_flat
+        if active:
+            skill = source.skill
+            if skill is not None:
+                def_flat += skill.def_ignore_flat
+                def_pct += skill.def_ignore_pct
+                res_flat += skill.res_ignore_flat
+            if skill_kit is not None:
+                def_flat += skill_kit.def_ignore_flat
+                res_flat += skill_kit.res_ignore_flat
         if talent is not None:
             res_flat += talent.res_ignore_flat
+    elif isinstance(source, _EnemyState):
+        def_flat += source.def_ignore_flat
+        def_pct += source.def_ignore_pct
+        res_flat += source.res_ignore_flat
+        res_pct += source.res_ignore_pct
     return def_flat, def_pct, res_flat, res_pct
 
 
@@ -1100,6 +1133,18 @@ def _bb_with_layers(effect: SimEffect) -> dict[str, float]:
     return bb
 
 
+_STATIC_ALIAS_PREFIXES = ("attack@", "skill@")
+
+
+def _static_alias_key(key: str) -> str:
+    """Map ``attack@atk`` / ``skill@def`` to the stat the engine consumes."""
+
+    for prefix in _STATIC_ALIAS_PREFIXES:
+        if key.startswith(prefix):
+            return key[len(prefix) :]
+    return key
+
+
 def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> None:
     """Apply all stat-like numeric blackboard entries before combat starts."""
 
@@ -1132,6 +1177,9 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     equip_atk_golden = 0.0
     def_ignore_pct = 0.0
     res_ignore_pct = 0.0
+    def_ignore_flat = 0.0
+    res_ignore_flat = 0.0
+    status_resist = 0.0
 
     def _pct_or_flat(value: float) -> tuple[float, float]:
         if abs(value) > 5:
@@ -1141,8 +1189,13 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     for effect in effects:
         bb = _bb_with_layers(effect)
         applied = False
-        for key, value in bb.items():
-            if effect.kind == "talent" and key in state.ignored_static_keys:
+        for raw_key, value in bb.items():
+            if effect.kind == "talent" and raw_key in state.ignored_static_keys:
+                continue
+            key = _static_alias_key(raw_key)
+            if key != raw_key and key in bb:
+                # Plain stat wins over its attack@/skill@ alias (upstream
+                # generic getter), so the two are never summed twice.
                 continue
             if key == "atk":
                 pct, flat = _pct_or_flat(value)
@@ -1198,6 +1251,20 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
             elif key == "res_ignore_pct":
                 res_ignore_pct += value
                 applied = True
+            elif key == "def_penetrate_fixed":
+                def_ignore_flat += max(0.0, value)
+                applied = True
+            elif key == "magic_resist_penetrate_fixed":
+                res_ignore_flat += max(0.0, value)
+                applied = True
+            elif key == "def_penetrate":
+                if 0.0 < value <= 1.0:
+                    def_ignore_pct += value
+                    applied = True
+            elif key == "one_minus_status_resistance":
+                if value < 0:
+                    status_resist += -value
+                    applied = True
             elif key == "damage_scale":
                 if value > 0:
                     damage_mult *= value
@@ -1263,6 +1330,9 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
         1.0,
         max(0.0, state.static_res_ignore_pct + res_ignore_pct),
     )
+    state.static_def_ignore_flat += max(0.0, def_ignore_flat)
+    state.static_res_ignore_flat += max(0.0, res_ignore_flat)
+    state.status_resist = min(1.0, max(0.0, state.status_resist + status_resist))
     new_max_hp = state.max_hp * hp_mult + hp_flat
     if new_max_hp > state.max_hp:
         state.hp += new_max_hp - state.max_hp
@@ -1317,6 +1387,7 @@ def _make_operator_state(spec: SimOperator) -> _OperatorState:
         ramp_atk_pct=spec.ramp_init,
         funnel_scale=spec.funnel_init or 1.0,
         sp_recovery=spec.sp_recovery,
+        status_resist=spec.status_resist,
     )
     if spec.ramp_max > 0:
         state.block = 0
@@ -1384,6 +1455,11 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
     aspd = 0.0
     speed_mult = 1.0
     damage_taken_mult = 1.0
+    def_ignore_flat = 0.0
+    def_ignore_pct = 0.0
+    res_ignore_flat = 0.0
+    res_ignore_pct = 0.0
+    status_resist = 0.0
     for effect in spec.talents:
         for key, value in effect.bb.items():
             if key == "atk":
@@ -1401,6 +1477,18 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
                     speed_mult *= value
             elif key == "damage_resistance":
                 damage_taken_mult *= max(0.0, 1.0 - value)
+            elif key == "def_penetrate_fixed":
+                def_ignore_flat += max(0.0, value)
+            elif key == "magic_resist_penetrate_fixed":
+                res_ignore_flat += max(0.0, value)
+            elif key == "def_penetrate":
+                if 0.0 < value <= 1.0:
+                    def_ignore_pct += value
+            elif key == "magic_resist_penetrate":
+                if 0.0 < value <= 1.0:
+                    res_ignore_pct += value
+            elif key == "one_minus_status_resistance" and value < 0:
+                status_resist += -value
     interval = spec.attack_interval
     if aspd:
         interval /= max(0.1, 1.0 + aspd / 100.0)
@@ -1433,6 +1521,11 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         base_interval=max(0.05, interval),
         base_max_hp=max_hp,
         base_damage_taken_mult=max(0.0, damage_taken_mult),
+        def_ignore_flat=max(0.0, def_ignore_flat),
+        def_ignore_pct=min(1.0, max(0.0, def_ignore_pct)),
+        res_ignore_flat=max(0.0, res_ignore_flat),
+        res_ignore_pct=min(1.0, max(0.0, res_ignore_pct)),
+        status_resist=min(1.0, max(0.0, status_resist)),
         row=float(spec.path[0].row),
         col=float(spec.path[0].col),
         skill_sp=[float(skill.initial_sp) for skill in spec.skills],
@@ -1933,14 +2026,31 @@ def _revert_skill_stats(state: _OperatorState) -> None:
 
 def _operator_range(state: _OperatorState, time_s: float) -> list[GridPosition]:
     skill = state.skill
-    if _skill_is_active(state, time_s) and skill is not None and skill.range_grid:
-        return [
-            GridPosition(
-                row=state.spec.position.row + turn_offset(d_row, d_col, state.spec.direction)[0],
-                col=state.spec.position.col + turn_offset(d_row, d_col, state.spec.direction)[1],
-            )
-            for d_row, d_col in skill.range_grid
-        ]
+    if _skill_is_active(state, time_s) and skill is not None:
+        if skill.range_grid:
+            tiles = [
+                GridPosition(
+                    row=state.spec.position.row
+                    + turn_offset(d_row, d_col, state.spec.direction)[0],
+                    col=state.spec.position.col
+                    + turn_offset(d_row, d_col, state.spec.direction)[1],
+                )
+                for d_row, d_col in skill.range_grid
+            ]
+        else:
+            tiles = list(state.spec.range_tiles)
+        if skill.range_extend > 0:
+            seen = {tile.key() for tile in tiles}
+            delta = turn_offset(0, 1, state.spec.direction)
+            for distance in range(1, skill.range_extend + 1):
+                tile = GridPosition(
+                    row=state.spec.position.row + delta[0] * distance,
+                    col=state.spec.position.col + delta[1] * distance,
+                )
+                if tile.key() not in seen:
+                    tiles.append(tile)
+                    seen.add(tile.key())
+        return tiles
     return state.spec.range_tiles
 
 
@@ -2212,6 +2322,22 @@ def _try_activate_skill(
         loss = state.max_hp * kit.self_damage_ratio
         state.hp = max(1.0, state.hp - loss)
         state.applied.append("kit:self-damage")
+    # Generic blackboard effects shared by every operator: kits above win when
+    # they declare the same field explicitly.
+    if (kit is None or kit.shield_ratio <= 0) and skill.shield_ratio > 0:
+        _grant_shield(
+            state,
+            state.max_hp * skill.shield_ratio,
+            duration=frame_seconds(skill.shield_duration or duration),
+            time_s=time_s,
+        )
+        state.applied.append("skill:shield")
+    if (kit is None or kit.instant_heal_ratio <= 0) and skill.self_heal_ratio > 0:
+        state.hp = min(state.max_hp, state.hp + state.max_hp * skill.self_heal_ratio)
+        state.applied.append("skill:instant-heal")
+    if (kit is None or kit.self_damage_ratio <= 0) and skill.self_damage_ratio > 0:
+        state.hp = max(1.0, state.hp - state.max_hp * skill.self_damage_ratio)
+        state.applied.append("skill:self-damage")
     if bus is not None:
         bus.emit("skill_start", source=state, skill=skill, kit=kit, time=time_s)
     if on_start is not None:
@@ -6602,7 +6728,9 @@ class DeterministicBattleSimulator:
                 if operator.doll_active and operator.spec.doll_no_attack:
                     operator.next_attack = time_s
                     continue
-                if skill_kit is not None and skill_kit.no_attack:
+                if (skill_kit is not None and skill_kit.no_attack) or (
+                    active and skill is not None and skill.no_attack
+                ):
                     operator.next_attack = time_s
                     continue
                 if operator.spec.ammo_max > 0 and operator.ammo <= 0:
@@ -6631,6 +6759,8 @@ class DeterministicBattleSimulator:
                     )
                     for index, ally in enumerate(candidates[:count]):
                         amount = base
+                        if active and skill is not None and skill.heal_scale > 0:
+                            amount *= skill.heal_scale
                         if operator.spec.heal_mode == "chain" and index > 0:
                             amount *= operator.spec.heal_falloff**index
                         ally.hp = min(ally.max_hp, ally.hp + amount)
@@ -6738,6 +6868,8 @@ class DeterministicBattleSimulator:
                 if active and skill_kit is not None and skill_kit.damage_type is not None:
                     damage_type = skill_kit.damage_type
                 splash_radius = operator.spec.splash_radius
+                if active and skill is not None and skill.splash_radius > 0:
+                    splash_radius = skill.splash_radius
                 if skill_kit is not None and skill_kit.splash_radius is not None:
                     splash_radius = skill_kit.splash_radius
                 blocked_targets = [enemy for enemy in targets if enemy.blocked_by is operator]
@@ -6966,6 +7098,37 @@ class DeterministicBattleSimulator:
                                 amount=applied,
                                 damage_type=hit_damage_type,
                             )
+                            if active and skill is not None and skill.ally_heal_scale > 0:
+                                heal_keys = {tile.key() for tile in attack_range}
+                                others_only = "其他友方" in skill.description
+                                heal_targets = [
+                                    ally
+                                    for ally in operators
+                                    if ally.hp > 0
+                                    and ally.hp + 1e-9 < ally.max_hp
+                                    and not ally.spec.no_heal
+                                    and (ally is not operator or not others_only)
+                                    and ally.spec.position.key() in heal_keys
+                                ]
+                                if heal_targets:
+                                    heal_target = min(
+                                        heal_targets,
+                                        key=lambda ally: ally.hp / max(1.0, ally.max_hp),
+                                    )
+                                    heal_amount = operator.atk * skill.ally_heal_scale
+                                    heal_target.hp = min(
+                                        heal_target.max_hp,
+                                        heal_target.hp + heal_amount,
+                                    )
+                                    record_unit_healing(operator, heal_amount)
+                                    combat_events.add("skill:ally-heal")
+                                    bus.emit(
+                                        "heal",
+                                        source=operator,
+                                        target=heal_target,
+                                        amount=heal_amount,
+                                        time=time_s,
+                                    )
                             if (
                                 applied > 0
                                 and active
@@ -7016,6 +7179,18 @@ class DeterministicBattleSimulator:
                                     target.fear_source_col = operator.spec.position.col
                                     target.fear_next_decision = time_s
                                     combat_events.add("status:fear")
+                                if skill.silence_duration > 0 and rng.random() < skill.stun_prob:
+                                    target.silence_until = max(
+                                        target.silence_until,
+                                        time_s + skill.silence_duration,
+                                    )
+                                    combat_events.add("status:silence")
+                                if skill.bind_duration > 0 and rng.random() < skill.stun_prob:
+                                    target.bind_until = max(
+                                        target.bind_until,
+                                        time_s + skill.bind_duration,
+                                    )
+                                    combat_events.add("status:bind")
                                 if skill.slow_duration > 0 and rng.random() < skill.stun_prob:
                                     _apply_slow(
                                         target,
@@ -7155,6 +7330,27 @@ class DeterministicBattleSimulator:
                                     skill_kit.displacement_damage_type,
                                     time_s,
                                 )
+                        if active and skill is not None and target in enemies:
+                            if skill.push_force is not None and (
+                                skill_kit is None or skill_kit.push_force is None
+                            ):
+                                push_enemy(
+                                    operator,
+                                    target,
+                                    skill.push_force,
+                                    skill.push_mode,
+                                )
+                                combat_events.add("skill:push")
+                            if skill.pull_force is not None and (
+                                skill_kit is None or skill_kit.pull_force is None
+                            ):
+                                pull_enemy(
+                                    operator,
+                                    target,
+                                    skill.pull_force,
+                                    skill.pull_mode,
+                                )
+                                combat_events.add("skill:pull")
                         if (
                             skill_kit is not None
                             and skill_kit.drone_scale > 0

@@ -43,6 +43,9 @@ SUPPORTED_OPERATOR_KEYS = {
     "damage_scale",
     "damage_resistance",
     "self_damage_per_sec",
+    "hp_recovery_per_sec",
+    "hp_recovery_per_sec_by_max_hp_ratio",
+    "taunt_level",
     "sp",
     "sp_recovery_per_sec",
     "base_atk",
@@ -64,14 +67,34 @@ SUPPORTED_OPERATOR_KEYS = {
     "attack@max_target",
     "times",
     "attack@times",
+    "trigger_time",
+    "attack@trigger_time",
+    "ammo",
+    "ct",
     "stun",
     "attack@stun",
     "freeze",
     "sleep",
     "fear",
+    "levitate",
     "prob",
     "attack@buff_prob",
     "attack@prob",
+    # Generic skill parser: plain / attack@ / skill@ aliases and the shared
+    # start/penetration fields (server/sim/content/generic.js).
+    "def_penetrate",
+    "def_penetrate_fixed",
+    "magic_resist_penetrate_fixed",
+    "one_minus_status_resistance",
+    "heal_scale",
+    "shield_max_hp_ratio",
+    "shield_max_duration",
+    "ability_range_forward_extend",
+    "force",
+    "silence",
+    "root",
+    "unmovable",
+    "atk_to_hp_recovery_ratio",
     # Element gauge attached to a hit (server generic rule: 附带…损伤).
     "ep_damage_ratio",
     "attack@ep_damage_ratio",
@@ -119,6 +142,11 @@ SUPPORTED_ENEMY_KEYS = {
     "times",
     "max_target",
     "damage",
+    "def_penetrate",
+    "def_penetrate_fixed",
+    "magic_resist_penetrate",
+    "magic_resist_penetrate_fixed",
+    "one_minus_status_resistance",
 }
 
 PARTIAL_ENEMY_KEYS = {
@@ -153,20 +181,35 @@ def _numeric_entries(bb: Any) -> list[tuple[str, float]]:
     return result
 
 
-def _classify_operator(key: str) -> CoverageStatus:
+def _key_names(key: str) -> tuple[str, ...]:
+    """Names to try for one blackboard key.
+
+    The generic skill parser reads a stat as plain → ``attack@`` → ``skill@``.
+    Coverage follows the same aliases so ``attack@atk`` is not reported as a
+    different, unsupported stat from ``atk``.
+    """
+
     final = key.rsplit(".", 1)[-1]
-    if final in SUPPORTED_OPERATOR_KEYS or key in SUPPORTED_OPERATOR_KEYS:
+    names = [final]
+    if "@" in final:
+        names.append(final.rsplit("@", 1)[-1])
+    return tuple(dict.fromkeys(names))
+
+
+def _classify_operator(key: str) -> CoverageStatus:
+    names = (*_key_names(key), key)
+    if any(name in SUPPORTED_OPERATOR_KEYS for name in names):
         return "supported"
-    if final in PARTIAL_OPERATOR_KEYS or key in PARTIAL_OPERATOR_KEYS:
+    if any(name in PARTIAL_OPERATOR_KEYS for name in names):
         return "partial"
     return "unsupported"
 
 
 def _classify_enemy(key: str) -> CoverageStatus:
-    final = key.rsplit(".", 1)[-1]
-    if final in SUPPORTED_ENEMY_KEYS:
+    names = _key_names(key)
+    if any(name in SUPPORTED_ENEMY_KEYS for name in names):
         return "supported"
-    if final in PARTIAL_ENEMY_KEYS:
+    if any(name in PARTIAL_ENEMY_KEYS for name in names):
         return "partial"
     return "unsupported"
 

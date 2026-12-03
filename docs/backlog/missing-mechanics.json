@@ -1143,13 +1143,13 @@
     {
       "id": "DATA-01",
       "area": "data",
-      "title": "剩余 blackboard 长尾（796 unsupported / 1981 条）",
+      "title": "剩余 blackboard 长尾（718 unsupported / 1578 条）",
       "status": "partial",
       "priority": "P0",
       "size": "XL",
       "deps": [],
       "upstream": "effect-coverage-act3.json；DATA.md",
-      "current": "supported 336 键/2340 条；partial 177 键/1196 条；unsupported 796 键/1981 条。已实现策略经济钩子、元素损伤附着、敌人死亡分裂/爆炸、盟约休整期钩子与上阶规则；本轮补全 bond 域：萨尔贡沙地周期伤害/减速/束缚、谢拉格上阶巨像 BondBuff 缩放、乌萨斯击杀临时层、迅捷 power_sp、苏特 power_char_cnt、医护 heal/res，并合并 effects.json 的 bondeffect_* 参数；power_bond_char_cnt / power_bond_stack_cnt / layer 作为门槛/层数输入记 supported。bond 域已无 unsupported/partial 键；炎佑、阿戈尔吞噬、叙拉古、卡西米尔、伊比利亚、莱塔尼亚、奥术、灵巧光环等上阶效果仍按各自效果键留在 damage/other 长尾。",
+      "current": "supported 393 键/2711 条；partial 198 键/1228 条；unsupported 718 键/1578 条。本轮补全通用技能解析：plain / attack@ / skill@ 别名、def_penetrate(_fixed)、magic_resist_penetrate(_fixed)、one_minus_status_resistance、heal_scale、护盾、自伤/自疗、停止攻击、攻击前向扩展、溅射半径、力度推拉、沉默/束缚和通用充能/弹药；敌人天赋的穿透/抵抗字段也进入运行时。bond 域已无 unsupported/partial 键；动画域只剩 trigger/事件字段，damage、other、enemy-ai、element 仍有长尾。",
       "acceptance": [
         "按领域分批清零/降级为 partial",
         "每个批次更新 coverage 报告",
