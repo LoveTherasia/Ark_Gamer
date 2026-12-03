@@ -118,6 +118,13 @@ class SimSkill(SchemaModel):
     bind_duration: float = Field(default=0.0, ge=0)
     range_extend: int = Field(default=0, ge=0)
     splash_radius: float = Field(default=0.0, ge=0)
+    splash_ratio: float = Field(default=1.0, ge=0)
+    extra_hit_scale: float = Field(default=0.0, ge=0)
+    extra_hit_damage_type: str = "arts"
+    counter_scale: float = Field(default=0.0, ge=0)
+    counter_damage_type: str = "phys"
+    chain_scale: float = Field(default=1.0, ge=0)
+    bounce_scale: float = Field(default=1.0, ge=0)
     push_force: int | None = Field(default=None, ge=0)
     push_mode: str = "radial"
     pull_force: int | None = Field(default=None, ge=0)

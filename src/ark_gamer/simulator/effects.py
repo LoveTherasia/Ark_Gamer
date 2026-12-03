@@ -79,6 +79,47 @@ def _lookup(
     return None
 
 
+_SCALE_FALLBACK_KEYS = frozenset(
+    {
+        "atk_scale_1",
+        "atk_scale_2",
+        "atk_scale_s1",
+        "atk_scale_s2",
+        "atk_scale_s3",
+        "atk_scale_m",
+        "atk_scale_e",
+        "atk_scale_ep",
+        "atk_scale_up",
+        "default_atk_scale",
+        "aoe_scale",
+        "aoe_damage_scale",
+    }
+)
+
+
+def _unique_scale_fallback(bb: dict[str, float], *, primary: float | None) -> float | None:
+    """Use a lone safe ``*_atk_scale``/``*_aoe_scale`` value as the primary scale.
+
+    Many skills name their only multiplier ``atk_scale_1`` / ``atk_scale_2`` /
+    ``aoe_scale`` instead of plain ``atk_scale``.  Only fall back when every
+    whitelisted candidate agrees, so split-damage skills and ramp keys such as
+    ``atk_scale_per_interval`` keep their plain value (or 1.0).
+    """
+
+    if primary is not None:
+        return primary
+    candidates: dict[str, float] = {}
+    for key, value in bb.items():
+        name = key.rsplit(".", 1)[-1]
+        if name not in _SCALE_FALLBACK_KEYS:
+            continue
+        candidates[name] = value
+    values = {round(value, 6) for value in candidates.values() if value > 0}
+    if len(values) == 1:
+        return values.pop()
+    return None
+
+
 def _pct_or_flat(value: float | None, *, threshold: float = 5.0) -> tuple[float, float]:
     """Split one blackboard number into (percent, flat).
 
@@ -136,7 +177,10 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     atk_pct, atk_flat = _pct_or_flat(_lookup(bb, "atk"))
     hp_pct, hp_flat = _pct_or_flat(_lookup(bb, "max_hp"))
     def_pct, def_flat = _pct_or_flat(_lookup(bb, "def"))
-    atk_scale = _lookup(bb, "atk_scale", attack_first=True)
+    atk_scale = _unique_scale_fallback(
+        bb,
+        primary=_lookup(bb, "atk_scale", attack_first=True),
+    )
     hit_times = _lookup(bb, "times", attack_first=True)
     stun = _lookup(bb, "stun", attack_first=True)
     freeze = _lookup(bb, "freeze", attack_first=True)
@@ -153,6 +197,26 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     ammo = _first_number(bb, "attack@trigger_time", "trigger_time", "ammo")
     range_extend = int(max(0.0, float(_lookup(bb, "ability_range_forward_extend") or 0.0)))
     splash_radius = max(0.0, float(bb.get("attack@range_radius") or 0.0))
+    splash_ratio_value = _first_number(
+        bb,
+        "attack@aoe_atk_scale",
+        "attack@splash_atk_scale",
+        "aoe_scale",
+        "aoe_damage_scale",
+    )
+    splash_ratio = max(0.0, float(splash_ratio_value or 1.0))
+    if splash_ratio_value is not None and splash_radius <= 0:
+        splash_radius = 1.0
+    extra_hit_scale = max(
+        0.0,
+        float(_lookup(bb, "append_atk_scale", attack_first=True) or 0.0),
+    )
+    extra_hit_damage_type = _damage_type(desc=desc, fallback="phys") or "phys"
+    counter_scale = max(
+        0.0,
+        float(_lookup(bb, "retaliate_atk_scale", attack_first=True) or 0.0),
+    )
+    counter_damage_type = _damage_type(desc=desc, fallback="phys") or "phys"
     force = _lookup(bb, "force", attack_first=True)
     push_force: int | None = None
     pull_force: int | None = None
@@ -326,6 +390,11 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         stun_prob=min(1.0, max(0.0, float(1.0 if stun_prob is None else stun_prob))),
         range_extend=range_extend,
         splash_radius=splash_radius,
+        splash_ratio=splash_ratio,
+        extra_hit_scale=extra_hit_scale,
+        extra_hit_damage_type=extra_hit_damage_type,
+        counter_scale=counter_scale,
+        counter_damage_type=counter_damage_type,
         push_force=push_force,
         push_mode=push_mode,
         pull_force=pull_force,

@@ -739,7 +739,7 @@ def data_effect_coverage(
     table.add_column("状态")
     table.add_column("键", justify="right")
     table.add_column("条目", justify="right")
-    for status in ("supported", "partial", "unsupported"):
+    for status in ("supported", "partial", "unsupported", "not_applicable"):
         table.add_row(
             status,
             str(summary[f"{status}_keys"]),

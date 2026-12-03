@@ -91,7 +91,7 @@ def key_domain(key: str) -> str:
 def coverage_domains(report: dict[str, Any]) -> dict[str, dict[str, int]]:
     result: dict[str, Counter[str]] = {}
     for row in report.get("keys") or []:
-        if row.get("status") == "supported":
+        if row.get("status") in {"supported", "not_applicable"}:
             continue
         domain = key_domain(str(row.get("key") or ""))
         result.setdefault(domain, Counter())[str(row.get("status"))] += int(row.get("count") or 0)

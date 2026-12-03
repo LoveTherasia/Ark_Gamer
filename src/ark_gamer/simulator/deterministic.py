@@ -191,6 +191,7 @@ class _OperatorState:
     static_def_ignore_flat: float = 0.0
     static_res_ignore_flat: float = 0.0
     status_resist: float = 0.0
+    redeploy_multiplier: float = 1.0
     hp_regen: float = 0.0
     hp_regen_ratio: float = 0.0
     shield: float = 0.0
@@ -1180,6 +1181,7 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     def_ignore_flat = 0.0
     res_ignore_flat = 0.0
     status_resist = 0.0
+    redeploy_multiplier = 1.0
 
     def _pct_or_flat(value: float) -> tuple[float, float]:
         if abs(value) > 5:
@@ -1265,6 +1267,17 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
                 if value < 0:
                     status_resist += -value
                     applied = True
+            elif key == "damage_resistance_base":
+                if 0.0 < value < 1.0:
+                    damage_taken_mult *= max(0.0, 1.0 - value)
+                    applied = True
+            elif key == "respawn_time":
+                if 0.0 < value <= 2.0:
+                    redeploy_multiplier *= value
+                    applied = True
+                elif -1.0 <= value < 0.0:
+                    redeploy_multiplier *= max(0.1, 1.0 + value)
+                    applied = True
             elif key == "damage_scale":
                 if value > 0:
                     damage_mult *= value
@@ -1333,6 +1346,10 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     state.static_def_ignore_flat += max(0.0, def_ignore_flat)
     state.static_res_ignore_flat += max(0.0, res_ignore_flat)
     state.status_resist = min(1.0, max(0.0, state.status_resist + status_resist))
+    state.redeploy_multiplier = max(
+        0.1,
+        state.redeploy_multiplier * redeploy_multiplier,
+    )
     new_max_hp = state.max_hp * hp_mult + hp_flat
     if new_max_hp > state.max_hp:
         state.hp += new_max_hp - state.max_hp
@@ -1388,6 +1405,7 @@ def _make_operator_state(spec: SimOperator) -> _OperatorState:
         funnel_scale=spec.funnel_init or 1.0,
         sp_recovery=spec.sp_recovery,
         status_resist=spec.status_resist,
+        redeploy_multiplier=spec.redeploy_multiplier,
     )
     if spec.ramp_max > 0:
         state.block = 0
@@ -3122,7 +3140,7 @@ class DeterministicBattleSimulator:
                         ),
                         None,
                     )
-                    multiplier = owner.spec.redeploy_multiplier if owner is not None else 1.0
+                    multiplier = owner.redeploy_multiplier if owner is not None else 1.0
                     token_respawns.append(
                         (
                             time_s_state[0]
@@ -3223,7 +3241,7 @@ class DeterministicBattleSimulator:
             if state is None:
                 combat_events.add(f"redeploy:missing:{operator_id}")
                 return
-            cost = max(0.0, state.spec.deploy_cost * state.spec.redeploy_multiplier)
+            cost = max(0.0, state.spec.deploy_cost * state.redeploy_multiplier)
             if dp + 1e-9 < cost:
                 retreated[operator_id] = state
                 combat_events.add(f"redeploy:failed:{operator_id}")
@@ -5608,6 +5626,28 @@ class DeterministicBattleSimulator:
                 counter *= enemy.damage_taken_mult
                 damage_enemy(target, enemy, counter, "phys", time_s)
                 combat_events.add("kit:counter")
+            if (
+                target.skill is not None
+                and _skill_is_active(target, time_s)
+                and target.skill.counter_scale > 0
+            ):
+                counter = target.atk * target.skill.counter_scale
+                counter = _damage(
+                    counter,
+                    _enemy_defense(enemy, time_s),
+                    enemy.res,
+                    target.skill.counter_damage_type,
+                    enemy.spec.element_res,
+                )
+                counter *= enemy.damage_taken_mult
+                damage_enemy(
+                    target,
+                    enemy,
+                    counter,
+                    target.skill.counter_damage_type,
+                    time_s,
+                )
+                combat_events.add("skill:counter")
             if active_kit is not None and active_kit.min_hp > 0 and target.hp < active_kit.min_hp:
                 target.hp = active_kit.min_hp
                 combat_events.add("skill:min-hp")
@@ -7098,6 +7138,21 @@ class DeterministicBattleSimulator:
                                 amount=applied,
                                 damage_type=hit_damage_type,
                             )
+                            if (
+                                active
+                                and skill is not None
+                                and skill.extra_hit_scale > 0
+                                and target in enemies
+                                and target.hp > 0
+                            ):
+                                damage_enemy(
+                                    operator,
+                                    target,
+                                    attack * skill.extra_hit_scale,
+                                    skill.extra_hit_damage_type,
+                                    time_s,
+                                )
+                                combat_events.add("skill:extra-hit")
                             if active and skill is not None and skill.ally_heal_scale > 0:
                                 heal_keys = {tile.key() for tile in attack_range}
                                 others_only = "其他友方" in skill.description
@@ -7390,7 +7445,11 @@ class DeterministicBattleSimulator:
                                 * _target_damage_scale(operator, other)
                                 * _splash_cluster_scale(talent, target, enemies, time_s)
                                 * operator.damage_mult
-                                * operator.spec.splash_ratio,
+                                * (
+                                    skill.splash_ratio
+                                    if active and skill is not None
+                                    else operator.spec.splash_ratio
+                                ),
                                 _enemy_defense(other, time_s),
                                 other.res,
                                 damage_type,

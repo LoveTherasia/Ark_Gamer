@@ -283,6 +283,72 @@ def test_skill_parser_reads_generic_start_effects() -> None:
     assert stop.no_attack is True
 
 
+def test_skill_parser_uses_unique_scale_variant_as_fallback() -> None:
+    single = skill_from_record(
+        {
+            "skillId": "single-scale",
+            "duration": 10,
+            "bb": {"atk_scale_2": 2.5},
+        }
+    )
+    assert single.atk_scale == 2.5
+
+    split = skill_from_record(
+        {
+            "skillId": "split-scale",
+            "duration": 10,
+            "bb": {"atk_scale_1": 1.0, "atk_scale_2": 0.5},
+        }
+    )
+    assert split.atk_scale == 1.0
+
+
+def test_skill_extra_hit_and_counter_are_executed() -> None:
+    extra = SimSkill(
+        skill_id="extra",
+        name="追加伤害",
+        sp_cost=0,
+        duration=10,
+        atk_scale=1.0,
+        extra_hit_scale=0.5,
+        extra_hit_damage_type="arts",
+    )
+    scenario = SimScenario(
+        scenario_id="extra-hit",
+        life=5,
+        operators=[_operator(skills=[extra])],
+        enemies=[_enemy(hp=1000)],
+        max_time_s=1,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "skill:extra-hit" in result.events
+
+    counter = SimSkill(
+        skill_id="counter",
+        name="反击",
+        sp_cost=0,
+        duration=10,
+        counter_scale=1.0,
+        counter_damage_type="arts",
+    )
+    operator = _operator(hp=5000, skills=[counter])
+    operator.no_attack = True
+    operator.block = 1
+    enemy = _enemy(hp=5000)
+    enemy.atk = 100
+    enemy.attack_interval = 0.5
+    enemy.speed = 1.0
+    scenario = SimScenario(
+        scenario_id="counter",
+        life=5,
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=5,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "skill:counter" in result.events
+
+
 def test_skill_defense_penetration_changes_damage() -> None:
     skill = SimSkill(
         skill_id="pen",

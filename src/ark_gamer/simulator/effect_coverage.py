@@ -20,6 +20,7 @@ from typing import Any, Literal
 from ..data.band_keys import SUPPORTED_BAND_BUFF_KEYS
 from ..data.bond_keys import SUPPORTED_BOND_BUFF_KEYS, UNUSED_BOND_KEYS
 from ..data.stronghold_data import load_stronghold_data
+from .effect_triage import effect_triage
 
 # Item buffs the match executes (consume-on-equip layers / coin).
 SUPPORTED_ITEM_BUFF_KEYS = frozenset(
@@ -29,7 +30,7 @@ SUPPORTED_ITEM_BUFF_KEYS = frozenset(
     }
 )
 
-CoverageStatus = Literal["supported", "partial", "unsupported"]
+CoverageStatus = Literal["supported", "partial", "unsupported", "not_applicable"]
 
 SUPPORTED_OPERATOR_KEYS = {
     "atk",
@@ -95,6 +96,20 @@ SUPPORTED_OPERATOR_KEYS = {
     "root",
     "unmovable",
     "atk_to_hp_recovery_ratio",
+    "append_atk_scale",
+    "aoe_scale",
+    "aoe_damage_scale",
+    "retaliate_atk_scale",
+    "respawn_time",
+    "damage_resistance_base",
+    "max_atk_scale",
+    "init_atk_scale",
+    "delta_atk_scale",
+    "talent_atk_scale",
+    "damage_per_second",
+    "poison_damage",
+    "base_force_level",
+    "init_atk",
     # Element gauge attached to a hit (server generic rule: 附带…损伤).
     "ep_damage_ratio",
     "attack@ep_damage_ratio",
@@ -112,6 +127,17 @@ PARTIAL_OPERATOR_KEYS = {
     "projectile_range",
     "ep_damage_ratio",
     "element_atk_scale",
+    "atk_scale_1",
+    "atk_scale_2",
+    "atk_scale_s1",
+    "atk_scale_s2",
+    "atk_scale_s3",
+    "atk_scale_m",
+    "atk_scale_e",
+    "atk_scale_ep",
+    "atk_scale_extra",
+    "atk_scale_link",
+    "atk_scale_up",
     "cold",
     "sluggish",
     "force",
@@ -221,6 +247,8 @@ def _combine_status(counter: Counter[CoverageStatus]) -> CoverageStatus:
         return "supported"
     if counter["supported"] or counter["partial"]:
         return "partial"
+    if counter["not_applicable"]:
+        return "not_applicable"
     return "unsupported"
 
 
@@ -264,13 +292,13 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 continue
             item_implemented = str(buff.get("key") or "") in SUPPORTED_ITEM_BUFF_KEYS
             for key, value in _numeric_entries(buff.get("bb")):
-                add(
-                    "item",
-                    key,
-                    value,
-                    _classify_operator,
-                    "supported" if item_implemented else None,
-                )
+                generic = _classify_operator(key)
+                status: CoverageStatus | None = None
+                if item_implemented or generic == "supported":
+                    status = "supported"
+                elif generic == "partial":
+                    status = "partial"
+                add("item", key, value, _classify_operator, status)
 
     for bond in data.bonds.values():
         if not isinstance(bond, dict):
@@ -312,7 +340,8 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 # effects.  The downstream effect keys stay tracked separately.
                 status = "supported"
             else:
-                status = None
+                generic = _classify_operator(key)
+                status = generic if generic != "unsupported" else None
             add("bond", key, value, _classify_operator, status)
 
     for band in data.bands.values():
@@ -351,6 +380,10 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
     rows: list[KeyCount] = []
     for key, count in counts.items():
         status = _combine_status(statuses[key])
+        if status == "unsupported":
+            triaged = effect_triage(key)
+            if triaged is not None:
+                status = triaged
         rows.append(KeyCount(key=key, count=count, status=status))
     rows.sort(key=lambda row: (-row.count, row.key))
 
@@ -374,9 +407,11 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
             "supported_keys": status_count["supported"],
             "partial_keys": status_count["partial"],
             "unsupported_keys": status_count["unsupported"],
+            "not_applicable_keys": status_count["not_applicable"],
             "supported_entries": entry_count["supported"],
             "partial_entries": entry_count["partial"],
             "unsupported_entries": entry_count["unsupported"],
+            "not_applicable_entries": entry_count["not_applicable"],
         },
         "keys": [
             {
@@ -400,6 +435,8 @@ def coverage_markdown(report: dict[str, Any]) -> str:
         f"- supported：{summary['supported_keys']} 键 / {summary['supported_entries']} 条",
         f"- partial：{summary['partial_keys']} 键 / {summary['partial_entries']} 条",
         f"- unsupported：{summary['unsupported_keys']} 键 / {summary['unsupported_entries']} 条",
+        f"- not_applicable：{summary['not_applicable_keys']} 键 / "
+        f"{summary['not_applicable_entries']} 条",
         "",
         "## 来源",
         "",

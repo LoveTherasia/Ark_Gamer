@@ -92,6 +92,7 @@
 - Boss 脚本首轮：奇美拉受伤激活、0.5 秒污染光环（1.2 格、50 真实伤害）；`BossEncounter` 按 `bosses.json.templates` 选择 Boss 波，新增 `scripts/verify_boss_flow.py`，实测 Boss 承伤 1488.6。
 - `ShieldBurst` / `ShieldBurstReborn`：2500/3000 护盾 15 秒，到期对半径 3 内干员造成 6×/8× 法术伤害；`SummonTentac`/`Doom` 因数据缺少可解析目标/效果暂未实现。
 - 通用 blackboard 解析：plain / `attack@` / `skill@` 别名，DEF/RES 穿透、状态抵抗、治疗倍率、护盾、自伤/自疗、停止攻击、前向射程扩展、溅射半径、力度推拉、沉默/束缚、`ct` 充能与 `trigger_time` 弹药；敌人天赋的穿透/抵抗也进入运行时。
+- damage 域长尾：技能倍率变体回退、额外命中、溅射倍率、受击反击、再部署倍率、基础减伤；剩余角色/敌人专属键逐键标记 `partial`，展示型键标记 `not_applicable`，damage 域 unsupported 清零。
 - 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
 
 ### Verified
@@ -100,7 +101,7 @@
 - 技能/天赋矩阵 5/5 在容差内，3/5 伤害完全一致；总绝对伤害误差 1114.0。
 - 装备/盟约矩阵 7/7 在容差内，4/7 伤害完全一致；总绝对伤害误差 3460.4。
 - 敌人特殊技能首轮：`BornBugs` 召唤与枯朽之种自爆、`stuncombat` 第 N 次普攻眩晕、眩晕后补攻击修复、`CrossAttack`、`boomb`、远程停步、元素附着、`DeathEye`、`Cannon`、`PollutedRangedAtk` 已接入；整体攻击序列仍有差距。
-- 测试增至 426 项（安装上游数据后）。
+- 测试增至 428 项（安装上游数据后）。
 
 ## [0.3.1] - 2026-11-22
 

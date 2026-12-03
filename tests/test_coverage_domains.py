@@ -23,6 +23,7 @@ def test_every_remaining_key_has_a_domain() -> None:
     assert stored["domains"] == domains
     assert report["summary"]["unsupported_keys"] > 0
     assert "unsupported" not in domains.get("bond", {})
+    assert "unsupported" not in domains.get("damage", {})
 
 
 @pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")

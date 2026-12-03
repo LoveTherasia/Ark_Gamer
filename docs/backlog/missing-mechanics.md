@@ -263,11 +263,11 @@ python scripts/backlog.py render
     - [ ] replacedCount float32/banker rounding
     - [ ] timing 重算并保持窗口
 
-- [ ] **DATA-01 — 剩余 blackboard 长尾（718 unsupported / 1578 条）**
+- [ ] **DATA-01 — 剩余 blackboard 长尾（481 unsupported / 1073 条）**
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：supported 393 键/2711 条；partial 198 键/1228 条；unsupported 718 键/1578 条。本轮补全通用技能解析：plain / attack@ / skill@ 别名、def_penetrate(_fixed)、magic_resist_penetrate(_fixed)、one_minus_status_resistance、heal_scale、护盾、自伤/自疗、停止攻击、攻击前向扩展、溅射半径、力度推拉、沉默/束缚和通用充能/弹药；敌人天赋的穿透/抵抗字段也进入运行时。bond 域已无 unsupported/partial 键；动画域只剩 trigger/事件字段，damage、other、enemy-ai、element 仍有长尾。
+  - 当前状态：supported 411 键/2783 条；partial 413 键/1653 条；unsupported 481 键/1073 条；not_applicable 4 键/8 条。damage 域已清零 unsupported：本轮接入技能倍率变体回退、额外命中、溅射倍率、受击反击、再部署倍率、基础减伤，并把剩余角色/敌人专属或展示型 damage 键逐键登记为 partial / not_applicable。bond 域仍无 unsupported/partial 键；element、enemy-ai、other、terrain、animation 仍有长尾。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告
