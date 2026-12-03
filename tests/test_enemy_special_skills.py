@@ -6,7 +6,10 @@ from pathlib import Path
 import pytest
 
 from ark_gamer.schemas.common import GridPosition
-from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
+from ark_gamer.simulator.deterministic import (
+    DeterministicBattleSimulator,
+    _make_enemy_state,
+)
 from ark_gamer.simulator.effects import enemy_skills
 from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.scenario import SimEnemy, SimOperator, SimScenario
@@ -96,6 +99,23 @@ def test_bornbugs_spawns_three_children() -> None:
     result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7, hooks=bus)
     assert spawned >= 4  # the parent + 3 枯朽之种
     assert "enemy-skill:BornBugs" in result.applied_effects
+
+
+def test_stuncombat_uses_the_nth_normal_attack() -> None:
+    from ark_gamer.simulator.scenario import SimEnemySkill
+
+    enemy = _enemy("enemy_stun_test")
+    enemy.skills = [
+        SimEnemySkill(
+            skill_id="stuncombat",
+            prefab_key="stuncombat",
+            sp_cost=2,
+            stun=7.0,
+        )
+    ]
+    state = _make_enemy_state(enemy, 0.0)
+    assert state.stuncombat_every == 3
+    assert state.stuncombat_duration == 7.0
 
 
 @pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")

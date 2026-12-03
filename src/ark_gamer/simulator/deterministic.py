@@ -416,6 +416,9 @@ class _EnemyState:
     cannon_col: int = 0
     cannon_atk: float = 0.0
     cannon_skill_index: int = -1
+    stuncombat_count: int = 0
+    stuncombat_every: int = 0
+    stuncombat_duration: float = 0.0
     pollute_until: float = -1.0
     pollute_next: float = -1.0
     pollute_row: int = 0
@@ -1417,6 +1420,10 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         skill_sp=[float(skill.initial_sp) for skill in spec.skills],
         skill_next=[spawn_at + skill.init_cooldown for skill in spec.skills],
     )
+    for skill in spec.skills:
+        if skill.prefab_key == "stuncombat":
+            state.stuncombat_every = max(1, skill.sp_cost + 1)
+            state.stuncombat_duration = skill.stun
     for shield in spec.shields:
         _grant_shield(
             state,
@@ -4005,7 +4012,13 @@ class DeterministicBattleSimulator:
         ) -> tuple[int, SimEnemySkill] | None:
             best: tuple[tuple[int, int], int, SimEnemySkill] | None = None
             for index, skill in enumerate(enemy.spec.skills):
-                if skill.prefab_key in {"CrossAttack", "boomb", "DeathEye", "Cannon"}:
+                if skill.prefab_key in {
+                    "CrossAttack",
+                    "boomb",
+                    "DeathEye",
+                    "Cannon",
+                    "stuncombat",
+                }:
                     # Scheduled from the tick loop so they can fire at their own
                     # range, not only when a normal melee attack is about to happen.
                     continue
@@ -5026,6 +5039,12 @@ class DeterministicBattleSimulator:
                     enemy.hold_until, time_s + frame_seconds(enemy.spec.attack_rest)
                 )
                 return
+            if enemy.stuncombat_every > 0:
+                enemy.stuncombat_count += 1
+                if enemy.stuncombat_count % enemy.stuncombat_every == 0:
+                    target.stun_until = max(target.stun_until, time_s + enemy.stuncombat_duration)
+                    combat_events.add("enemy-skill:stuncombat")
+                    combat_events.add("status:stun")
             if target.spec.dodge > 0 and rng.random() < min(1.0, target.spec.dodge):
                 combat_events.add("dodge:all")
                 counter_attack(target, enemy, time_s)

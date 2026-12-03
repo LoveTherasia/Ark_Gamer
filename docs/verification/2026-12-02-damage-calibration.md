@@ -259,6 +259,9 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
   对齐。
 - 敌人元素附着：按上游手写映射为 `enemy_1183_mlasrt` 等补充 element
   （侵蚀/神经），技能命中时累积元素 gauge。
+- `stuncombat`：按上游 `nthAttackStatus` 语义，改为**每第 N 次普通攻击**
+  附带眩晕（`N = spCost + 1`），不再额外触发一次技能攻击；粉碎攻坚手为每 3 次
+  攻击眩晕 7 秒。`tests/test_enemy_special_skills.py` 锁定该计数。
 - `DeathEye`：锁定范围内优先级最高目标，持续 8 秒、每秒 40% ATK 法术伤害，
   结束时对目标及周围 1 格附加 200% ATK 凋亡损伤；眩晕/沉默/目标死亡会中断。
 - `Cannon`：锁定范围内生命上限最高的干员，以其为中心生成 9 格炮击区，
@@ -281,7 +284,7 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 ## 10. 测试基线
 
 ```text
-pytest: 410 passed
+pytest: 411 passed
 ruff check: All checks passed
 ruff format --check: 203 files already formatted
 ```
