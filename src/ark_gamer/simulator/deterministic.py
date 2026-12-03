@@ -3129,11 +3129,25 @@ class DeterministicBattleSimulator:
             spec: SimEnemy,
             parent: _EnemyState,
             time_s: float,
+            *,
+            offset_index: int = 0,
+            offset_bound: float = 0.0,
         ) -> _EnemyState:
             child_spec = spec.model_copy(update={"path": parent.spec.path})
             child = _make_enemy_state(child_spec, time_s)
             child.row = parent.row
             child.col = parent.col
+            if offset_bound > 0:
+                offsets = (
+                    (0.0, 0.0),
+                    (offset_bound, 0.0),
+                    (-offset_bound, 0.0),
+                    (0.0, offset_bound),
+                    (0.0, -offset_bound),
+                )
+                d_row, d_col = offsets[offset_index % len(offsets)]
+                child.row += d_row
+                child.col += d_col
             child.progress = parent.progress
             child.off_path = parent.off_path
             child.spawn_announced = True
@@ -3257,16 +3271,33 @@ class DeterministicBattleSimulator:
                     child_spec = enemy_spec_by_key(spawn.key)
                     if child_spec is None:
                         continue
-                    for _ in range(spawn.count):
+                    for offset_index in range(spawn.count):
+                        offset_row = 0.0
+                        offset_col = 0.0
+                        if spawn.offset_bound > 0:
+                            offsets = (
+                                (0.0, 0.0),
+                                (spawn.offset_bound, 0.0),
+                                (-spawn.offset_bound, 0.0),
+                                (0.0, spawn.offset_bound),
+                                (0.0, -spawn.offset_bound),
+                            )
+                            offset_row, offset_col = offsets[offset_index % len(offsets)]
                         if spawn.delay <= 0:
-                            spawn_enemy_child(child_spec, enemy, time_s_state[0])
+                            spawn_enemy_child(
+                                child_spec,
+                                enemy,
+                                time_s_state[0],
+                                offset_index=offset_index,
+                                offset_bound=spawn.offset_bound,
+                            )
                         else:
                             pending_enemy_spawns.append(
                                 (
                                     time_s_state[0] + frame_seconds(spawn.delay),
                                     child_spec.model_copy(update={"path": enemy.spec.path}),
-                                    enemy.row,
-                                    enemy.col,
+                                    enemy.row + offset_row,
+                                    enemy.col + offset_col,
                                     enemy.progress,
                                     enemy.off_path,
                                 )

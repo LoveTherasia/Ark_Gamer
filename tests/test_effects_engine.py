@@ -633,7 +633,11 @@ def test_enemy_death_effects_read_deathrattle_keys() -> None:
     explosion, _death_zone, spawns = enemy_death_effects(
         {
             "talents": {
-                "bb": {"deathrattle.delay": 0.2, "deathrattle.cnt": 3},
+                "bb": {
+                    "deathrattle.delay": 0.2,
+                    "deathrattle.cnt": 3,
+                    "deathrattle.offset_bound": 0.2,
+                },
                 "bbStr": {"deathrattle.enemy_key": "enemy_child"},
             }
         }
@@ -643,6 +647,7 @@ def test_enemy_death_effects_read_deathrattle_keys() -> None:
     assert spawns[0].key == "enemy_child"
     assert spawns[0].count == 3
     assert spawns[0].delay == 0.2
+    assert spawns[0].offset_bound == 0.2
 
 
 def test_enemy_death_effects_read_boom_scale() -> None:

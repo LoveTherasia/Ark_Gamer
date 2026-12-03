@@ -20,14 +20,14 @@ unsupported: 448 键 / 987 条
   ├─ 通用约 173 键 / 376 条
   └─ 专属约 275 键 / 611 条
 
-partial: 413 键 / 1638 条
+partial: 412 键 / 1632 条
   ├─ 通用约 250 键 / 1227 条
   └─ 专属约 165 键 / 415 条
 ```
 
 因此剩余内容中：
 
-- **通用族约 421 键 / 1599 条**
+- **通用族约 420 键 / 1593 条**
 - **专属族约 440 键 / 1026 条**
 
 `partial` 里通用参数占比很高，主要是 `prob` / `interval` / `duration` /
@@ -43,6 +43,8 @@ partial: 413 键 / 1638 条
   - `Attack.enemy_key` / `Attack.delay`
 - **死亡爆炸**
   - `boom.atk_scale`
+- **死亡生成偏移**
+  - deathrattle.offset_bound
 - **死亡污染区域**
   - PollutedDie.projectile_range
   - PollutedDie.projectile_life_time

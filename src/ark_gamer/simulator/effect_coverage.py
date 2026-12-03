@@ -399,6 +399,7 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
             if key.startswith(("DeadSpawn.", "PollutedDie.")) or key in {
                 "deathrattle.delay",
                 "deathrattle.cnt",
+                "deathrattle.offset_bound",
                 "Attack.delay",
             }:
                 add("enemy.talent", key, value, _classify_enemy, "supported")

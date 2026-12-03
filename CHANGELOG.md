@@ -95,7 +95,7 @@
 - damage 域长尾：技能倍率变体回退、额外命中、溅射倍率、受击反击、再部署倍率、基础减伤；剩余角色/敌人专属键逐键标记 `partial`，展示型键标记 `not_applicable`，damage 域 unsupported 清零。
 - element 域长尾：元素治疗/倍率、元素损伤抗性、额外元素伤害、Boss/Token 元素比例、爆发恢复速度、水蚀、奥术停手增伤与敌人元素倍率；element 域 unsupported 清零，剩余专属条件登记为 partial。
 - 角色 kit 移植：灵知寒冷/冻结增伤、佩佩主目标眩晕已接入；剩余高阶角色专属分支继续逐角色处理。
-- 通用敌人机制：`deathrattle` / `Attack` 死亡替换、`boom.atk_scale` 死亡爆炸与寒冷/冻结、`FirstAttack` / `shotbuff` 首次攻击与爆头、`Bleeding` 命中 DoT、`PollutedDie` 死亡污染区域已接入；`deathrattle.offset_bound` 等仍为 partial。
+- 通用敌人机制：`deathrattle` / `Attack` 死亡替换、`deathrattle.offset_bound` 生成偏移、`boom.atk_scale` 死亡爆炸与寒冷/冻结、`FirstAttack` / `shotbuff` 首次攻击与爆头、`Bleeding` 命中 DoT、`PollutedDie` 死亡污染区域已接入。
 - 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
 
 ### Verified

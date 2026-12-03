@@ -978,12 +978,14 @@ def enemy_death_effects(
             return
         count = int(bb.get(f"{prefix}.cnt", default_count) + bb.get(f"{prefix}.cnt_add", 0.0))
         delay = max(0.0, float(bb.get(f"{prefix}.delay", default_delay)))
+        offset_bound = max(0.0, float(bb.get(f"{prefix}.offset_bound", 0.0)))
         if count > 0:
             spawns.append(
                 SimEnemyDeathSpawn(
                     key=key,
                     count=max(1, min(10, count)),
                     delay=delay,
+                    offset_bound=offset_bound,
                 )
             )
 

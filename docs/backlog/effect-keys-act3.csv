@@ -478,7 +478,6 @@ partial,max,7,band;item
 partial,atk_base,6,bond;chess.skill
 partial,attack@cold,6,chess.skill
 partial,attack@duration,6,chess.skill;chess.talent
-partial,deathrattle.offset_bound,6,enemy.talent
 partial,reborn.duration,6,enemy.talent
 partial,1.ep_damage_ratio,5,enemy.talent
 partial,1.hp_ratio,5,enemy.talent

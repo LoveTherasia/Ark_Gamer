@@ -585,6 +585,7 @@ class SimEnemyDeathSpawn(SchemaModel):
     key: str
     count: int = Field(default=1, ge=1)
     delay: float = Field(default=0.0, ge=0)
+    offset_bound: float = Field(default=0.0, ge=0)
 
 
 class SimEnemyDeathZone(SchemaModel):
