@@ -105,6 +105,7 @@ class SimSkill(SchemaModel):
     atk_scale: float = Field(default=1.0, ge=0)
     hit_times: int = Field(default=1, ge=1)
     stun_duration: float = Field(default=0.0, ge=0)
+    stun_main_duration: float = Field(default=0.0, ge=0)
     freeze_duration: float = Field(default=0.0, ge=0)
     sleep_duration: float = Field(default=0.0, ge=0)
     fear_duration: float = Field(default=0.0, ge=0)

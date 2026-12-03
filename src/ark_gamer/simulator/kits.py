@@ -1577,7 +1577,7 @@ def _tier4_gnosis(operator: SimOperator) -> Kit:
             )
         ),
         skills=skills,
-        notes=("cold/freeze damage amplification and freeze-duration mutation are not modeled",),
+        notes=("freeze-duration mutation is not modeled",),
     )
 
 

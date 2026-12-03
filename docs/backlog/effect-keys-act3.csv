@@ -616,7 +616,6 @@ partial,attack@splash_atk_scale,2,chess.talent
 partial,attack@split_atk_scale,2,chess.skill
 partial,attack@steal_atk_speed,2,chess.skill
 partial,attack@steal_atk_speed_max,2,chess.skill
-partial,attack@stun_main,2,chess.skill
 partial,attack@t2_atk,2,chess.talent
 partial,attack@t2_magic_atk_scale,2,chess.talent
 partial,attack@veen_s_2_buff[stack].max_stack_cnt,2,chess.skill
@@ -638,8 +637,6 @@ partial,damage_remaining_scale,2,chess.skill
 partial,damage_resistance_normal,2,chess.talent
 partial,damage_resistance_pm,2,chess.talent
 partial,damage_resistance_seamonster,2,chess.talent
-partial,damage_scale_cold,2,chess.talent
-partial,damage_scale_freeze,2,chess.talent
 partial,damage_scale_m,2,chess.talent
 partial,damage_scale_minus,2,item
 partial,damage_seamonster,2,chess.talent

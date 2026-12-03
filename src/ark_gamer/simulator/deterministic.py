@@ -203,6 +203,8 @@ class _OperatorState:
     arcane_step_interval: float = 0.0
     arcane_step: float = 0.0
     arcane_max: float = 0.0
+    damage_scale_cold: float = 1.0
+    damage_scale_freeze: float = 1.0
     hp_regen: float = 0.0
     hp_regen_ratio: float = 0.0
     shield: float = 0.0
@@ -1207,6 +1209,8 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     arcane_step_interval = 0.0
     arcane_step = 0.0
     arcane_max = 0.0
+    damage_scale_cold = 1.0
+    damage_scale_freeze = 1.0
 
     def _pct_or_flat(value: float) -> tuple[float, float]:
         if abs(value) > 5:
@@ -1348,6 +1352,14 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
             elif key == "arcane_max":
                 arcane_max = max(arcane_max, max(0.0, value))
                 applied = True
+            elif key == "damage_scale_cold":
+                if value > 0:
+                    damage_scale_cold *= value
+                    applied = True
+            elif key == "damage_scale_freeze":
+                if value > 0:
+                    damage_scale_freeze *= value
+                    applied = True
             elif key == "damage_scale":
                 if value > 0:
                     damage_mult *= value
@@ -1436,6 +1448,8 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     state.arcane_step_interval += arcane_step_interval
     state.arcane_step += arcane_step
     state.arcane_max = max(state.arcane_max, arcane_max)
+    state.damage_scale_cold *= damage_scale_cold
+    state.damage_scale_freeze *= damage_scale_freeze
     new_max_hp = state.max_hp * hp_mult + hp_flat
     if new_max_hp > state.max_hp:
         state.hp += new_max_hp - state.max_hp
@@ -2228,8 +2242,16 @@ def _operator_res(state: _OperatorState, time_s: float) -> float:
     return max(0.0, min(100.0, state.res + guard + state.aura_res_flat - burn_down))
 
 
-def _target_damage_scale(source: _OperatorState, target: _EnemyState) -> float:
+def _target_damage_scale(
+    source: _OperatorState,
+    target: _EnemyState,
+    time_s: float,
+) -> float:
     scale = 1.0
+    if time_s + 1e-9 < target.cold_until:
+        scale *= source.damage_scale_cold
+    if time_s + 1e-9 < target.freeze_until:
+        scale *= source.damage_scale_freeze
     if source.spec.ranged_scale != 1.0 and target.blocked_by is not source:
         scale *= source.spec.ranged_scale
     if source.spec.unblocked_scale != 1.0 and target.blocked_by is None:
@@ -7274,7 +7296,7 @@ class DeterministicBattleSimulator:
                                 attack
                                 * atk_scale_here
                                 * hit_damage_mult
-                                * _target_damage_scale(operator, target)
+                                * _target_damage_scale(operator, target, time_s)
                                 * _splash_cluster_scale(talent, target, enemies, time_s)
                                 * operator.damage_mult,
                                 target_defense,
@@ -7453,13 +7475,20 @@ class DeterministicBattleSimulator:
                                 after_kill(operator, target, time_s)
                             elif active and skill is not None:
                                 if (
-                                    skill.stun_duration > 0
+                                    (skill.stun_duration > 0 or skill.stun_main_duration > 0)
                                     and not (skill_kit is not None and skill_kit.suppress_stun)
                                     and rng.random() < skill.stun_prob
                                 ):
+                                    stun_duration = skill.stun_duration
+                                    if (
+                                        skill.stun_main_duration > 0
+                                        and selected
+                                        and target is selected[0]
+                                    ):
+                                        stun_duration += skill.stun_main_duration
                                     target.stun_until = max(
                                         target.stun_until,
-                                        time_s + skill.stun_duration,
+                                        time_s + stun_duration,
                                     )
                                     combat_events.add("status:stun")
                                 if skill.freeze_duration > 0 and rng.random() < skill.stun_prob:
@@ -7691,7 +7720,7 @@ class DeterministicBattleSimulator:
                                 attack
                                 * atk_scale
                                 * hit_damage_mult
-                                * _target_damage_scale(operator, other)
+                                * _target_damage_scale(operator, other, time_s)
                                 * _splash_cluster_scale(talent, target, enemies, time_s)
                                 * operator.damage_mult
                                 * (
@@ -7792,7 +7821,7 @@ class DeterministicBattleSimulator:
                                 * atk_scale
                                 * hit_damage_mult
                                 * chain_scale
-                                * _target_damage_scale(operator, current)
+                                * _target_damage_scale(operator, current, time_s)
                                 * operator.damage_mult,
                                 _enemy_defense(current, time_s),
                                 current.res,

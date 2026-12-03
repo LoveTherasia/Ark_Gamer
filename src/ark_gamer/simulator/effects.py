@@ -183,6 +183,7 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     )
     hit_times = _lookup(bb, "times", attack_first=True)
     stun = _lookup(bb, "stun", attack_first=True)
+    stun_main = _lookup(bb, "stun_main", attack_first=True)
     freeze = _lookup(bb, "freeze", attack_first=True)
     sleep = _lookup(bb, "sleep", attack_first=True)
     fear = _lookup(bb, "fear", attack_first=True)
@@ -413,6 +414,7 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         atk_scale=max(0.0, float(atk_scale or 1)),
         hit_times=max(1, int(hit_times or 1)),
         stun_duration=max(0.0, float(stun or 0)),
+        stun_main_duration=max(0.0, float(stun_main or 0)),
         freeze_duration=max(0.0, float(freeze or 0)),
         sleep_duration=max(0.0, float(sleep or 0)),
         fear_duration=max(0.0, float(fear or 0)),

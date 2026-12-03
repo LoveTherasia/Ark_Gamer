@@ -261,6 +261,18 @@ def test_skill_parser_reads_element_variants() -> None:
     assert skill.element_heal_ratio == 0.06
 
 
+def test_skill_parser_reads_main_target_stun() -> None:
+    skill = skill_from_record(
+        {
+            "skillId": "stun-main",
+            "duration": 10,
+            "bb": {"attack@stun": 0.8, "attack@stun_main": 1.5},
+        }
+    )
+    assert skill.stun_duration == 0.8
+    assert skill.stun_main_duration == 1.5
+
+
 def test_make_operator_state_applies_element_talents() -> None:
     from ark_gamer.simulator.deterministic import _make_operator_state
 
@@ -273,6 +285,8 @@ def test_make_operator_state_applies_element_talents() -> None:
                     "ep_heal_ratio": 0.5,
                     "ep_heal_scale": 1.2,
                     "ep_damage_resistance": 0.12,
+                    "damage_scale_cold": 1.27,
+                    "damage_scale_freeze": 1.54,
                 },
             )
         ]
@@ -281,6 +295,8 @@ def test_make_operator_state_applies_element_talents() -> None:
     assert state.element_heal_ratio == 0.5
     assert state.element_heal_scale == 1.2
     assert state.element_gauge_resist == 12.0
+    assert state.damage_scale_cold == 1.27
+    assert state.damage_scale_freeze == 1.54
 
 
 def test_skill_parser_reads_generic_start_effects() -> None:
