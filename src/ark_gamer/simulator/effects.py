@@ -966,10 +966,7 @@ def enemy_death_effects(
         key = strings.get(f"{prefix}.enemy_key")
         if not isinstance(key, str) or not key:
             return
-        count = int(
-            bb.get(f"{prefix}.cnt", default_count)
-            + bb.get(f"{prefix}.cnt_add", 0.0)
-        )
+        count = int(bb.get(f"{prefix}.cnt", default_count) + bb.get(f"{prefix}.cnt_add", 0.0))
         delay = max(0.0, float(bb.get(f"{prefix}.delay", default_delay)))
         if count > 0:
             spawns.append(

@@ -394,13 +394,13 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
             continue
         talents = enemy.get("talents") or {}
         for key, value in _numeric_entries(talents.get("bb")):
-            if key.startswith("DeadSpawn."):
+            if key.startswith("DeadSpawn.") or key in {
+                "deathrattle.delay",
+                "deathrattle.cnt",
+                "Attack.delay",
+            }:
                 add("enemy.talent", key, value, _classify_enemy, "supported")
-            elif key in {"deathrattle.delay", "deathrattle.cnt", "Attack.delay"}:
-                add("enemy.talent", key, value, _classify_enemy, "supported")
-            elif key.startswith(("deathrattle.", "Attack.")):
-                add("enemy.talent", key, value, _classify_enemy, "partial")
-            elif key.startswith("DeadBoom."):
+            elif key.startswith(("deathrattle.", "Attack.")) or key.startswith("DeadBoom."):
                 add("enemy.talent", key, value, _classify_enemy, "partial")
             elif key.startswith("BondBuff."):
                 add("enemy.talent", key, value, _classify_enemy, "supported")
