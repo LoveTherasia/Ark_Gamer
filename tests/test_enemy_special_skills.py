@@ -99,6 +99,34 @@ def test_bornbugs_spawns_three_children() -> None:
 
 
 @pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_cross_attack_aims_and_stuns() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1404_msnip"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1404_msnip", name="重弩突袭者")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.skills = enemy_skills(raw)
+    scenario = SimScenario(
+        scenario_id="cross",
+        life=28,
+        max_time_s=15,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy-skill:CrossAttack:aim" in result.applied_effects
+    assert "enemy-skill:CrossAttack:shot" in result.applied_effects
+    assert "status:stun" in result.applied_effects
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
 def test_stun_does_not_cause_a_catch_up_attack_burst() -> None:
     """After a stun ends the unit fires once, then resumes its interval."""
 

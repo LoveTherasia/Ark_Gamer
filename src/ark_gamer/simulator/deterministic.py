@@ -387,6 +387,12 @@ class _EnemyState:
     portal_col: float = -1.0
     pending_target: _OperatorState | None = None
     pending_strike_at: float = 0.0
+    hold_until: float = -1.0
+    cross_shot_at: float = -1.0
+    cross_dir_row: int = 0
+    cross_dir_col: int = 0
+    cross_atk_scale: float = 1.0
+    cross_stun: float = 0.0
 
 
 @dataclass
@@ -3575,12 +3581,83 @@ class DeterministicBattleSimulator:
                 element_burst(target, element, time_s)
             return gain
 
+        def cross_aligned(
+            enemy: _EnemyState,
+            dir_row: int = 0,
+            dir_col: int = 0,
+        ) -> list[tuple[float, _OperatorState]]:
+            """Allies in the same row/column within the 6-tile cross reach."""
+
+            out: list[tuple[float, _OperatorState]] = []
+            for ally in operators:
+                if ally.hp <= 0:
+                    continue
+                delta_row = ally.spec.position.row - enemy.row
+                delta_col = ally.spec.position.col - enemy.col
+                if abs(delta_row) >= 0.5 and abs(delta_col) >= 0.5:
+                    continue
+                distance = math.hypot(delta_row, delta_col)
+                if distance > 6.0 + 1e-9:
+                    continue
+                actual_row = 0 if abs(delta_row) < 0.5 else (1 if delta_row > 0 else -1)
+                actual_col = 0 if abs(delta_col) < 0.5 else (1 if delta_col > 0 else -1)
+                if dir_row and actual_row != dir_row:
+                    continue
+                if dir_col and actual_col != dir_col:
+                    continue
+                out.append((distance, ally))
+            out.sort(key=lambda item: item[0])
+            return out
+
+        def schedule_cross(enemy: _EnemyState, time_s: float) -> bool:
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key != "CrossAttack":
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    continue
+                candidates = cross_aligned(enemy)
+                if not candidates:
+                    continue
+                target = candidates[0][1]
+                delta_row = target.spec.position.row - enemy.row
+                delta_col = target.spec.position.col - enemy.col
+                enemy.cross_shot_at = time_s + 1.4
+                enemy.cross_dir_row = 0 if abs(delta_row) < 0.5 else (1 if delta_row > 0 else -1)
+                enemy.cross_dir_col = 0 if abs(delta_col) < 0.5 else (1 if delta_col > 0 else -1)
+                enemy.cross_atk_scale = max(0.0, skill.atk_scale)
+                enemy.cross_stun = max(0.0, skill.stun)
+                enemy.hold_until = time_s + 2.5
+                enemy.disarm_until = max(enemy.disarm_until, time_s + 2.5)
+                enemy.skill_next[index] = time_s + 2.5 + frame_seconds(max(0.0, skill.cooldown))
+                combat_events.add("enemy-skill:CrossAttack:aim")
+                return True
+            return False
+
+        def resolve_cross(enemy: _EnemyState, time_s: float) -> None:
+            enemy.cross_shot_at = -1.0
+            if enemy.hp <= 0 or _enemy_hard_disabled(enemy, time_s):
+                return
+            candidates = cross_aligned(enemy, enemy.cross_dir_row, enemy.cross_dir_col)
+            if not candidates:
+                return
+            target = candidates[0][1]
+            raw = _enemy_attack_power(enemy, time_s) * enemy.cross_atk_scale
+            damage_operator(enemy, target, raw, "arts", time_s)
+            if target.hp > 0 and enemy.cross_stun > 0:
+                target.stun_until = max(target.stun_until, time_s + enemy.cross_stun)
+                combat_events.add("status:stun")
+            combat_events.add("enemy-skill:CrossAttack:shot")
+
         def choose_enemy_skill(
             enemy: _EnemyState,
             time_s: float,
         ) -> tuple[int, SimEnemySkill] | None:
             best: tuple[tuple[int, int], int, SimEnemySkill] | None = None
             for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key == "CrossAttack":
+                    # Scheduled from the tick loop so it can fire at cross range,
+                    # not only when a normal melee attack is about to happen.
+                    continue
                 if time_s + 1e-9 < enemy.skill_next[index]:
                     continue
                 # Upstream content triggers an Nth attack at spCost + 1
@@ -5144,6 +5221,9 @@ class DeterministicBattleSimulator:
                     continue
                 if _enemy_disabled(enemy, time_s):
                     cancel_enemy_windup(enemy)
+                    if enemy.cross_shot_at >= 0:
+                        enemy.cross_shot_at = -1.0
+                        combat_events.add("enemy-skill:CrossAttack:cancel")
                     continue
                 if enemy.portal_until >= 0 and time_s + 1e-9 >= enemy.portal_until:
                     enemy.row = enemy.portal_row
@@ -5211,6 +5291,12 @@ class DeterministicBattleSimulator:
                     cancel_enemy_windup(enemy)
                     enemy.next_attack = time_s
                     continue
+                if enemy.cross_shot_at < 0:
+                    schedule_cross(enemy, time_s)
+                if enemy.cross_shot_at >= 0:
+                    if time_s + 1e-9 >= enemy.cross_shot_at:
+                        resolve_cross(enemy, time_s)
+                    continue
                 if time_s + 1e-9 < enemy.disarm_until:
                     cancel_enemy_windup(enemy)
                     enemy.next_attack = time_s
@@ -5246,6 +5332,8 @@ class DeterministicBattleSimulator:
                 if enemy.spawn_at > time_s + 1e-9:
                     continue
                 if _enemy_hard_disabled(enemy, time_s):
+                    continue
+                if time_s + 1e-9 < enemy.hold_until:
                     continue
                 step = enemy.speed * ENEMY_MOVE_SCALE * _enemy_move_multiplier(enemy, time_s) * dt
                 if time_s + 1e-9 < enemy.fear_until:

@@ -229,7 +229,7 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 | 敌人 | 技能 | JS 承伤 | Python 承伤 | 结论 |
 |---|---|---:|---:|---|
 | 粉碎攻坚手 | `stuncombat` | 3000 | 13000 | 眩晕时序/覆盖率仍有差异 |
-| 重弩突袭者 | `CrossAttack` | 2400 | 5600 | 目标选择与眩晕时序不同 |
+| 重弩突袭者 | `CrossAttack` | 2400 | 6800 | 蓄力/对齐/眩晕已实现；攻击序列仍有差距 |
 | 无胄盟清扫小队 | `PowerAttack` | 11050 | 7700 | 远程停步/攻击序列不同 |
 | 暴鸰 | `boomb` | 800 | 800 | 承伤一致；普攻行为不同 |
 | 枯朽萃聚使徒 | `BornBugs` | 3000 | 5500 | 召唤已接入，子单位 AI 不同 |
@@ -243,6 +243,9 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 - 修复眩晕结束后的「补攻击爆发」：干员的 `next_attack` 若已过期，现在只攻击
   一次并从当前时间重新计时；此前会在 0.2 秒内连发 6 次（粉碎攻坚手场景从
   54 次攻击降到 35 次）。`tests/test_enemy_special_skills.py` 锁定该行为。
+- `CrossAttack`：按上游实现对齐目标（同行/列、6 格内）、1.4 秒蓄力、施法期间
+  停步/缴械、法术伤害与 5 秒眩晕；被打断时取消射击。`tests/test_enemy_special_skills.py`
+  覆盖 aim/shot 与 stun。
 - 已有的通用技能仍可用：`PowerAttack` 的 `atk_scale`、`stuncombat` /
   `CrossAttack` 的眩晕、`boomb` 的移速字段、死亡爆炸/分裂数据。
 
@@ -259,7 +262,7 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 ## 10. 测试基线
 
 ```text
-pytest: 402 passed
+pytest: 403 passed
 ruff check: All checks passed
 ruff format --check: 203 files already formatted
 ```
