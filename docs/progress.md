@@ -112,9 +112,9 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 399 passed（安装上游 0.4.0 数据后；未安装时 284 passed / 115 skipped）
+pytest: 401 passed（安装上游 0.4.0 数据后；未安装时 284 passed / 117 skipped）
 ruff check: All checks passed
-ruff format --check: 202 files already formatted
+ruff format --check: 203 files already formatted
 mypy (simulator/data/meta modules): Success
 ```
 
@@ -136,7 +136,11 @@ mypy (simulator/data/meta modules): Success
 装备/盟约矩阵（2026-12-02）：上游 `content:'full'` + generic kit；
 7/7 在容差内，4/7 完全一致，总绝对伤害误差 3460.4。修正了 ATK% 逐项相乘的
 问题，改为官方「相加」规则 `(base + flat) × (1 + Σpct)`。阻挡归零
-（`block_cnt: 0`）已核实并由 `tests/test_block_zero.py` 锁定。详见
+（`block_cnt: 0`）已核实并由 `tests/test_block_zero.py` 锁定。
+
+敌人特殊技能（2026-12-03）：`BornBugs` 已映射为召唤 3 个
+`enemy_1269_nhfly`；敌人技能按上游 `spCost + 1` 次攻击触发。控制对照显示
+眩晕序列、`boomb` 投弹与子单位 AI 仍需逐敌人移植上游手写 kit。详见
 [`verification/2026-12-02-damage-calibration.md`](verification/2026-12-02-damage-calibration.md)。
 
 真实服务器：Stronghold-Protocol 0.3.3 + stronghold-mcp `c94612b`（0.1.0）+ `stronghold-agent` 插件。

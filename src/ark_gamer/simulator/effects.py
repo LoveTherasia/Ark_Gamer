@@ -497,6 +497,14 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
             summon_key = None
         atk_scale = float(bb.get("atk_scale") or bb.get("damage_scale") or 1.0)
         prefab = str(raw.get("prefabKey") or raw.get("skillId") or "")
+        # Hand-authored content keys whose summon target is not in bbStr.
+        # 枯朽萃聚使徒's BornBugs spawns 3 枯朽之种 (enemy_1269_nhfly).
+        special_summons = {
+            "BornBugs": ("enemy_1269_nhfly", 3),
+        }
+        special_summon = special_summons.get(prefab)
+        if summon_key is None and special_summon is not None:
+            summon_key = special_summon[0]
         multi_target_prefabs = {
             "aoeAttack",
             "aoeAttack_enthu",
@@ -570,7 +578,11 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                 damage_resistance=min(1.0, max(0.0, float(bb.get("damage_resistance") or 0.0))),
                 heal_ratio=max(0.0, float(bb.get("hp_ratio") or 0.0)),
                 summon_key=summon_key,
-                summon_count=max(1, int(bb.get("count") or bb.get("cnt") or 1)),
+                summon_count=(
+                    special_summon[1]
+                    if special_summon is not None and summon_key == special_summon[0]
+                    else max(1, int(bb.get("count") or bb.get("cnt") or 1))
+                ),
                 bb=bb,
             )
         )

@@ -3583,7 +3583,9 @@ class DeterministicBattleSimulator:
             for index, skill in enumerate(enemy.spec.skills):
                 if time_s + 1e-9 < enemy.skill_next[index]:
                     continue
-                if skill.sp_cost > 0 and enemy.skill_sp[index] < skill.sp_cost:
+                # Upstream content triggers an Nth attack at spCost + 1
+                # (helpers.js: nthOf(s) = s.sp > 0 ? s.sp + 1 : NTH_ATTACK).
+                if skill.sp_cost > 0 and enemy.skill_sp[index] <= skill.sp_cost:
                     continue
                 attack_capable = (
                     skill.atk_scale != 1.0

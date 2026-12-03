@@ -117,6 +117,7 @@ scripts/calibrate_loadout_matrix.py              重新生成装备/盟约报告
 
 tests/test_skill_autocast.py                     自动施法规则单元测试
 tests/test_block_zero.py                         block_cnt:0 释放阻挡回归
+tests/test_enemy_special_skills.py               BornBugs 召唤与敌人特殊技能回归
 ```
 
 运行：
@@ -220,15 +221,47 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 - `tests/test_block_zero.py` 锁定了「block 1 → 0 → 释放敌人 → 技能结束恢复 1」
   的行为。
 
-## 9. 测试基线
+## 9. 敌人特殊技能（首轮）
+
+用高血量、0 攻击的合成干员贴身承受，排除干员击杀与远程 AI 干扰，
+对比上游 `content:'full'`：
+
+| 敌人 | 技能 | JS 承伤 | Python 承伤 | 结论 |
+|---|---|---:|---:|---|
+| 粉碎攻坚手 | `stuncombat` | 3000 | 13000 | 眩晕时序/覆盖率仍有差异 |
+| 重弩突袭者 | `CrossAttack` | 2400 | 5600 | 目标选择与眩晕时序不同 |
+| 无胄盟清扫小队 | `PowerAttack` | 11050 | 7700 | 远程停步/攻击序列不同 |
+| 暴鸰 | `boomb` | 800 | 800 | 承伤一致；普攻行为不同 |
+| 枯朽萃聚使徒 | `BornBugs` | 3000 | 5500 | 召唤已接入，子单位 AI 不同 |
+
+本轮补充：
+
+- `BornBugs` 召唤：`enemy_skills` 现在把它映射为 `enemy_1269_nhfly` ×3，
+  由现有 enemy-summon 流程生成；`tests/test_enemy_special_skills.py` 覆盖。
+- 敌人技能攻击计数：按上游 `helpers.js nthOf(spCost) = spCost + 1`，
+  `spCost` 为 N 的技能在第 N+1 次攻击触发，而不是第 N 次。
+- 已有的通用技能仍可用：`PowerAttack` 的 `atk_scale`、`stuncombat` /
+  `CrossAttack` 的眩晕、`boomb` 的移速字段、死亡爆炸/分裂数据。
+
+仍属手写敌人 kit 的部分（未在通用引擎复刻）：
+
+- 敌人技能的逐次攻击序列、攻击间隔占用与对齐目标（`CrossAttack`）；
+- `boomb` 的投弹 AoE 与「不进行普通攻击」；
+- 枯朽之种的追踪/自爆弹道；
+- 远程敌人的停步距离与目标重选。
+
+这些差距不能靠 `enemies.json` 的数值 blackboard 自动推导，需要逐敌人移植
+上游 `server/sim/content/enemies/*` 的 kit。
+
+## 10. 测试基线
 
 ```text
-pytest: 399 passed
+pytest: 401 passed
 ruff check: All checks passed
-ruff format --check: 202 files already formatted
+ruff format --check: 203 files already formatted
 ```
 
-## 10. 限制与下一步
+## 11. 限制与下一步
 
 - 基础矩阵覆盖基础攻击；技能/天赋矩阵覆盖 5 名干员；装备/盟约矩阵覆盖
   3 件装备类效果与 3 个盟约。敌人特殊技能与手写干员 kit 仍不在矩阵内。
