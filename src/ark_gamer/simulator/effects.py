@@ -567,7 +567,14 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
             "KillOthers",
         }
         double_target_prefabs = {"attackTwoTarget", "attackTwoTarget_enthu"}
-        aoe_prefabs = {"aoeAttack", "aoeAttack_enthu", "CombatAoe", "CircleAttack", "CircleAttack2"}
+        aoe_prefabs = {
+            "aoeAttack",
+            "aoeAttack_enthu",
+            "AOEAttack",
+            "CombatAoe",
+            "CircleAttack",
+            "CircleAttack2",
+        }
         triple_prefabs = {"TripleAttack"}
         max_targets = int(bb.get("max_target") or 1)
         if prefab in multi_target_prefabs:
@@ -582,6 +589,10 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
         if prefab in aoe_prefabs or prefab == "KillOthers":
             aoe_radius = max(0.0, float(bb.get("range_radius") or 1.0))
             aoe_ratio = max(0.0, min(1.0, float(bb.get("damage_scale") or 0.5)))
+            if prefab == "AOEAttack":
+                # 悖谬暴虐兵长: the swing itself is the splash source
+                aoe_radius = 1.0
+                aoe_ratio = 1.0
         shield_ratio = 0.0
         if prefab == "InvisibleShield":
             shield_ratio = 1.0

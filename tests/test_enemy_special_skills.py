@@ -105,6 +105,52 @@ def test_bornbugs_spawns_three_children() -> None:
     assert "enemy-skill:BornBugs" in result.applied_effects
 
 
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_aoe_and_stun_attack_patterns_are_parsed() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    aoe = enemy_skills(data.enemies["enemy_1320_wdrrl_2"])[0]
+    assert aoe.prefab_key == "AOEAttack"
+    assert aoe.atk_scale == 1.5
+    assert aoe.aoe_radius == 1.0
+    assert aoe.aoe_ratio == 1.0
+
+    stun = enemy_skills(data.enemies["enemy_2003_rockman"])[0]
+    assert stun.prefab_key == "StunAttack"
+    assert stun.atk_scale == 0.7
+    assert stun.stun == 25.0
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_invisible_shield_hides_nearby_enemies() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1209_sfden"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1209_sfden", name="清明")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.range_radius = float(stats.get("rangeRadius") or 0)
+    enemy.skills = enemy_skills(raw)
+    ally = _enemy("enemy_1209_sfden", name="清明")
+    ally.spawn_at_s = 0
+    scenario = SimScenario(
+        scenario_id="invisible-shield",
+        life=28,
+        max_time_s=20,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[enemy, ally],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy-skill:InvisibleShield" in result.applied_effects
+
+
 def test_cannon_is_immune_to_control_during_the_barrage() -> None:
     from random import Random
 

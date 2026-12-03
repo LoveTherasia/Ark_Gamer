@@ -271,6 +271,9 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 - `Cannon`：锁定范围内生命上限最高的干员，以其为中心生成 9 格炮击区，
   5 秒内每 0.5 秒对区内生命比例最高者造成 55% ATK 法术伤害；炮击期间免疫
   眩晕/冻结/寒冷/浮空/睡眠。
+- `AOEAttack`：悖谬暴虐兵长的 150% 攻击附带 1 格溅射；`StunAttack` 按
+  `atk_scale 0.7 + stun 25s` 解析并由通用技能流程执行；`InvisibleShield` 改为
+  给范围内其他敌人施加隐匿（而非护盾），持续 3 秒。
 - `PollutedRangedAtk`：初始技力满，首次攻击与之后每 3 次攻击触发秽蚀轰击；
   只选择地面目标；阻挡时普通攻击造成 200% 伤害；在目标位置留下 10 秒污染
   区域，每秒对范围内单位造成 50/25 真实伤害。
@@ -290,7 +293,7 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 ## 10. 测试基线
 
 ```text
-pytest: 414 passed
+pytest: 416 passed
 ruff check: All checks passed
 ruff format --check: 203 files already formatted
 ```

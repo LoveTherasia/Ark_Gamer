@@ -4069,6 +4069,8 @@ class DeterministicBattleSimulator:
                     or skill.move_speed != 1.0
                     or skill.damage_resistance != 0
                     or skill.heal_ratio > 0
+                    or skill.shield_ratio > 0
+                    or skill.prefab_key == "InvisibleShield"
                 )
                 if not (attack_capable or buff_capable):
                     continue
@@ -4091,6 +4093,19 @@ class DeterministicBattleSimulator:
                 return False
             index, skill = chosen
             enemy.skill_sp[index] = 0.0
+            if skill.prefab_key == "InvisibleShield":
+                duration = max(
+                    0.0,
+                    float(skill.bb.get("duration") or skill.bb.get("dur") or 3.0),
+                )
+                radius = max(0.1, enemy.spec.range_radius or 2.0)
+                for other in enemies:
+                    if other is enemy or other.hp <= 0:
+                        continue
+                    if math.hypot(other.row - enemy.row, other.col - enemy.col) <= (radius + 1e-9):
+                        other.hidden_until = max(other.hidden_until, time_s + duration)
+                combat_events.add("enemy-skill:InvisibleShield")
+                return True
             if skill.prefab_key == "PollutedRangedAtk":
                 enemy.pollute_row = target.spec.position.row
                 enemy.pollute_col = target.spec.position.col
