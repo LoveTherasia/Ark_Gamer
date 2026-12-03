@@ -680,6 +680,10 @@ _ENEMY_STAT_KEYS = {
     "ep_damage_resistance",
     "ep_damage_scale",
     "ep_break_recover_speed",
+    "first_atk_scale",
+    "headshot_atk_scale",
+    "headshot_disarmed_duration",
+    "headshot_sp",
 }
 
 
@@ -956,17 +960,42 @@ def enemy_death_effects(
     strings = talents.get("bbStr") or {}
     if not isinstance(strings, dict):
         strings = {}
-    spawn_key = strings.get("DeadSpawn.enemy_key")
-    spawn_count = int(bb.get("DeadSpawn.cnt", 0.0) + bb.get("DeadSpawn.cnt_add", 0.0))
     spawns: list[SimEnemyDeathSpawn] = []
-    if isinstance(spawn_key, str) and spawn_key and spawn_count > 0:
-        spawns.append(SimEnemyDeathSpawn(key=spawn_key, count=max(1, min(10, spawn_count))))
+
+    def add_spawn(prefix: str, default_count: int = 1, default_delay: float = 0.0) -> None:
+        key = strings.get(f"{prefix}.enemy_key")
+        if not isinstance(key, str) or not key:
+            return
+        count = int(
+            bb.get(f"{prefix}.cnt", default_count)
+            + bb.get(f"{prefix}.cnt_add", 0.0)
+        )
+        delay = max(0.0, float(bb.get(f"{prefix}.delay", default_delay)))
+        if count > 0:
+            spawns.append(
+                SimEnemyDeathSpawn(
+                    key=key,
+                    count=max(1, min(10, count)),
+                    delay=delay,
+                )
+            )
+
+    add_spawn("DeadSpawn", default_delay=0.0)
+    # Sarkaz child soldiers and mechanics replace themselves on death.
+    add_spawn("deathrattle", default_count=1, default_delay=1.0)
+    add_spawn("Attack", default_count=1, default_delay=1.0)
     explosion = None
     if "DeadBoom.attack_speed" in bb or "DeadBoom.duration" in bb:
         explosion = SimEnemyDeathExplosion(
             radius=1.25,
             damage=max(0.0, attack),
             damage_type="arts",
+        )
+    elif "boom.atk_scale" in bb:
+        explosion = SimEnemyDeathExplosion(
+            radius=1.25,
+            damage=max(0.0, attack * float(bb.get("boom.atk_scale") or 0.0)),
+            damage_type="phys",
         )
     return explosion, spawns
 

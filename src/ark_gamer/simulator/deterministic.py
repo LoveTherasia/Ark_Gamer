@@ -398,6 +398,12 @@ class _EnemyState:
     aura_element_gauge_resist: float = 0.0
     element_damage_mult: float = 1.0
     element_burst_recover_speed: float = 0.0
+    first_attack_scale: float = 1.0
+    first_attack_used: bool = False
+    headshot_scale: float = 1.0
+    headshot_used: bool = False
+    headshot_disarm: float = 0.0
+    headshot_sp: float = 0.0
     buff_until: float = -1.0
     buff_atk_pct: float = 0.0
     buff_def_pct: float = 0.0
@@ -1582,6 +1588,10 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
     element_gauge_resist = 0.0
     element_damage_mult = 1.0
     element_burst_recover_speed = 0.0
+    first_attack_scale = 1.0
+    headshot_scale = 1.0
+    headshot_disarm = 0.0
+    headshot_sp = 0.0
     for effect in spec.talents:
         for key, value in effect.bb.items():
             if key == "atk":
@@ -1619,6 +1629,14 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
                     element_damage_mult *= value
             elif key == "ep_break_recover_speed":
                 element_burst_recover_speed += max(0.0, value)
+            elif key == "first_atk_scale":
+                first_attack_scale *= max(0.0, value)
+            elif key == "headshot_atk_scale":
+                headshot_scale *= max(0.0, value)
+            elif key == "headshot_disarmed_duration":
+                headshot_disarm += max(0.0, value)
+            elif key == "headshot_sp":
+                headshot_sp += value
     interval = spec.attack_interval
     if aspd:
         interval /= max(0.1, 1.0 + aspd / 100.0)
@@ -1662,6 +1680,10 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         ),
         element_damage_mult=max(0.0, element_damage_mult),
         element_burst_recover_speed=max(0.0, element_burst_recover_speed),
+        first_attack_scale=max(0.0, first_attack_scale),
+        headshot_scale=max(0.0, headshot_scale),
+        headshot_disarm=max(0.0, headshot_disarm),
+        headshot_sp=headshot_sp,
         row=float(spec.path[0].row),
         col=float(spec.path[0].col),
         skill_sp=[float(skill.initial_sp) for skill in spec.skills],
@@ -5690,6 +5712,14 @@ class DeterministicBattleSimulator:
                 counter_attack(target, enemy, time_s)
                 return
             raw_attack = _enemy_attack_power(enemy, time_s)
+            headshot_triggered = False
+            if not enemy.first_attack_used:
+                raw_attack *= enemy.first_attack_scale
+                enemy.first_attack_used = True
+            elif not enemy.headshot_used:
+                raw_attack *= enemy.headshot_scale
+                enemy.headshot_used = True
+                headshot_triggered = True
             if _enemy_has_prefab(enemy, "PollutedRangedAtk") and enemy.blocked_by is target:
                 raw_attack *= 2.0
             if _enemy_has_prefab(enemy, "InvisibleCombat") and enemy.blocked_by is target:
@@ -5740,6 +5770,15 @@ class DeterministicBattleSimulator:
             target.hp -= hp_damage
             record_operator_damage_taken(target, hp_damage)
             record_enemy_damage(enemy, hp_damage)
+            if headshot_triggered:
+                if enemy.headshot_disarm > 0:
+                    target.disarm_until = max(
+                        target.disarm_until,
+                        time_s + enemy.headshot_disarm,
+                    )
+                    combat_events.add("status:disarm")
+                if enemy.headshot_sp != 0:
+                    _gain_sp(target, enemy.headshot_sp, time_s)
             if enemy.spec.attack_element and enemy.spec.attack_element_ratio > 0:
                 apply_element_gauge(
                     target,

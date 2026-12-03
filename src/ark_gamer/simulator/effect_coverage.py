@@ -198,6 +198,10 @@ SUPPORTED_ENEMY_KEYS = {
     "ep_damage_scale",
     "ep_break_recover_speed",
     "ep_damage_ratio_normal",
+    "first_atk_scale",
+    "headshot_atk_scale",
+    "headshot_disarmed_duration",
+    "headshot_sp",
 }
 
 PARTIAL_ENEMY_KEYS = {
@@ -392,6 +396,10 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
         for key, value in _numeric_entries(talents.get("bb")):
             if key.startswith("DeadSpawn."):
                 add("enemy.talent", key, value, _classify_enemy, "supported")
+            elif key in {"deathrattle.delay", "deathrattle.cnt", "Attack.delay"}:
+                add("enemy.talent", key, value, _classify_enemy, "supported")
+            elif key.startswith(("deathrattle.", "Attack.")):
+                add("enemy.talent", key, value, _classify_enemy, "partial")
             elif key.startswith("DeadBoom."):
                 add("enemy.talent", key, value, _classify_enemy, "partial")
             elif key.startswith("BondBuff."):

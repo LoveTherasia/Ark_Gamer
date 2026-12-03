@@ -1,7 +1,6 @@
 ﻿status,key,count,sources
 unsupported,value,57,band;chess.skill;chess.talent;chess.trait;enemy.skill;item
 unsupported,cost,54,chess.skill;chess.talent;chess.trait
-unsupported,deathrattle.delay,14,enemy.talent
 unsupported,at_root,11,item
 unsupported,attack@interval,8,chess.skill
 unsupported,attack@move_speed,8,chess.skill
@@ -15,8 +14,6 @@ unsupported,ability_range_radius,6,chess.skill
 unsupported,confinement.max_stack_cnt,6,enemy.talent
 unsupported,confinement.max_valid_stack_cnt,6,enemy.talent
 unsupported,cooldown,6,chess.skill;chess.talent;enemy.skill
-unsupported,deathrattle.cnt,6,enemy.talent
-unsupported,deathrattle.offset_bound,6,enemy.talent
 unsupported,skill_max_trigger_time,6,chess.skill
 unsupported,dot_duration,5,bond;chess.talent;enemy.skill
 unsupported,mode,5,chess.skill;enemy.skill
@@ -53,7 +50,6 @@ unsupported,aura.enemy_talent_disabled,3,enemy.talent
 unsupported,disarmed_duration,3,item
 unsupported,hit_interval,3,enemy.skill
 unsupported,option_count,3,item
-unsupported,shotbuff.attack@headshot_sp,3,enemy.talent
 unsupported,sp_ratio,3,bond;chess.talent
 unsupported,undeadable_duration,3,item
 unsupported,weak[limit],3,bond;chess.skill
@@ -65,9 +61,6 @@ unsupported,0.prob1,2,enemy.talent
 unsupported,0.prob2,2,enemy.talent
 unsupported,2.max_stack_cnt,2,enemy.talent
 unsupported,2.max_valid_stack_cnt,2,enemy.talent
-unsupported,Attack.attack@projectile_radius,2,enemy.talent
-unsupported,Attack.attack@projectile_range,2,enemy.talent
-unsupported,Attack.delay,2,enemy.talent
 unsupported,Boom.attack@attack_cd,2,enemy.talent
 unsupported,Boom.attack@cooldown,2,enemy.talent
 unsupported,Expose.weak[limit],2,enemy.talent
@@ -307,8 +300,6 @@ unsupported,2.not_combat,1,enemy.talent
 unsupported,2.value,1,enemy.talent
 unsupported,2.vtwand.disarmed_duration,1,enemy.talent
 unsupported,2.work_time,1,enemy.talent
-unsupported,Attack.attack@hit_interval,1,enemy.talent
-unsupported,Attack.attack@offset_bound,1,enemy.talent
 unsupported,Aura.attack_speed_per_stack,1,enemy.talent
 unsupported,Aura.base_attack_speed,1,enemy.talent
 unsupported,Aura.stackStep,1,enemy.talent
@@ -445,7 +436,6 @@ unsupported,refresh_cnt,1,item
 unsupported,rush.dlancer_t[trigger].trig_cnt,1,enemy.talent
 unsupported,selector.extra_per_stack,1,enemy.skill
 unsupported,selector.stack_per_extra,1,enemy.skill
-unsupported,shotbuff.attack@headshot_disarmed_duration,1,enemy.talent
 unsupported,splash_cd,1,item
 unsupported,stack_cnt_check,1,chess.talent
 unsupported,summon_cnt_max_1,1,bond
@@ -491,6 +481,7 @@ partial,max,7,band;item
 partial,atk_base,6,bond;chess.skill
 partial,attack@cold,6,chess.skill
 partial,attack@duration,6,chess.skill;chess.talent
+partial,deathrattle.offset_bound,6,enemy.talent
 partial,reborn.duration,6,enemy.talent
 partial,1.ep_damage_ratio,5,enemy.talent
 partial,1.hp_ratio,5,enemy.talent
@@ -524,7 +515,6 @@ partial,aura.range_radius,3,enemy.talent
 partial,combat.attack@ep_damage_ratio,3,enemy.talent
 partial,magic_resist_penetrate,3,item
 partial,palsy_prob,3,item
-partial,shotbuff.attack@headshot_atk_scale,3,enemy.talent
 partial,unbalanced_bleed.interval,3,enemy.talent
 partial,0.hp_ratio,2,enemy.talent
 partial,0.interval,2,enemy.talent
@@ -536,6 +526,8 @@ partial,3.duration,2,enemy.talent
 partial,3.hp_ratio,2,enemy.talent
 partial,3.range_radius,2,enemy.talent
 partial,Attack.attack@projectile_delay_time,2,enemy.talent
+partial,Attack.attack@projectile_radius,2,enemy.talent
+partial,Attack.attack@projectile_range,2,enemy.talent
 partial,Aura.range_radius,2,enemy.talent
 partial,Bleeding.attack@bleeding_damage,2,enemy.talent
 partial,Bleeding.attack@duration,2,enemy.talent
@@ -551,7 +543,6 @@ partial,EpDamage.ep_damage_ratio,2,enemy.talent
 partial,Evade.duration,2,enemy.talent
 partial,Evade.hp_ratio,2,enemy.talent
 partial,Evade.prob,2,enemy.talent
-partial,FirstAttack.attack@first_atk_scale,2,enemy.talent
 partial,InvisibleShield.duration,2,enemy.talent
 partial,Passive.attack@ep_damage_ratio,2,enemy.talent
 partial,PollutedDie.projectile_life_time,2,enemy.talent
@@ -748,6 +739,12 @@ partial,3.ep_damage_ratio,1,enemy.talent
 partial,4.ep_damage_ratio_depassion,1,enemy.talent
 partial,4.ep_damage_ratio_passion,1,enemy.talent
 partial,Armor.hp_ratio,1,enemy.talent
+partial,Attack.attack@chain.atk_scale,1,enemy.talent
+partial,Attack.attack@chain.max_target,1,enemy.talent
+partial,Attack.attack@freeze,1,enemy.talent
+partial,Attack.attack@hit_interval,1,enemy.talent
+partial,Attack.attack@offset_bound,1,enemy.talent
+partial,Attack.attack@times,1,enemy.talent
 partial,Aura.block_cnt,1,enemy.talent
 partial,Aura.max_damage_block_cnt,1,enemy.talent
 partial,AuraAttributeUp.range_radius,1,enemy.talent

@@ -606,6 +606,49 @@ def test_skill_record_splits_percent_and_flat_stats() -> None:
     assert flat.hp_pct == 0.0
 
 
+def test_enemy_first_attack_and_headshot_talents() -> None:
+    from ark_gamer.simulator.deterministic import _make_enemy_state
+
+    enemy = _enemy(hp=1000)
+    enemy.talents = [
+        SimEffect(
+            name="first/headshot",
+            kind="enemy_talent",
+            bb={"first_atk_scale": 1.5, "headshot_atk_scale": 2.0},
+        )
+    ]
+    state = _make_enemy_state(enemy, 0.0)
+    assert state.first_attack_scale == 1.5
+    assert state.headshot_scale == 2.0
+
+
+def test_enemy_death_effects_read_deathrattle_keys() -> None:
+    explosion, spawns = enemy_death_effects(
+        {
+            "talents": {
+                "bb": {"deathrattle.delay": 0.2, "deathrattle.cnt": 3},
+                "bbStr": {"deathrattle.enemy_key": "enemy_child"},
+            }
+        }
+    )
+    assert explosion is None
+    assert len(spawns) == 1
+    assert spawns[0].key == "enemy_child"
+    assert spawns[0].count == 3
+    assert spawns[0].delay == 0.2
+
+
+def test_enemy_death_effects_read_boom_scale() -> None:
+    explosion, spawns = enemy_death_effects(
+        {"talents": {"bb": {"boom.atk_scale": 2.0}}},
+        attack=100.0,
+    )
+    assert spawns == []
+    assert explosion is not None
+    assert explosion.damage == 200.0
+    assert explosion.damage_type == "phys"
+
+
 def test_enemy_death_effects_read_official_keys() -> None:
     explosion, spawns = enemy_death_effects(
         {

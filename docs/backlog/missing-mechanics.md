@@ -263,11 +263,11 @@ python scripts/backlog.py render
     - [ ] replacedCount float32/banker rounding
     - [ ] timing 重算并保持窗口
 
-- [ ] **DATA-01 — 剩余 blackboard 长尾（461 unsupported / 1031 条）**
+- [ ] **DATA-01 — 剩余 blackboard 长尾（451 unsupported / 993 条）**
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：supported 436 键/2847 条；partial 408 键/1631 条；unsupported 461 键/1031 条；not_applicable 4 键/8 条。damage 与 element 域均已清零 unsupported；本轮补了灵知寒冷/冻结增伤、佩佩主目标眩晕等角色 kit，并为奥术停手增伤、元素治疗/抗性、额外元素伤害与敌人元素附着补齐通用路径。bond 域无 unsupported/partial；enemy-ai、other、terrain、animation 仍有长尾。
+  - 当前状态：supported 439 键/2874 条；partial 415 键/1642 条；unsupported 451 键/993 条；not_applicable 4 键/8 条。本轮先做通用层：deathrattle/Attack 死亡替换、boom.atk_scale 死亡爆炸、FirstAttack/shotbuff 首次攻击与爆头；damage 与 element 仍为 unsupported=0。剩余通用族约 426 键/1609 条，专属族约 440 键/1026 条（启发式口径）。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告
