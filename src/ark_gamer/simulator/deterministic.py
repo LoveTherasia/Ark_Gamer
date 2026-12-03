@@ -401,6 +401,10 @@ class _EnemyState:
     bomb_row: int = 0
     bomb_col: int = 0
     bomb_skill_index: int = -1
+    seed_target: _OperatorState | None = None
+    seed_atk: float = 0.0
+    seed_row: float = 0.0
+    seed_col: float = 0.0
 
 
 @dataclass
@@ -3589,6 +3593,63 @@ class DeterministicBattleSimulator:
                 element_burst(target, element, time_s)
             return gain
 
+        def _enemy_is_seed(enemy: _EnemyState) -> bool:
+            """枯朽之种: a flying token that dives into the nearest operator."""
+
+            return enemy.spec.enemy_id == "enemy_1269_nhfly"
+
+        def advance_seed(enemy: _EnemyState, time_s: float, dt: float) -> None:
+            target = enemy.seed_target
+            if target is not None and target.hp > 0 and target in operators:
+                enemy.seed_row = float(target.spec.position.row)
+                enemy.seed_col = float(target.spec.position.col)
+            delta_row = enemy.seed_row - enemy.row
+            delta_col = enemy.seed_col - enemy.col
+            distance = math.hypot(delta_row, delta_col)
+            step = 10.0 * dt
+            if distance > step + 1e-9:
+                enemy.row += delta_row / distance * step
+                enemy.col += delta_col / distance * step
+                return
+            if target is not None and target.hp > 0 and target in operators:
+                damage_operator(enemy, target, enemy.seed_atk, "phys", time_s)
+            combat_events.add("enemy-skill:SeedDive:hit")
+            kill(enemy)
+
+        def start_seed_dive(enemy: _EnemyState, time_s: float) -> bool:
+            if enemy.seed_target is not None:
+                return False
+            reach = max(0.1, enemy.spec.range_radius or 2.0)
+            candidates = [
+                ally
+                for ally in operators
+                if ally.hp > 0
+                and math.hypot(
+                    ally.spec.position.row - enemy.row,
+                    ally.spec.position.col - enemy.col,
+                )
+                <= reach + 1e-9
+            ]
+            if not candidates:
+                return False
+            target = min(
+                candidates,
+                key=lambda ally: math.hypot(
+                    ally.spec.position.row - enemy.row,
+                    ally.spec.position.col - enemy.col,
+                ),
+            )
+            enemy.seed_target = target
+            enemy.seed_atk = _enemy_attack_power(enemy, time_s)
+            enemy.seed_row = float(target.spec.position.row)
+            enemy.seed_col = float(target.spec.position.col)
+            enemy.hold_until = float("inf")
+            enemy.invulnerable_until = float("inf")
+            enemy.unblockable_until = float("inf")
+            enemy.hidden_until = float("inf")
+            combat_events.add("enemy-skill:SeedDive")
+            return True
+
         def _enemy_bombd(enemy: _EnemyState) -> bool:
             return any(skill.prefab_key == "boomb" for skill in enemy.spec.skills)
 
@@ -5317,6 +5378,12 @@ class DeterministicBattleSimulator:
             # Enemies: attack, then move along the route, then acquire blocks.
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
+                    continue
+                if _enemy_is_seed(enemy):
+                    if enemy.seed_target is not None:
+                        advance_seed(enemy, time_s, dt)
+                    elif not _enemy_disabled(enemy, time_s):
+                        start_seed_dive(enemy, time_s)
                     continue
                 if _enemy_disabled(enemy, time_s):
                     cancel_enemy_windup(enemy)

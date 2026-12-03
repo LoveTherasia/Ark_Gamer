@@ -99,6 +99,36 @@ def test_bornbugs_spawns_three_children() -> None:
 
 
 @pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_seed_dives_and_self_destructs() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1269_nhfly"]
+    stats = raw.get("stats") or {}
+    seed = _enemy("enemy_1269_nhfly", name="枯朽之种")
+    seed.hp = float(stats.get("maxHp") or 1)
+    seed.atk = float(stats.get("atk") or 0)
+    seed.defense = float(stats.get("def") or 0)
+    seed.speed = float(stats.get("moveSpeed") or 1)
+    seed.range_radius = float(stats.get("rangeRadius") or 0)
+    seed.flying = True
+    scenario = SimScenario(
+        scenario_id="seed-dive",
+        life=28,
+        max_time_s=5,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[seed],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy-skill:SeedDive" in result.applied_effects
+    assert "enemy-skill:SeedDive:hit" in result.applied_effects
+    unit = next(stats for stats in result.unit_stats if stats.side == "operator")
+    assert unit.damage_taken > 0
+    assert result.surviving_enemies == 0
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
 def test_boomb_drops_once_and_speeds_up() -> None:
     from ark_gamer.data import load_stronghold_data
 

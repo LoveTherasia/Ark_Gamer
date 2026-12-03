@@ -232,7 +232,7 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 | 重弩突袭者 | `CrossAttack` | 2400 | 6800 | 蓄力/对齐/眩晕已实现；攻击序列仍有差距 |
 | 无胄盟清扫小队 | `PowerAttack` | 11050 | 7700 | 远程停步/攻击序列不同 |
 | 暴鸰 | `boomb` | 800 | 800 | 投弹流程已实现，承伤一致 |
-| 枯朽萃聚使徒 | `BornBugs` | 3000 | 5500 | 召唤已接入，子单位 AI 不同 |
+| 枯朽萃聚使徒 | `BornBugs` | 3000 | 5500 | 召唤 + 枯朽之种自爆已接入，整体节奏仍不同 |
 
 本轮补充：
 
@@ -250,6 +250,10 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
   飞行；落地对主目标与周围 8 格造成 100% ATK 物理伤害，0.667 秒后施法结束并
   永久获得 200% 移速；投弹前被眩晕会取消并重新蓄力。回归覆盖
   cast/release/land/finish 与移速提升。
+- 枯朽之种：不进行普通攻击；2 格内出现干员时进入不可选中/无敌/不可阻挡状态，
+  以 10 格/秒扑向最近目标，命中造成 100% ATK 物理伤害并自毁；目标提前死亡时
+  只飞到最后一个位置后消失。`tests/test_enemy_special_skills.py` 覆盖
+  SeedDive / hit 与自毁。
 - 已有的通用技能仍可用：`PowerAttack` 的 `atk_scale`、`stuncombat` /
   `CrossAttack` 的眩晕、`boomb` 的移速字段、死亡爆炸/分裂数据。
 
@@ -266,7 +270,7 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 ## 10. 测试基线
 
 ```text
-pytest: 404 passed
+pytest: 405 passed
 ruff check: All checks passed
 ruff format --check: 203 files already formatted
 ```
