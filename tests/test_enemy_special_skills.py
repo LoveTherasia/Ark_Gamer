@@ -106,6 +106,39 @@ def test_bornbugs_spawns_three_children() -> None:
 
 
 @pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_shield_burst_grants_shield_then_bursts() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1517_xi"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1517_xi", name="“自在”")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.res = float(stats.get("res") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.range_radius = float(stats.get("rangeRadius") or 0)
+    enemy.apply_way = "RANGED"
+    enemy.damage_type = "arts"
+    enemy.skills = enemy_skills(raw)
+    operator = _operator()
+    operator.hp = 20000
+    scenario = SimScenario(
+        scenario_id="shield-burst",
+        life=28,
+        max_time_s=60,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy-skill:ShieldBurst" in result.applied_effects
+    assert "enemy-skill:ShieldBurst:burst" in result.applied_effects
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
 def test_chimera_activates_and_pulses_aura() -> None:
     from ark_gamer.data import load_stronghold_data
 

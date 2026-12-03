@@ -281,9 +281,10 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
   选择 Boss 波，而不是让生成波次覆盖模板。`scripts/verify_boss_flow.py`
   端到端输出共享血池、字段伤害、漏怪、LP 扣减与生命剩余；本地 act2 数据
   `boss_4` 实测 Boss 承伤 **1488.6**、池 707261/708750。
-- Boss 技能：`Tidewater` / `Rockfall` 通过通用技能流程执行；`SummonTentac`
-  （缺少可解析 summon key）、`Doom`、`ShieldBurst` 与多阶段 Boss 脚本仍未
-  逐 Boss 移植。
+- Boss 技能：`Tidewater` / `Rockfall` 通过通用技能流程执行；`ShieldBurst` /
+  `ShieldBurstReborn` 已实现护盾（2500/3000，15 秒）与到期半径 3 的
+  6×/8× 法术爆发。`SummonTentac` 的 `branch_id` 没有对应敌人数据，`Doom`
+  的 `value` 也没有可解析效果，二者属于数据缺口；多阶段 Boss 脚本仍未移植。
 - `TripleAttack`：凋零骑士选择最多 3 个目标，2.5 秒后对每个目标及其十字 1 格
   造成 160% ATK 法术伤害；占用攻击回合。
 - `ChargeAttack`：腐败骑士对阻挡者蓄力 4 秒，结束时对阻挡者及其十字 1 格
@@ -310,7 +311,7 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 ## 10. 测试基线
 
 ```text
-pytest: 422 passed
+pytest: 423 passed
 ruff check: All checks passed
 ruff format --check: 204 files already formatted
 ```

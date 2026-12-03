@@ -428,6 +428,9 @@ class _EnemyState:
     rush_mult: float = 1.0
     chimera_active: bool = False
     chimera_next: float = -1.0
+    shield_burst_at: float = -1.0
+    shield_burst_atk: float = 0.0
+    shield_burst_radius: float = 0.0
     pollute_until: float = -1.0
     pollute_next: float = -1.0
     pollute_row: int = 0
@@ -3925,6 +3928,62 @@ class DeterministicBattleSimulator:
                     damage_operator(enemy, ally, 50.0, "true", time_s)
                     combat_events.add("boss:chimera:aura")
 
+        def schedule_shield_burst(enemy: _EnemyState, time_s: float) -> bool:
+            if enemy.shield_burst_at >= 0 or time_s + 1e-6 < enemy.next_attack:
+                return False
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key not in {"ShieldBurst", "ShieldBurstReborn"}:
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    return False
+                duration = max(0.0, float(skill.bb.get("duration") or 0.0))
+                radius = max(0.0, float(skill.bb.get("range_radius") or 0.0))
+                dynamic = max(0.0, float(skill.bb.get("dynamic") or 0.0))
+                _grant_shield(
+                    enemy,
+                    dynamic,
+                    duration=frame_seconds(duration),
+                    time_s=time_s,
+                )
+                enemy.shield_burst_at = time_s + duration
+                enemy.shield_burst_atk = _enemy_attack_power(enemy, time_s) * max(
+                    0.0, skill.atk_scale
+                )
+                enemy.shield_burst_radius = radius
+                cooldown = frame_seconds(max(0.0, skill.cooldown))
+                enemy.skill_next[index] = time_s + duration + cooldown
+                enemy.next_attack = max(enemy.next_attack, time_s + duration + cooldown)
+                combat_events.add("enemy-skill:ShieldBurst")
+                return True
+            return False
+
+        def advance_shield_burst(enemy: _EnemyState, time_s: float) -> bool:
+            if enemy.shield_burst_at < 0:
+                return False
+            if time_s + 1e-9 < enemy.shield_burst_at:
+                return True
+            enemy.shield_burst_at = -1.0
+            if enemy.hp > 0:
+                for ally in list(operators):
+                    if ally.hp <= 0:
+                        continue
+                    if (
+                        math.hypot(
+                            ally.spec.position.row - enemy.row,
+                            ally.spec.position.col - enemy.col,
+                        )
+                        <= enemy.shield_burst_radius + 1e-9
+                    ):
+                        damage_operator(
+                            enemy,
+                            ally,
+                            enemy.shield_burst_atk,
+                            "arts",
+                            time_s,
+                        )
+                combat_events.add("enemy-skill:ShieldBurst:burst")
+            return True
+
         def schedule_rush(enemy: _EnemyState, time_s: float) -> bool:
             if enemy.blocked_by is not None:
                 return False
@@ -4259,6 +4318,8 @@ class DeterministicBattleSimulator:
                     "blink",
                     "Blink",
                     "InvisibleCombat",
+                    "ShieldBurst",
+                    "ShieldBurstReborn",
                 }:
                     # Scheduled from the tick loop so they can fire at their own
                     # range, not only when a normal melee attack is about to happen.
@@ -5970,6 +6031,10 @@ class DeterministicBattleSimulator:
                     continue
                 advance_pollution(enemy, time_s)
                 advance_chimera(enemy, time_s)
+                if advance_shield_burst(enemy, time_s):
+                    continue
+                if schedule_shield_burst(enemy, time_s):
+                    continue
                 if enemy.delayed_at >= 0:
                     if time_s + 1e-9 >= enemy.delayed_at:
                         resolve_delayed(enemy, time_s)
