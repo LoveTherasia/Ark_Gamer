@@ -99,6 +99,49 @@ def test_bornbugs_spawns_three_children() -> None:
 
 
 @pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_boomb_drops_once_and_speeds_up() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1040_bombd"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1040_bombd", name="暴鸰")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.range_radius = float(stats.get("rangeRadius") or 0)
+    enemy.flying = True
+    enemy.skills = enemy_skills(raw)
+    scenario = SimScenario(
+        scenario_id="boomb",
+        life=28,
+        max_time_s=6,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[enemy],
+    )
+    bus = HookBus()
+    speeds: list[float] = []
+
+    def on_tick(event) -> None:
+        enemies = event.get("enemies") or []
+        if enemies:
+            speeds.append(enemies[0].speed)
+
+    bus.on("tick", on_tick)
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7, hooks=bus)
+    assert "enemy-skill:boomb:cast" in result.applied_effects
+    assert "enemy-skill:boomb:release" in result.applied_effects
+    assert "enemy-skill:boomb:land" in result.applied_effects
+    assert "enemy-skill:boomb:finish" in result.applied_effects
+    assert max(speeds) > float(stats.get("moveSpeed") or 1)
+    unit = next(stats for stats in result.unit_stats if stats.side == "operator")
+    assert unit.damage_taken > 0  # 800 ATK minus the operator's DEF
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
 def test_cross_attack_aims_and_stuns() -> None:
     from ark_gamer.data import load_stronghold_data
 

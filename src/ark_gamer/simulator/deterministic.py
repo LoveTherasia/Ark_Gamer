@@ -393,6 +393,14 @@ class _EnemyState:
     cross_dir_col: int = 0
     cross_atk_scale: float = 1.0
     cross_stun: float = 0.0
+    bomb_release_at: float = -1.0
+    bomb_land_at: float = -1.0
+    bomb_done_at: float = -1.0
+    bomb_atk: float = 0.0
+    bomb_target: _OperatorState | None = None
+    bomb_row: int = 0
+    bomb_col: int = 0
+    bomb_skill_index: int = -1
 
 
 @dataclass
@@ -3581,6 +3589,97 @@ class DeterministicBattleSimulator:
                 element_burst(target, element, time_s)
             return gain
 
+        def _enemy_bombd(enemy: _EnemyState) -> bool:
+            return any(skill.prefab_key == "boomb" for skill in enemy.spec.skills)
+
+        def schedule_bomb(enemy: _EnemyState, time_s: float) -> None:
+            if not _enemy_bombd(enemy):
+                return
+            if enemy.bomb_release_at >= 0 or enemy.bomb_land_at >= 0 or enemy.bomb_done_at >= 0:
+                return
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key != "boomb":
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    return
+                reach = max(0.1, enemy.spec.range_radius or 2.0)
+                candidates = [
+                    ally
+                    for ally in operators
+                    if ally.hp > 0
+                    and math.hypot(
+                        ally.spec.position.row - enemy.row,
+                        ally.spec.position.col - enemy.col,
+                    )
+                    <= reach + 1e-9
+                ]
+                if not candidates:
+                    return
+                target = min(
+                    candidates,
+                    key=lambda ally: math.hypot(
+                        ally.spec.position.row - enemy.row,
+                        ally.spec.position.col - enemy.col,
+                    ),
+                )
+                enemy.bomb_release_at = time_s + 8.0 / 30.0
+                enemy.bomb_target = target
+                enemy.bomb_atk = _enemy_attack_power(enemy, time_s) * max(0.0, skill.atk_scale)
+                enemy.bomb_skill_index = index
+                enemy.hold_until = max(enemy.hold_until, time_s + 2.0)
+                enemy.disarm_until = max(enemy.disarm_until, time_s + 2.0)
+                enemy.skill_next[index] = float("inf")  # the bomb is one-shot
+                combat_events.add("enemy-skill:boomb:cast")
+                return
+
+        def release_bomb(enemy: _EnemyState, time_s: float) -> None:
+            enemy.bomb_release_at = -1.0
+            target = enemy.bomb_target
+            if target is None or target.hp <= 0 or target not in operators:
+                enemy.bomb_target = None
+                enemy.hold_until = time_s
+                return
+            tile = target.spec.position
+            enemy.bomb_row = tile.row
+            enemy.bomb_col = tile.col
+            distance = math.hypot(tile.row - enemy.row, tile.col - enemy.col)
+            enemy.bomb_land_at = time_s + max(0.0, distance) / 5.0
+            combat_events.add("enemy-skill:boomb:release")
+
+        def land_bomb(enemy: _EnemyState, time_s: float) -> None:
+            enemy.bomb_land_at = -1.0
+            target = enemy.bomb_target
+            enemy.bomb_target = None
+            if target is not None and target.hp > 0:
+                damage_operator(enemy, target, enemy.bomb_atk, "phys", time_s)
+            for ally in list(operators):
+                if ally is target or ally.hp <= 0:
+                    continue
+                distance = max(
+                    abs(ally.spec.position.row - enemy.bomb_row),
+                    abs(ally.spec.position.col - enemy.bomb_col),
+                )
+                if distance <= 1:
+                    damage_operator(enemy, ally, enemy.bomb_atk, "phys", time_s)
+                    combat_events.add("enemy-skill:boomb:splash")
+            enemy.bomb_done_at = time_s + 0.667
+            combat_events.add("enemy-skill:boomb:land")
+
+        def finish_bomb(enemy: _EnemyState, time_s: float) -> None:
+            enemy.bomb_done_at = -1.0
+            enemy.hold_until = time_s
+            enemy.speed *= 2.0
+            combat_events.add("enemy-skill:boomb:finish")
+
+        def cancel_bomb(enemy: _EnemyState, time_s: float) -> None:
+            enemy.bomb_release_at = -1.0
+            enemy.bomb_target = None
+            enemy.hold_until = time_s
+            if enemy.bomb_skill_index >= 0:
+                enemy.skill_next[enemy.bomb_skill_index] = time_s + 1.0
+                enemy.bomb_skill_index = -1
+            combat_events.add("enemy-skill:boomb:cancel")
+
         def cross_aligned(
             enemy: _EnemyState,
             dir_row: int = 0,
@@ -3654,9 +3753,9 @@ class DeterministicBattleSimulator:
         ) -> tuple[int, SimEnemySkill] | None:
             best: tuple[tuple[int, int], int, SimEnemySkill] | None = None
             for index, skill in enumerate(enemy.spec.skills):
-                if skill.prefab_key == "CrossAttack":
-                    # Scheduled from the tick loop so it can fire at cross range,
-                    # not only when a normal melee attack is about to happen.
+                if skill.prefab_key in {"CrossAttack", "boomb"}:
+                    # Scheduled from the tick loop so they can fire at their own
+                    # range, not only when a normal melee attack is about to happen.
                     continue
                 if time_s + 1e-9 < enemy.skill_next[index]:
                     continue
@@ -5290,6 +5389,23 @@ class DeterministicBattleSimulator:
                 ):
                     cancel_enemy_windup(enemy)
                     enemy.next_attack = time_s
+                    continue
+                if enemy.bomb_release_at >= 0 or enemy.bomb_land_at >= 0 or enemy.bomb_done_at >= 0:
+                    if enemy.bomb_release_at >= 0:
+                        if _enemy_disabled(enemy, time_s):
+                            cancel_bomb(enemy, time_s)
+                        elif time_s + 1e-9 >= enemy.bomb_release_at:
+                            release_bomb(enemy, time_s)
+                    elif enemy.bomb_land_at >= 0:
+                        if time_s + 1e-9 >= enemy.bomb_land_at:
+                            land_bomb(enemy, time_s)
+                    elif time_s + 1e-9 >= enemy.bomb_done_at:
+                        finish_bomb(enemy, time_s)
+                    continue
+                schedule_bomb(enemy, time_s)
+                if enemy.bomb_release_at >= 0:
+                    continue
+                if _enemy_bombd(enemy):
                     continue
                 if enemy.cross_shot_at < 0:
                     schedule_cross(enemy, time_s)
