@@ -572,6 +572,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
         prob = float(bb.get("prob") or bb.get("attack@prob") or 1.0)
         move_speed = float(bb.get("move_speed") or 1.0)
         element = ENEMY_ELEMENT_BY_ID.get(str(enemy_raw.get("key") or ""), "")
+        initial_sp = max(0, int(raw.get("spCost") or 0)) if prefab == "PollutedRangedAtk" else 0
         result.append(
             SimEnemySkill(
                 skill_id=str(raw.get("skillId") or raw.get("prefabKey") or f"enemy-skill-{index}"),
@@ -581,6 +582,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                 init_cooldown=max(0.0, float(raw.get("initCooldown") or 0.0)),
                 priority=int(raw.get("priority") or 0),
                 sp_cost=max(0, int(raw.get("spCost") or 0)),
+                initial_sp=initial_sp,
                 duration=max(0.0, float(raw.get("duration") or bb.get("duration") or 0.0)),
                 atk_scale=max(0.0, atk_scale),
                 max_targets=max(1, max_targets),

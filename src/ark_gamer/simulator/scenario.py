@@ -119,6 +119,7 @@ class SimEnemySkill(SchemaModel):
     init_cooldown: float = Field(default=0.0, ge=0)
     priority: int = 0
     sp_cost: int = Field(default=0, ge=0)
+    initial_sp: int = Field(default=0, ge=0)
     duration: float = Field(default=0.0, ge=0)
     atk_scale: float = Field(default=1.0, ge=0)
     max_targets: int = Field(default=1, ge=1)

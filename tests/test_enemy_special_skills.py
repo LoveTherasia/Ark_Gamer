@@ -99,6 +99,97 @@ def test_bornbugs_spawns_three_children() -> None:
 
 
 @pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_death_eye_channels_and_bursts_apoptosis() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1275_dwlock_2"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1275_dwlock_2", name="萨卡兹王庭军精锐术师")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.res = float(stats.get("res") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.range_radius = float(stats.get("rangeRadius") or 0)
+    enemy.apply_way = "RANGED"
+    enemy.damage_type = str(stats.get("dmgType") or "arts")
+    enemy.skills = enemy_skills(raw)
+    scenario = SimScenario(
+        scenario_id="deatheye",
+        life=28,
+        max_time_s=25,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy-skill:DeathEye:cast" in result.applied_effects
+    assert "enemy-skill:DeathEye:burst" in result.applied_effects
+    assert "element:apoptosis" in result.applied_effects
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_cannon_barrage_hits_the_zone() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1273_stmgun_2"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1273_stmgun_2", name="高准度伦蒂尼姆城防自行炮")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.range_radius = float(stats.get("rangeRadius") or 0)
+    enemy.apply_way = "RANGED"
+    enemy.skills = enemy_skills(raw)
+    scenario = SimScenario(
+        scenario_id="cannon",
+        life=28,
+        max_time_s=20,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy-skill:Cannon:cast" in result.applied_effects
+    assert "enemy-skill:Cannon:shot" in result.applied_effects
+    assert "enemy-skill:Cannon:end" in result.applied_effects
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_polluted_ranged_attack_leaves_a_zone() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    raw = data.enemies["enemy_1272_nhtank"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1272_nhtank", name="萨卡兹枯朽战车")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 1)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.range_radius = float(stats.get("rangeRadius") or 0)
+    enemy.apply_way = "ALL"
+    enemy.skills = enemy_skills(raw)
+    scenario = SimScenario(
+        scenario_id="polluted",
+        life=28,
+        max_time_s=8,
+        auto_cast_skills=False,
+        operators=[_operator()],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy-skill:PollutedRangedAtk" in result.applied_effects
+    assert "enemy-skill:PollutedRangedAtk:tick" in result.applied_effects
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
 def test_power_attack_attaches_erosion() -> None:
     from ark_gamer.data import load_stronghold_data
 

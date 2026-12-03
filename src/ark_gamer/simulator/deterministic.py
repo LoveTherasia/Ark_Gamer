@@ -405,6 +405,23 @@ class _EnemyState:
     seed_atk: float = 0.0
     seed_row: float = 0.0
     seed_col: float = 0.0
+    deatheye_target: _OperatorState | None = None
+    deatheye_until: float = -1.0
+    deatheye_next: float = -1.0
+    deatheye_skill_index: int = -1
+    cannon_until: float = -1.0
+    cannon_next: float = -1.0
+    cannon_shots: int = 0
+    cannon_row: int = 0
+    cannon_col: int = 0
+    cannon_atk: float = 0.0
+    cannon_skill_index: int = -1
+    pollute_until: float = -1.0
+    pollute_next: float = -1.0
+    pollute_row: int = 0
+    pollute_col: int = 0
+    pollute_low: float = 0.0
+    pollute_high: float = 0.0
 
 
 @dataclass
@@ -1397,7 +1414,7 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         base_damage_taken_mult=max(0.0, damage_taken_mult),
         row=float(spec.path[0].row),
         col=float(spec.path[0].col),
-        skill_sp=[0.0 for _ in spec.skills],
+        skill_sp=[float(skill.initial_sp) for skill in spec.skills],
         skill_next=[spawn_at + skill.init_cooldown for skill in spec.skills],
     )
     for shield in spec.shields:
@@ -3808,13 +3825,187 @@ class DeterministicBattleSimulator:
                 combat_events.add("status:stun")
             combat_events.add("enemy-skill:CrossAttack:shot")
 
+        def schedule_deatheye(enemy: _EnemyState, time_s: float) -> bool:
+            if enemy.deatheye_target is not None:
+                return False
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key != "DeathEye":
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    return False
+                reach = max(0.1, enemy.spec.range_radius or 2.5)
+                candidates = [
+                    ally
+                    for ally in operators
+                    if ally.hp > 0
+                    and math.hypot(
+                        ally.spec.position.row - enemy.row,
+                        ally.spec.position.col - enemy.col,
+                    )
+                    <= reach + 1e-9
+                ]
+                if not candidates:
+                    return False
+                target = max(candidates, key=lambda ally: (ally.taunt, ally.spec.aggro_seq))
+                duration = max(0.0, float(skill.bb.get("hit_duration") or 0.0))
+                enemy.deatheye_target = target
+                enemy.deatheye_until = time_s + duration
+                enemy.deatheye_next = time_s + 1.0
+                enemy.deatheye_skill_index = index
+                enemy.hold_until = max(enemy.hold_until, time_s + duration)
+                enemy.disarm_until = max(enemy.disarm_until, time_s + duration)
+                enemy.skill_next[index] = (
+                    time_s + duration + frame_seconds(max(0.0, skill.cooldown))
+                )
+                combat_events.add("enemy-skill:DeathEye:cast")
+                return True
+            return False
+
+        def advance_deatheye(enemy: _EnemyState, time_s: float) -> bool:
+            target = enemy.deatheye_target
+            if target is None:
+                return False
+            index = enemy.deatheye_skill_index
+            skill = enemy.spec.skills[index] if 0 <= index < len(enemy.spec.skills) else None
+            if (
+                skill is None
+                or target not in operators
+                or target.hp <= 0
+                or _enemy_disabled(enemy, time_s)
+            ):
+                enemy.deatheye_target = None
+                enemy.hold_until = time_s
+                combat_events.add("enemy-skill:DeathEye:cancel")
+                return True
+            if time_s + 1e-9 >= enemy.deatheye_next:
+                enemy.deatheye_next += 1.0
+                damage_operator(
+                    enemy,
+                    target,
+                    _enemy_attack_power(enemy, time_s) * max(0.0, skill.atk_scale),
+                    "arts",
+                    time_s,
+                )
+                if time_s + 1e-9 >= enemy.deatheye_until:
+                    burst = _enemy_attack_power(enemy, time_s) * max(
+                        0.0, float(skill.bb.get("ep_damage_ratio") or 0.0)
+                    )
+                    for ally in list(operators):
+                        if ally.hp <= 0:
+                            continue
+                        distance = max(
+                            abs(ally.spec.position.row - target.spec.position.row),
+                            abs(ally.spec.position.col - target.spec.position.col),
+                        )
+                        if ally is target or distance <= 1:
+                            apply_element_gauge(ally, "apoptosis", burst, time_s)
+                    enemy.deatheye_target = None
+                    enemy.hold_until = time_s
+                    combat_events.add("enemy-skill:DeathEye:burst")
+            return True
+
+        def schedule_cannon(enemy: _EnemyState, time_s: float) -> bool:
+            if enemy.cannon_until >= 0:
+                return False
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key != "Cannon":
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    return False
+                reach = max(0.1, enemy.spec.range_radius or 3.0)
+                candidates = [
+                    ally
+                    for ally in operators
+                    if ally.hp > 0
+                    and math.hypot(
+                        ally.spec.position.row - enemy.row,
+                        ally.spec.position.col - enemy.col,
+                    )
+                    <= reach + 0.25
+                ]
+                if not candidates:
+                    return False
+                lock = max(candidates, key=lambda ally: ally.max_hp)
+                enemy.cannon_until = time_s + 5.0
+                enemy.cannon_next = time_s + 0.5
+                enemy.cannon_shots = 10
+                enemy.cannon_row = lock.spec.position.row
+                enemy.cannon_col = lock.spec.position.col
+                enemy.cannon_atk = _enemy_attack_power(enemy, time_s) * max(0.0, skill.atk_scale)
+                enemy.cannon_skill_index = index
+                enemy.hold_until = max(enemy.hold_until, time_s + 5.0)
+                enemy.disarm_until = max(enemy.disarm_until, time_s + 5.0)
+                enemy.skill_next[index] = time_s + 5.0 + frame_seconds(max(0.0, skill.cooldown))
+                combat_events.add("enemy-skill:Cannon:cast")
+                return True
+            return False
+
+        def advance_cannon(enemy: _EnemyState, time_s: float) -> bool:
+            if enemy.cannon_until < 0:
+                return False
+            if time_s + 1e-9 >= enemy.cannon_until:
+                enemy.cannon_until = -1.0
+                enemy.hold_until = time_s
+                combat_events.add("enemy-skill:Cannon:end")
+                return True
+            if time_s + 1e-9 >= enemy.cannon_next:
+                enemy.cannon_next += 0.5
+                enemy.cannon_shots -= 1
+                candidates = [
+                    ally
+                    for ally in operators
+                    if ally.hp > 0
+                    and max(
+                        abs(ally.spec.position.row - enemy.cannon_row),
+                        abs(ally.spec.position.col - enemy.cannon_col),
+                    )
+                    <= 1
+                ]
+                if candidates:
+                    target = max(candidates, key=lambda ally: ally.hp / max(1.0, ally.max_hp))
+                    damage_operator(enemy, target, enemy.cannon_atk, "arts", time_s)
+                    combat_events.add("enemy-skill:Cannon:shot")
+                if enemy.cannon_shots <= 0:
+                    enemy.cannon_until = -1.0
+                    enemy.hold_until = time_s
+                    combat_events.add("enemy-skill:Cannon:end")
+            return True
+
+        def advance_pollution(enemy: _EnemyState, time_s: float) -> bool:
+            if enemy.pollute_until < 0:
+                return False
+            if time_s + 1e-9 >= enemy.pollute_until:
+                enemy.pollute_until = -1.0
+                return False
+            if time_s + 1e-9 >= enemy.pollute_next:
+                enemy.pollute_next += 1.0
+                for ally in list(operators):
+                    if ally.hp <= 0:
+                        continue
+                    distance = math.hypot(
+                        ally.spec.position.row - enemy.pollute_row,
+                        ally.spec.position.col - enemy.pollute_col,
+                    )
+                    if distance <= 1.7 + 1e-9:
+                        damage_operator(
+                            enemy,
+                            ally,
+                            enemy.pollute_high
+                            if ally.spec.position_type == "RANGED"
+                            else enemy.pollute_low,
+                            "true",
+                            time_s,
+                        )
+                        combat_events.add("enemy-skill:PollutedRangedAtk:tick")
+            return True
+
         def choose_enemy_skill(
             enemy: _EnemyState,
             time_s: float,
         ) -> tuple[int, SimEnemySkill] | None:
             best: tuple[tuple[int, int], int, SimEnemySkill] | None = None
             for index, skill in enumerate(enemy.spec.skills):
-                if skill.prefab_key in {"CrossAttack", "boomb"}:
+                if skill.prefab_key in {"CrossAttack", "boomb", "DeathEye", "Cannon"}:
                     # Scheduled from the tick loop so they can fire at their own
                     # range, not only when a normal melee attack is about to happen.
                     continue
@@ -3833,6 +4024,7 @@ class DeterministicBattleSimulator:
                     or skill.damage > 0
                     or skill.hit_times > 1
                     or skill.summon_key is not None
+                    or skill.prefab_key == "PollutedRangedAtk"
                 )
                 buff_capable = (
                     skill.atk_pct != 0
@@ -3864,6 +4056,16 @@ class DeterministicBattleSimulator:
                 return False
             index, skill = chosen
             enemy.skill_sp[index] = 0.0
+            if skill.prefab_key == "PollutedRangedAtk":
+                enemy.pollute_row = target.spec.position.row
+                enemy.pollute_col = target.spec.position.col
+                enemy.pollute_until = time_s + max(
+                    0.0, float(skill.bb.get("projectile_life_time") or 10.0)
+                )
+                enemy.pollute_next = time_s + 1.0
+                enemy.pollute_low = max(0.0, float(skill.bb.get("polluted_damage_low") or 0.0))
+                enemy.pollute_high = max(0.0, float(skill.bb.get("polluted_damage_high") or 0.0))
+                combat_events.add("enemy-skill:PollutedRangedAtk")
             enemy.skill_next[index] = (
                 time_s + frame_seconds(skill.duration) + frame_seconds(max(0.0, skill.cooldown))
             )
@@ -5467,6 +5669,15 @@ class DeterministicBattleSimulator:
                 ):
                     cancel_enemy_windup(enemy)
                     enemy.next_attack = time_s
+                    continue
+                advance_pollution(enemy, time_s)
+                if advance_deatheye(enemy, time_s):
+                    continue
+                if advance_cannon(enemy, time_s):
+                    continue
+                if schedule_deatheye(enemy, time_s):
+                    continue
+                if schedule_cannon(enemy, time_s):
                     continue
                 if enemy.bomb_release_at >= 0 or enemy.bomb_land_at >= 0 or enemy.bomb_done_at >= 0:
                     if enemy.bomb_release_at >= 0:

@@ -259,6 +259,12 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
   对齐。
 - 敌人元素附着：按上游手写映射为 `enemy_1183_mlasrt` 等补充 element
   （侵蚀/神经），技能命中时累积元素 gauge。
+- `DeathEye`：锁定范围内优先级最高目标，持续 8 秒、每秒 40% ATK 法术伤害，
+  结束时对目标及周围 1 格附加 200% ATK 凋亡损伤；眩晕/沉默/目标死亡会中断。
+- `Cannon`：锁定范围内生命上限最高的干员，以其为中心生成 9 格炮击区，
+  5 秒内每 0.5 秒对区内生命比例最高者造成 55% ATK 法术伤害。
+- `PollutedRangedAtk`：初始技力满，首次攻击与之后每 3 次攻击触发秽蚀轰击；
+  在目标位置留下 10 秒污染区域，每秒对范围内单位造成 50/25 真实伤害。
 - 已有的通用技能仍可用：`PowerAttack` 的 `atk_scale`、`stuncombat` /
   `CrossAttack` 的眩晕、`boomb` 的移速字段、死亡爆炸/分裂数据。
 
@@ -275,7 +281,7 @@ generic kit，木桩 100000 HP。Python 侧用 `equipment_effect` / `bond_effect
 ## 10. 测试基线
 
 ```text
-pytest: 407 passed
+pytest: 410 passed
 ruff check: All checks passed
 ruff format --check: 203 files already formatted
 ```
