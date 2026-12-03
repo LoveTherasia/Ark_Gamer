@@ -82,8 +82,12 @@ ark-gamer decision demo
 ark-gamer simulate --observation .external/round-verification/precombat.observation.json
 ark-gamer knowledge import
 ark-gamer knowledge search 先锋
+ark-gamer task init --goal "本次目标" --task "第一项" --task "第二项"
+ark-gamer task next
 pytest
 ```
+
+多步骤工作可使用持久化任务清单：`ark-gamer task`。它会在 `data/processed/tasklist.json` 记录本次会话的待办，完成后通过 `ark-gamer task status --require-complete` 判断是否满足结束条件。详见 [`docs/tasklists.md`](docs/tasklists.md)。
 
 `--data-dir` 可省略：默认自动选择最新的本地版本（当前为 `act3autochess@V3_1`）。
 审计 0.3.3 时才需要显式指定 0.3.3 的目录。

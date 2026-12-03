@@ -43,11 +43,13 @@ from .simulator.deterministic import DeterministicBattleSimulator
 from .simulator.effect_coverage import coverage_markdown, effect_coverage
 from .simulator.enemy_stats import compute_effective_stats, load_enemy_catalog
 from .simulator.stronghold_scenario import build_scenario_from_files
+from .tasklist import TaskList, TaskListError
 from .version import SCHEMA_VERSION, __version__
 
 DEFAULT_ENEMY_CATALOG = Path("data/examples/enemy_catalog.example.json")
 DEFAULT_OBSERVATION = Path("data/examples/stronghold_observation.example.json")
 DEFAULT_KNOWLEDGE_SEED = Path("data/knowledge/seed.example.json")
+DEFAULT_TASKLIST = Path("data/processed/tasklist.json")
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -59,11 +61,13 @@ decision_app = typer.Typer(no_args_is_help=True, help="决策候选与排序。"
 knowledge_app = typer.Typer(no_args_is_help=True, help="版本化知识库。")
 sandbox_app = typer.Typer(no_args_is_help=True, help="stronghold-mcp 沙盒接入。")
 data_app = typer.Typer(no_args_is_help=True, help="真实 Stronghold 数据读取。")
+task_app = typer.Typer(no_args_is_help=True, help="本次工作的持久化任务清单。")
 app.add_typer(enemy_app, name="enemy")
 app.add_typer(decision_app, name="decision")
 app.add_typer(knowledge_app, name="knowledge")
 app.add_typer(sandbox_app, name="sandbox")
 app.add_typer(data_app, name="data")
+app.add_typer(task_app, name="task")
 
 console = Console()
 error_console = Console(stderr=True)
@@ -932,3 +936,198 @@ def simulate_command(
         typer.echo(result.model_dump_json(indent=2))
         return
     render_simulation(result, console)
+
+
+# ---------------------------------------------------------------------------
+# Task lists
+
+
+def _load_tasklist(path: Path) -> TaskList:
+    try:
+        return TaskList.load(path)
+    except TaskListError as exc:
+        _fail(str(exc))
+
+
+def _save_tasklist(tasks: TaskList, path: Path) -> None:
+    try:
+        tasks.save(path)
+    except OSError as exc:
+        _fail(f"无法写入任务清单：{path}: {exc}")
+
+
+def _render_tasklist(tasks: TaskList, path: Path) -> None:
+    table = Table(title=f"Task list: {tasks.goal}")
+    table.add_column("ID", style="cyan", no_wrap=True)
+    table.add_column("状态", no_wrap=True)
+    table.add_column("任务")
+    table.add_column("备注")
+    for item in tasks.items:
+        table.add_row(item.id, item.status, item.title, item.note)
+    console.print(table)
+    console.print(f"{tasks.summary()}  ({path})")
+
+
+@task_app.command("init")
+def task_init(
+    goal: str = typer.Option(..., "--goal", "-g", help="本次工作的目标。"),
+    titles: list[str] = typer.Option([], "--task", "-t", help="任务标题，可重复。"),
+    file: Path = typer.Option(DEFAULT_TASKLIST, "--file", help="任务清单 JSON 路径。"),
+    force: bool = typer.Option(False, "--force", help="覆盖已有清单。"),
+) -> None:
+    """Create a new task list."""
+
+    if file.exists() and not force:
+        _fail(f"任务清单已存在：{file}（使用 --force 覆盖）")
+    try:
+        tasks = TaskList.create(goal, list(titles))
+    except TaskListError as exc:
+        _fail(str(exc))
+    _save_tasklist(tasks, file)
+    _render_tasklist(tasks, file)
+
+
+@task_app.command("list")
+def task_list(
+    file: Path = typer.Option(DEFAULT_TASKLIST, "--file", help="任务清单 JSON 路径。"),
+    json_output: bool = typer.Option(False, "--json", help="输出 JSON。"),
+) -> None:
+    """Show the current task list."""
+
+    tasks = _load_tasklist(file)
+    if json_output:
+        typer.echo(json.dumps(tasks.to_dict(), ensure_ascii=False, indent=2))
+        return
+    _render_tasklist(tasks, file)
+
+
+@task_app.command("next")
+def task_next(
+    file: Path = typer.Option(DEFAULT_TASKLIST, "--file", help="任务清单 JSON 路径。"),
+    json_output: bool = typer.Option(False, "--json", help="输出 JSON。"),
+) -> None:
+    """Mark and print the next task to execute."""
+
+    tasks = _load_tasklist(file)
+    try:
+        item = tasks.next()
+    except TaskListError as exc:
+        if "all tasks" in str(exc):
+            console.print("[green]所有任务已完成或阻塞。[/green]")
+            if json_output:
+                typer.echo(json.dumps(tasks.to_dict(), ensure_ascii=False, indent=2))
+            return
+        _fail(str(exc))
+    _save_tasklist(tasks, file)
+    if json_output:
+        typer.echo(json.dumps(item.to_dict(), ensure_ascii=False, indent=2))
+        return
+    console.print(f"[bold cyan]{item.id}[/bold cyan] {item.title}")
+    console.print(tasks.summary())
+
+
+@task_app.command("start")
+def task_start(
+    task_id: str = typer.Argument(..., help="任务 ID，例如 T1。"),
+    file: Path = typer.Option(DEFAULT_TASKLIST, "--file", help="任务清单 JSON 路径。"),
+) -> None:
+    """Mark a task as in progress."""
+
+    tasks = _load_tasklist(file)
+    try:
+        item = tasks.start(task_id)
+    except TaskListError as exc:
+        _fail(str(exc))
+    _save_tasklist(tasks, file)
+    console.print(f"[cyan]{item.id}[/cyan] in_progress: {item.title}")
+
+
+@task_app.command("done")
+def task_done(
+    task_id: str = typer.Argument(..., help="任务 ID，例如 T1。"),
+    note: str = typer.Option("", "--note", help="完成备注。"),
+    file: Path = typer.Option(DEFAULT_TASKLIST, "--file", help="任务清单 JSON 路径。"),
+) -> None:
+    """Mark a task as done."""
+
+    tasks = _load_tasklist(file)
+    try:
+        item = tasks.done(task_id, note=note)
+    except TaskListError as exc:
+        _fail(str(exc))
+    _save_tasklist(tasks, file)
+    console.print(f"[green]{item.id}[/green] done: {item.title}")
+    console.print(tasks.summary())
+
+
+@task_app.command("block")
+def task_block(
+    task_id: str = typer.Argument(..., help="任务 ID，例如 T1。"),
+    reason: str = typer.Option("", "--reason", help="阻塞原因。"),
+    file: Path = typer.Option(DEFAULT_TASKLIST, "--file", help="任务清单 JSON 路径。"),
+) -> None:
+    """Mark a task as blocked."""
+
+    tasks = _load_tasklist(file)
+    try:
+        item = tasks.block(task_id, reason=reason)
+    except TaskListError as exc:
+        _fail(str(exc))
+    _save_tasklist(tasks, file)
+    console.print(f"[yellow]{item.id}[/yellow] blocked: {item.title}")
+
+
+@task_app.command("unblock")
+def task_unblock(
+    task_id: str = typer.Argument(..., help="任务 ID，例如 T1。"),
+    file: Path = typer.Option(DEFAULT_TASKLIST, "--file", help="任务清单 JSON 路径。"),
+) -> None:
+    """Return a blocked task to pending."""
+
+    tasks = _load_tasklist(file)
+    try:
+        item = tasks.unblock(task_id)
+    except TaskListError as exc:
+        _fail(str(exc))
+    _save_tasklist(tasks, file)
+    console.print(f"[cyan]{item.id}[/cyan] pending: {item.title}")
+
+
+@task_app.command("add")
+def task_add(
+    titles: list[str] = typer.Option([], "--task", "-t", help="新增任务标题，可重复。"),
+    file: Path = typer.Option(DEFAULT_TASKLIST, "--file", help="任务清单 JSON 路径。"),
+) -> None:
+    """Append tasks to the current list."""
+
+    tasks = _load_tasklist(file)
+    try:
+        added = tasks.add(list(titles))
+    except TaskListError as exc:
+        _fail(str(exc))
+    _save_tasklist(tasks, file)
+    for item in added:
+        console.print(f"[cyan]{item.id}[/cyan] {item.title}")
+    console.print(tasks.summary())
+
+
+@task_app.command("status")
+def task_status(
+    file: Path = typer.Option(DEFAULT_TASKLIST, "--file", help="任务清单 JSON 路径。"),
+    json_output: bool = typer.Option(False, "--json", help="输出 JSON。"),
+    require_complete: bool = typer.Option(
+        False,
+        "--require-complete",
+        help="未全部完成时以退出码 1 结束。",
+    ),
+) -> None:
+    """Show task progress and optionally enforce completion."""
+
+    tasks = _load_tasklist(file)
+    if json_output:
+        payload = {**tasks.to_dict(), "complete": tasks.complete, "summary": tasks.summary()}
+        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        console.print(tasks.summary())
+    if require_complete and not tasks.complete:
+        raise typer.Exit(code=1)
