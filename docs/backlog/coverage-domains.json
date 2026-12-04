@@ -2,12 +2,12 @@
   "summary": {
     "keys": 1309,
     "entries": 5517,
-    "supported_keys": 476,
-    "partial_keys": 443,
+    "supported_keys": 479,
+    "partial_keys": 440,
     "unsupported_keys": 370,
     "not_applicable_keys": 20,
-    "supported_entries": 3001,
-    "partial_entries": 1771,
+    "supported_entries": 3007,
+    "partial_entries": 1765,
     "unsupported_entries": 698,
     "not_applicable_entries": 47
   },
@@ -34,7 +34,7 @@
       "unsupported": 6
     },
     "other": {
-      "partial": 1042,
+      "partial": 1036,
       "unsupported": 600
     },
     "terrain": {
