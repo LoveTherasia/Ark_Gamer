@@ -251,6 +251,8 @@ class _OperatorState:
     aura_atk_pct: float = 0.0
     aura_def_pct: float = 0.0
     aura_aspd: float = 0.0
+    # Blower device: ATK percentage from the airflow direction, reset each tick.
+    device_atk_pct: float = 0.0
     aura_res_flat: float = 0.0
     aura_dr: float = 0.0
     aura_regen_ratio: float = 0.0
@@ -451,6 +453,8 @@ class _EnemyState:
     # ``Passive.*`` unblocked pulse / speed ramp scheduling.
     passive_next: float = -1.0
     speed_ramp_next: float = -1.0
+    # Blower device: movement multiplier from the airflow direction, reset each tick.
+    device_speed_mult: float = 1.0
     def_debuff_flat: float = 0.0
     def_debuff_until: float = -1.0
     # ``def_reduce.*`` accumulation (persistent; survives DEF buff expiry).
@@ -2195,12 +2199,30 @@ def _enemy_keeps_block(state: _EnemyState, time_s: float) -> bool:
     )
 
 
+def _enemy_heading(enemy: _EnemyState) -> tuple[int, int]:
+    """Signed 4-direction heading from the current path progress."""
+
+    if enemy.off_path:
+        return 0, 0
+    path = enemy.spec.path
+    if len(path) < 2:
+        return 0, 0
+    index = min(max(0, int(enemy.progress)), len(path) - 2)
+    current = path[index]
+    following = path[index + 1]
+    return (
+        (following.row > current.row) - (following.row < current.row),
+        (following.col > current.col) - (following.col < current.col),
+    )
+
+
 def _enemy_move_multiplier(state: _EnemyState, time_s: float) -> float:
     multiplier = 1.0
     if time_s + 1e-9 < state.slow_until:
         multiplier *= max(0.0, state.slow_mult)
     if time_s + 1e-9 < state.rush_until:
         multiplier *= max(0.0, state.rush_mult)
+    multiplier *= max(0.0, state.device_speed_mult)
     return multiplier
 
 
@@ -7839,9 +7861,11 @@ class DeterministicBattleSimulator:
                 ally.aura_regen_ratio = 0.0
                 ally.aura_element_gauge_resist = 0.0
                 ally.block_penalty = 0
+                ally.device_atk_pct = 0.0
             for enemy in enemies:
                 enemy.aura_atk_mult = 1.0
                 enemy.aura_def_flat = 0.0
+                enemy.device_speed_mult = 1.0
             living_tokens = [enemy for enemy in enemies if enemy.hp > 0 and enemy.spec.token_only]
             ally_atk_sources = [
                 enemy
@@ -7948,6 +7972,39 @@ class DeterministicBattleSimulator:
                     source.interval = max(0.1, source.interval - delta)
                     source.partner_interval_applied = desired
                     combat_events.add("enemy:trait-pair")
+            for device in devices:
+                if not device.alive or device.spec.role != "blower":
+                    continue
+                if not device.spec.range_tiles:
+                    continue
+                tiles = {tile.key() for tile in device.spec.range_tiles}
+                flow_row, flow_col = turn_offset(0, 1, device.spec.direction)
+                bb = device.spec.bb
+                char_equal = float(bb.get("blower_s_character[equal].atk") or 0.0)
+                char_opposite = float(bb.get("blower_s_character[opposite].atk") or 0.0)
+                enemy_equal = float(bb.get("blower_s_enemy[equal].move_speed") or 0.0)
+                enemy_opposite = float(bb.get("blower_s_enemy[opposite].move_speed") or 0.0)
+                for ally in operators:
+                    if ally.hp <= 0 or ally.spec.position.key() not in tiles:
+                        continue
+                    face_row, face_col = turn_offset(0, 1, ally.spec.direction)
+                    dot = face_row * flow_row + face_col * flow_col
+                    if dot > 0:
+                        ally.device_atk_pct += char_equal
+                    elif dot < 0:
+                        ally.device_atk_pct += char_opposite
+                for enemy in enemies:
+                    if enemy.hp <= 0 or enemy.spawn_at > time_s + 1e-9:
+                        continue
+                    if _current_tile(enemy).key() not in tiles:
+                        continue
+                    head_row, head_col = _enemy_heading(enemy)
+                    dot = head_row * flow_row + head_col * flow_col
+                    if dot > 0:
+                        enemy.device_speed_mult *= max(0.0, 1.0 + enemy_equal)
+                    elif dot < 0:
+                        enemy.device_speed_mult *= max(0.0, 1.0 + enemy_opposite)
+                combat_events.add("device:blower")
             if ally_atk_sources:
                 aura = ally_atk_sources[0].spec.aura
                 if aura is not None:
@@ -8991,6 +9048,7 @@ class DeterministicBattleSimulator:
                     base = (operator.base_atk + operator.static_atk_flat) * (
                         1.0
                         + operator.static_atk_pct
+                        + operator.device_atk_pct
                         + (skill.atk_pct if active and skill is not None else 0.0)
                     )
                     for index, ally in enumerate(candidates[:count]):
@@ -9083,6 +9141,7 @@ class DeterministicBattleSimulator:
                     + (skill_kit.atk_pct if skill_kit else 0.0)
                     + operator.ramp_atk_pct
                     + operator.aura_atk_pct
+                    + operator.device_atk_pct
                 )
                 atk_flat = skill.atk_flat if active and skill else 0.0
                 attack = (operator.base_atk + operator.static_atk_flat + atk_flat) * (

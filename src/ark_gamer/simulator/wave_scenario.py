@@ -804,15 +804,6 @@ def build_wave_scenario(
                     melee_deployable.append(key)
                 if grid.deployable(row, col, ranged=True):
                     ranged_deployable.append(key)
-    for device in _stage_devices(stage):
-        if device.role not in {"platform", "mound"}:
-            continue
-        key = f"{device.position.row},{device.position.col}"
-        tile_specials[key] = device.role
-        if key not in ranged_deployable:
-            ranged_deployable.append(key)
-        if device.role == "mound" and key not in melee_deployable:
-            melee_deployable.append(key)
     devices = _stage_devices(stage)
     seen_devices = {
         (device.alias or device.device_id, device.position.row, device.position.col)
@@ -824,6 +815,15 @@ def build_wave_scenario(
             continue
         seen_devices.add(identity)
         devices.append(device)
+    for device in devices:
+        if device.role not in {"platform", "waterPlatform", "mound"}:
+            continue
+        key = f"{device.position.row},{device.position.col}"
+        tile_specials[key] = device.role
+        if key not in ranged_deployable:
+            ranged_deployable.append(key)
+        if device.role == "mound" and key not in melee_deployable:
+            melee_deployable.append(key)
     return SimScenario(
         scenario_id=f"{wave_id}-{resolved_mode}-r{round_number}{seed_id}",
         owner_player_id=owner_player_id,

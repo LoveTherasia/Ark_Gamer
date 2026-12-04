@@ -87,6 +87,15 @@ def _data_dir(tmp_path: Path) -> Path:
                     {"time": 1, "key": "enemy_walk", "count": 1, "interval": 1, "routeIndex": 0},
                     {"time": 1, "key": "enemy_fly", "count": 1, "interval": 1, "routeIndex": 1},
                 ],
+                "devices": [
+                    {
+                        "key": "trap_water",
+                        "alias": "trap_water#1",
+                        "pos": [5, 5],
+                        "role": "waterPlatform",
+                        "active": True,
+                    }
+                ],
             }
         },
     )
@@ -106,6 +115,8 @@ def test_wave_scenario_multi_route_and_gate(tmp_path: Path) -> None:
     paths = {enemy.path[0].key() for enemy in scenario.enemies}
     assert paths == {"9,10", "12,10"}
     assert any(enemy.flying for enemy in scenario.enemies)
+    assert "5,5" in scenario.ranged_deployable_tiles
+    assert scenario.tile_specials["5,5"] == "waterPlatform"
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert result.hp_lost >= 1
 
