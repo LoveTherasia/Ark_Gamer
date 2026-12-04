@@ -902,6 +902,24 @@ class SimEnemy(SchemaModel):
     def_decay_max_stacks: int = Field(default=0, ge=0)
     def_decay_def: float = 0.0
     def_decay_res: float = 0.0
+    # ``refracting.*`` / ``Refracting.*``: the REFLECTION passive grants RES
+    # while the owner is not silenced; ``Refracting.max_hp`` additionally grants
+    # a max-HP fraction until the first silence (then it is lost for good).
+    refraction_res: float = Field(default=0.0, ge=0, le=100)
+    refraction_hp_ratio: float = Field(default=0.0, ge=0)
+    # ``refracting.attack_speed`` + ``refracting.duration`` (镜眼): an arts hit
+    # slows its damage source for this many seconds.
+    refracting_aspd_debuff: float = Field(default=0.0, ge=0)
+    refracting_debuff_duration: float = Field(default=0.0, ge=0)
+    # ``refracting.range_radius`` + ``refracting.acrefd[...].magic_resistance``
+    # (镜波): on a non-silenced death, the lowest-RES enemy nearby gains RES.
+    death_res_bonus: float = Field(default=0.0, ge=0)
+    death_res_radius: float = Field(default=0.0, ge=0)
+    # ``enhance.*`` death-stack form (沸血骑士团精锐): every enemy death grants
+    # one stack of ATK/ASPD up to ``enhance_death_max_stacks``.
+    enhance_death_atk: float = Field(default=0.0, ge=0)
+    enhance_death_aspd: float = Field(default=0.0, ge=0)
+    enhance_death_max_stacks: int = Field(default=0, ge=0)
     rebirth: SimEnemyRebirth | None = None
     death_explosion: SimEnemyDeathExplosion | None = None
     death_zone: SimEnemyDeathZone | None = None

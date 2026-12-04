@@ -12,6 +12,7 @@ from ark_gamer.simulator.deterministic import (
     _enemy_attack_power,
     _enemy_defense,
     _make_enemy_state,
+    _sync_enemy_refraction,
 )
 from ark_gamer.simulator.effects import (
     bond_effect,
@@ -1852,11 +1853,13 @@ def test_enemy_stat_bb_keeps_only_unconditional_stats() -> None:
             }
         }
     )
-    bb = effects[0].bb
-    # 折射's RES is a constant passive the upstream spawn kit applies.
-    assert bb["magic_resistance"] == pytest.approx(70.0)
+    # Every namespaced layer is conditional: no flat stat effect is emitted.
+    assert effects == []
+    # 折射's RES is carried by its own state-machine fields instead.
+    conditional = enemy_conditional_stats({"talents": {"bb": {"refracting.magic_resistance": 70}}})
+    assert conditional["refraction_res"] == pytest.approx(70.0)
     for key in ("def", "max_hp", "atk", "attack_speed", "move_speed", "range_radius"):
-        assert key not in bb
+        assert key not in conditional
 
 
 def test_enemy_conditional_stats_parse_low_hp_and_def_decay() -> None:
@@ -1897,6 +1900,79 @@ def test_enemy_conditional_stats_parse_low_hp_and_def_decay() -> None:
         "def_decay_def": pytest.approx(-4000.0),
         "def_decay_res": pytest.approx(-160.0),
     }
+
+
+def test_enemy_conditional_stats_parse_refraction_and_enhance_death_stacks() -> None:
+    conditional = enemy_conditional_stats(
+        {
+            "talents": {
+                "bb": {
+                    "refracting.magic_resistance": 70,
+                    "Refracting.max_hp": 1,
+                    "refracting.attack_speed": -50,
+                    "refracting.duration": 3,
+                    "refracting.range_radius": 1.2,
+                    "refracting.acrefd[magic-resistance].magic_resistance": 10,
+                    "enhance.atk": 0.1,
+                    "enhance.attack_speed": 5,
+                    "enhance.max_stack_cnt": 10,
+                    # 家族灭迹人: the 清算时刻 state is not modelled, so these
+                    # conditional stats must not leak into the runtime fields.
+                    "Passive.atk": 0.15,
+                    "Passive.def": 0.15,
+                    "Passive.attack_speed": 50,
+                    "Passive.max_stack_cnt": 5,
+                    "Passive.sp": 1,
+                    "Passive.phy_max_count": 4,
+                    "Passive.magic_max_count": 4,
+                }
+            }
+        }
+    )
+    assert conditional["refraction_res"] == pytest.approx(70.0)
+    assert conditional["refraction_hp_ratio"] == pytest.approx(1.0)
+    assert conditional["refracting_aspd_debuff"] == pytest.approx(50.0)
+    assert conditional["refracting_debuff_duration"] == pytest.approx(3.0)
+    assert conditional["death_res_bonus"] == pytest.approx(10.0)
+    assert conditional["death_res_radius"] == pytest.approx(1.2)
+    assert conditional["enhance_death_max_stacks"] == 10
+    assert conditional["enhance_death_atk"] == pytest.approx(0.1)
+    assert conditional["enhance_death_aspd"] == pytest.approx(5.0)
+    for key in ("atk", "def", "attack_speed", "max_stack_cnt", "sp"):
+        assert key not in conditional
+
+
+def test_refraction_res_toggles_with_silence_and_max_hp_is_lost_once() -> None:
+    enemy = SimEnemy(
+        enemy_id="mirror",
+        hp=1000,
+        res=0,
+        speed=0,
+        path=[
+            GridPosition(row=0, col=3),
+            GridPosition(row=0, col=2),
+        ],
+        refraction_res=70,
+        refraction_hp_ratio=1.0,
+    )
+    state = _make_enemy_state(enemy, 0.0)
+    assert state.res == pytest.approx(70.0)
+    assert state.max_hp == pytest.approx(2000.0)
+    assert state.hp == pytest.approx(2000.0)
+    assert state.refraction_res_active
+
+    state.silence_until = 5.0
+    assert _sync_enemy_refraction(state, 1.0)
+    assert state.res == pytest.approx(0.0)
+    assert state.max_hp == pytest.approx(1000.0)
+    assert state.hp == pytest.approx(1000.0)
+    assert state.refraction_hp_lost
+
+    # The max-HP layer is gone for good, the RES comes back with the silence.
+    state.silence_until = -1.0
+    assert not _sync_enemy_refraction(state, 6.0)
+    assert state.res == pytest.approx(70.0)
+    assert state.max_hp == pytest.approx(1000.0)
 
 
 def test_low_hp_atk_bonus_applies_only_below_threshold() -> None:

@@ -400,6 +400,13 @@ class _EnemyState:
     rage_active: bool = False
     rage_atk_pct: float = 0.0
     rage_move_mult: float = 1.0
+    # ``refracting.*`` REFLECTION state (RES while unsilenced, max-HP lost on
+    # the first silence) and the ``enhance.*`` death-stack counters.
+    refraction_res_active: bool = False
+    refraction_hp_lost: bool = False
+    enhance_stacks: int = 0
+    enhance_atk_pct: float = 0.0
+    enhance_aspd: float = 0.0
     unblockable_until: float = -1.0
     aura_next: float = 0.0
     progress: float = 0.0
@@ -2071,7 +2078,12 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
     interval = spec.attack_interval
     if aspd:
         interval /= max(0.1, 1.0 + aspd / 100.0)
-    max_hp = spec.hp * hp_mult
+    # ``refracting.*`` is active from spawn (the enemy is unsilenced), so the
+    # RES and max-HP layers are part of the initial state; the per-tick sync
+    # removes them while a silence is active.
+    refraction_res = max(0.0, min(100.0, spec.refraction_res))
+    refraction_hp_ratio = max(0.0, spec.refraction_hp_ratio)
+    max_hp = spec.hp * hp_mult * (1.0 + refraction_hp_ratio)
     confined, confined_interval, released_interval = _enemy_confinement_intervals(
         spec,
         max(0.05, interval),
@@ -2085,7 +2097,10 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         defense=spec.defense * def_mult,
         res=min(
             100.0,
-            spec.res + res_flat + (spec.enhance.res_flat if spec.enhance is not None else 0.0),
+            spec.res
+            + res_flat
+            + (spec.enhance.res_flat if spec.enhance is not None else 0.0)
+            + refraction_res,
         ),
         speed=spec.speed * speed_mult,
         interval=confined_interval if confined else released_interval,
@@ -2113,10 +2128,12 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         damage_taken_mult=max(0.0, damage_taken_mult),
         base_atk=spec.atk * atk_mult,
         base_defense=spec.defense * def_mult,
-        base_res=min(100.0, spec.res + res_flat),
+        base_res=min(100.0, spec.res + res_flat + refraction_res),
         base_speed=spec.speed * speed_mult,
         base_interval=released_interval,
         base_max_hp=max_hp,
+        refraction_res_active=refraction_res > 0,
+        refraction_hp_lost=False,
         base_damage_taken_mult=max(0.0, damage_taken_mult),
         def_ignore_flat=max(0.0, def_ignore_flat),
         def_ignore_pct=min(1.0, max(0.0, def_ignore_pct)),
@@ -2344,12 +2361,42 @@ def _enemy_move_multiplier(state: _EnemyState, time_s: float) -> float:
 
 
 def _enemy_interval(state: _EnemyState) -> float:
-    """Attack interval after the current terrain ASPD layer."""
+    """Attack interval after the current terrain / enhancement ASPD layers."""
 
     interval = state.interval
     if state.terrain_aspd:
         interval /= max(0.1, 1.0 + state.terrain_aspd / 100.0)
+    if state.enhance_aspd:
+        interval /= max(0.1, 1.0 + state.enhance_aspd / 100.0)
     return max(0.05, interval)
+
+
+def _sync_enemy_refraction(enemy: _EnemyState, time_s: float) -> bool:
+    """Toggle the REFLECTION RES / max-HP layers with the silence state.
+
+    Upstream ``refraction()`` applies RES while the owner is not silenced;
+    ``Refracting.max_hp`` is dropped permanently the first time a silence
+    starts.  Returns whether the max-HP layer was lost this tick.
+    """
+
+    res_bonus = max(0.0, enemy.spec.refraction_res)
+    silenced = time_s + 1e-9 < enemy.silence_until
+    if res_bonus > 0:
+        if silenced and enemy.refraction_res_active:
+            enemy.res = max(0.0, enemy.res - res_bonus)
+            enemy.refraction_res_active = False
+        elif not silenced and not enemy.refraction_res_active:
+            enemy.res = min(100.0, enemy.res + res_bonus)
+            enemy.refraction_res_active = True
+
+    hp_ratio = max(0.0, enemy.spec.refraction_hp_ratio)
+    if hp_ratio > 0 and silenced and not enemy.refraction_hp_lost:
+        enemy.refraction_hp_lost = True
+        enemy.max_hp = max(1.0, enemy.max_hp / (1.0 + hp_ratio))
+        enemy.base_max_hp = max(1.0, enemy.base_max_hp / (1.0 + hp_ratio))
+        enemy.hp = min(enemy.hp, enemy.max_hp)
+        return True
+    return False
 
 
 def _apply_slow(
@@ -2512,6 +2559,7 @@ def _enemy_attack_power(enemy: _EnemyState, time_s: float) -> float:
         * max(0.0, 1.0 + enemy.rage_atk_pct)
         * max(0.0, enemy.aura_atk_mult)
         * max(0.0, 1.0 + enemy.stack_atk_pct)
+        * max(0.0, 1.0 + enemy.enhance_atk_pct)
         * max(
             0.0,
             1.0
@@ -4351,6 +4399,42 @@ class DeterministicBattleSimulator:
                     survivor.base_interval = survivor.interval
                     survivor.released_interval = survivor.interval
                 combat_events.add("enemy:triggerrage")
+            # ``enhance.*`` death-stack form (沸血骑士团精锐): each death gives
+            # every living carrier one ATK%/ASPD stack up to the data cap.
+            for survivor in enemies:
+                if (
+                    survivor is enemy
+                    or survivor.hp <= 0
+                    or survivor.spec.enhance_death_max_stacks <= 0
+                ):
+                    continue
+                if survivor.enhance_stacks >= survivor.spec.enhance_death_max_stacks:
+                    continue
+                survivor.enhance_stacks += 1
+                survivor.enhance_atk_pct = survivor.spec.enhance_death_atk * survivor.enhance_stacks
+                survivor.enhance_aspd = survivor.spec.enhance_death_aspd * survivor.enhance_stacks
+                combat_events.add("enemy:enhance-stack")
+            # 镜波: a non-silenced death gives nearby RES to the lowest-RES enemy.
+            if (
+                enemy.spec.death_res_bonus > 0
+                and enemy.spec.death_res_radius > 0
+                and time_s_state[0] + 1e-9 >= enemy.silence_until
+            ):
+                candidates = [
+                    survivor
+                    for survivor in enemies
+                    if survivor is not enemy
+                    and survivor.hp > 0
+                    and math.hypot(survivor.row - enemy.row, survivor.col - enemy.col)
+                    <= enemy.spec.death_res_radius + 1e-9
+                ]
+                if candidates:
+                    target = min(
+                        candidates,
+                        key=lambda unit: (unit.res, unit.spec.enemy_id),
+                    )
+                    target.res = min(100.0, target.res + enemy.spec.death_res_bonus)
+                    combat_events.add("enemy:death-res")
             release(enemy)
             if enemy in enemies:
                 enemies.remove(enemy)
@@ -6713,23 +6797,40 @@ class DeterministicBattleSimulator:
             target: _EnemyState,
             applied: float,
             time_s: float,
+            damage_type: str = "",
         ) -> None:
-            """``Summon.attack_speed`` / ``Summon.duration`` on-taken debuff."""
+            """On-taken ASPD cuts on the damage source.
 
-            if (
-                applied <= 0
-                or source is None
-                or target.taken_aspd_debuff <= 0
-                or target.taken_aspd_debuff_duration <= 0
-            ):
+            * ``Summon.attack_speed`` / ``Summon.duration`` (kitSpnshd) applies
+              to any damage instance, unique refresh-keep.
+            * ``refracting.attack_speed`` / ``refracting.duration`` (镜眼) only
+              reacts to arts damage and is switched off while silenced.
+            """
+
+            if applied <= 0 or source is None:
                 return
-            # kitSpnshd: unique refresh-keep ASPD cut on the damage source.
-            source.aspd_debuff = max(source.aspd_debuff, target.taken_aspd_debuff)
-            source.aspd_debuff_until = max(
-                source.aspd_debuff_until,
-                time_s + frame_seconds(target.taken_aspd_debuff_duration),
-            )
-            combat_events.add("enemy-talent:spnshd-aspd")
+            if target.taken_aspd_debuff > 0 and target.taken_aspd_debuff_duration > 0:
+                source.aspd_debuff = max(source.aspd_debuff, target.taken_aspd_debuff)
+                source.aspd_debuff_until = max(
+                    source.aspd_debuff_until,
+                    time_s + frame_seconds(target.taken_aspd_debuff_duration),
+                )
+                combat_events.add("enemy-talent:spnshd-aspd")
+            if (
+                damage_type == "arts"
+                and target.spec.refracting_aspd_debuff > 0
+                and target.spec.refracting_debuff_duration > 0
+                and time_s + 1e-9 >= target.silence_until
+            ):
+                source.aspd_debuff = max(
+                    source.aspd_debuff,
+                    target.spec.refracting_aspd_debuff,
+                )
+                source.aspd_debuff_until = max(
+                    source.aspd_debuff_until,
+                    time_s + frame_seconds(target.spec.refracting_debuff_duration),
+                )
+                combat_events.add("enemy-talent:refracting-aspd")
 
         def damage_enemy(
             source: _OperatorState | None,
@@ -6774,7 +6875,7 @@ class DeterministicBattleSimulator:
                     rng,
                     combat_events,
                 )
-            apply_taken_aspd_debuff(source, target, applied, time_s)
+            apply_taken_aspd_debuff(source, target, applied, time_s, damage_type)
             if (
                 applied > 0
                 and not target.chimera_active
@@ -7039,7 +7140,7 @@ class DeterministicBattleSimulator:
                     rng,
                     combat_events,
                 )
-            apply_taken_aspd_debuff(source, target, applied, time_s)
+            apply_taken_aspd_debuff(source, target, applied, time_s, projectile.damage_type)
             damage_by_type[projectile.damage_type] = (
                 damage_by_type.get(projectile.damage_type, 0.0) + applied
             )
@@ -8163,6 +8264,8 @@ class DeterministicBattleSimulator:
             for enemy in list(enemies):
                 _expire_enemy_buff(enemy, time_s)
                 _expire_enemy_debuffs(enemy, time_s)
+                if _sync_enemy_refraction(enemy, time_s):
+                    combat_events.add("enemy:refraction-hp-lost")
                 if (
                     enemy.dot_damage > 0
                     and enemy.dot_source is not None
@@ -10133,7 +10236,13 @@ class DeterministicBattleSimulator:
                                     rng,
                                     combat_events,
                                 )
-                            apply_taken_aspd_debuff(operator, target, applied, time_s)
+                            apply_taken_aspd_debuff(
+                                operator,
+                                target,
+                                applied,
+                                time_s,
+                                hit_damage_type,
+                            )
                             damage_by_type[hit_damage_type] = (
                                 damage_by_type.get(hit_damage_type, 0.0) + applied
                             )
@@ -10563,6 +10672,13 @@ class DeterministicBattleSimulator:
                                     rng,
                                     combat_events,
                                 )
+                            apply_taken_aspd_debuff(
+                                operator,
+                                other,
+                                applied,
+                                time_s,
+                                damage_type,
+                            )
                             damage_by_type[damage_type] = (
                                 damage_by_type.get(damage_type, 0.0) + applied
                             )

@@ -357,8 +357,60 @@ _ENEMY_GATED_EXECUTED = frozenset(
         "Passive.enemy_nscola[speed].move_speed",
         "Passive.enemy_nscola[speed].max_time",
         "Passive.enemy_nscola[speed].interval",
+        # 假想敌：电: ``Passive.attack@ep_damage_ratio`` is read by
+        # ``enemy_normal_element`` and attached as neural on the normal attack.
+        "Passive.attack@ep_damage_ratio",
     }
 )
+
+# Gated keys that only promote for a complete enemy record.  ``stone.*``,
+# ``enhance.*``, ``triggerrage.*`` and the refracting family need their
+# trigger key / state data present; the record-aware overrides in
+# ``_enemy_runtime_override`` promote them without weakening the key-only
+# classification used by the synthetic coverage tests.
+_STONE_EXECUTED_KEYS = frozenset({"stone.duration", "stone.def", "stone.magic_resistance"})
+_ENHANCE_REBIRTH_EXECUTED_KEYS = frozenset(
+    {
+        "enhance.magic_resistance",
+        "enhance.def",
+        "enhance.atk",
+        "enhance.move_speed",
+        "enhance.base_attack_time",
+    }
+)
+_ENHANCE_DEATH_STACK_EXECUTED_KEYS = frozenset(
+    {"enhance.atk", "enhance.attack_speed", "enhance.max_stack_cnt"}
+)
+_TRIGGER_RAGE_EXECUTED_KEYS = frozenset(
+    {"triggerrage.atk", "triggerrage.attack_speed", "triggerrage.move_speed"}
+)
+_REFRACTION_EXECUTED_KEYS = frozenset(
+    {
+        "refracting.magic_resistance",
+        "Refracting.magic_resistance",
+        "Refracting.max_hp",
+    }
+)
+_REFRACTING_OTHER_EXECUTED_KEYS = frozenset(
+    {
+        "refracting.attack_speed",
+        "refracting.duration",
+        "refracting.range_radius",
+        "refracting.acrefd[magic-resistance].magic_resistance",
+    }
+)
+
+# Keys that deliberately stay partial/unsupported because the engine has no
+# execution path for their state yet:
+#   Passive.atk / .def / .attack_speed / .max_stack_cnt — 家族灭迹人 only
+#     enables them inside the un-modelled ``清算时刻`` mode state.
+#   Passive.sp — 扎罗's 血债账款 resource is mode-specific and not simulated.
+#   Passive.phy_max_count / .magic_max_count — 转译基底's 4-hit transform is
+#     not modelled (the same limit as Mode_* / ChangeTo*).
+#   Passive.attack@atk_scale / .projectile_range — 假想敌 隐秘核心's empowered
+#     attack scaling / chain jumps are event-mode mechanics; the shipped
+#     atk_scale is 1 and the chain has no modelled stack source.
+#   traitAbility.taunt_level — every shipped value is 0 (no enemy taunt).
 
 # Data aliases whose meaning is already implemented under another key.
 # ``hp`` is deliberately absent: item data spells a max-HP percentage as
@@ -424,11 +476,13 @@ def _classify_enemy(key: str) -> CoverageStatus:
     # Include the full key so namespaced fields can be registered explicitly
     # (``boom.cold``) instead of only matching their generic tail.
     names = (*_key_names(key), key)
+    # An exact namespaced key in ``_ENEMY_GATED_EXECUTED`` is executed by the
+    # engine even when its generic tail is only a ``PARTIAL_ENEMY_KEYS`` name
+    # (``Passive.interval``) or is absent (``Passive.attack@batch_max_target``).
+    if key in _ENEMY_GATED_EXECUTED:
+        return "supported"
     lower_key = key.lower()
-    gated = (
-        any(lower_key.startswith(prefix.lower()) for prefix in _ENEMY_GATED_PREFIXES)
-        and key not in _ENEMY_GATED_EXECUTED
-    )
+    gated = any(lower_key.startswith(prefix.lower()) for prefix in _ENEMY_GATED_PREFIXES)
     if any(name in SUPPORTED_ENEMY_KEYS for name in names):
         # A supported tail inside a gated namespace is only a flat reading of a
         # conditional stat; keep the key honest instead of inheriting support.
@@ -436,6 +490,99 @@ def _classify_enemy(key: str) -> CoverageStatus:
     if any(name in PARTIAL_ENEMY_KEYS for name in names):
         return "partial"
     return "unsupported"
+
+
+def _enemy_runtime_override(enemy: dict[str, Any], key: str) -> CoverageStatus | None:
+    """Promote a gated key only when this record carries its state data.
+
+    The key-only classifier must stay conservative (synthetic fixtures and an
+    isolated key do not prove the trigger layer exists).  Real records are
+    promoted only when the parser that backs the key actually returns a state
+    for this enemy:
+
+    * ``stone.*`` needs ``stone.duration``;
+    * the ``enhance.*`` rebirth form needs a rebirth record, the second form
+      needs ``enhance.max_stack_cnt``;
+    * ``triggerrage.*`` needs the complete atk/ASPD/move family;
+    * the refracting family needs the matching RES / max-HP / arts-debuff /
+      death-gift keys and, for RES, a full record with base stats.
+    """
+
+    from .effects import (
+        enemy_conditional_stats,
+        enemy_enhance_effect,
+        enemy_rebirth_effect,
+        enemy_stone_effect,
+        enemy_triggerrage_effect,
+    )
+
+    talents = enemy.get("talents") or {}
+    if not isinstance(talents, dict):
+        return None
+    bb = talents.get("bb")
+    if not isinstance(bb, dict):
+        return None
+    lower_keys = {str(name).lower() for name in bb}
+
+    if key in _STONE_EXECUTED_KEYS:
+        return "supported" if enemy_stone_effect(enemy) is not None else None
+
+    if key in _ENHANCE_REBIRTH_EXECUTED_KEYS or key in _ENHANCE_DEATH_STACK_EXECUTED_KEYS:
+        if (
+            key in _ENHANCE_REBIRTH_EXECUTED_KEYS
+            and enemy_enhance_effect(enemy) is not None
+            and enemy_rebirth_effect(enemy) is not None
+        ):
+            return "supported"
+        if key in _ENHANCE_DEATH_STACK_EXECUTED_KEYS:
+            conditional = enemy_conditional_stats(enemy)
+            if int(conditional.get("enhance_death_max_stacks", 0) or 0) > 0:
+                return "supported"
+        return None
+
+    if key in _TRIGGER_RAGE_EXECUTED_KEYS:
+        complete = {"triggerrage.atk", "triggerrage.attack_speed", "triggerrage.move_speed"}
+        if complete <= lower_keys and enemy_triggerrage_effect(enemy) is not None:
+            return "supported"
+        return None
+
+    if key in _REFRACTION_EXECUTED_KEYS:
+        # A state-machine RES/HP layer is only meaningful on a full record
+        # (synthetic coverage fixtures carry no base stats).
+        if not isinstance(enemy.get("stats"), dict) or not enemy.get("stats"):
+            return None
+        conditional = enemy_conditional_stats(enemy)
+        if (
+            key.lower() == "refracting.magic_resistance"
+            and float(conditional.get("refraction_res", 0.0) or 0.0) > 0
+        ):
+            return "supported"
+        if (
+            key.lower() == "refracting.max_hp"
+            and float(conditional.get("refraction_hp_ratio", 0.0) or 0.0) > 0
+        ):
+            return "supported"
+        return None
+
+    if key in _REFRACTING_OTHER_EXECUTED_KEYS:
+        conditional = enemy_conditional_stats(enemy)
+        if (
+            key in {"refracting.attack_speed", "refracting.duration"}
+            and float(conditional.get("refracting_aspd_debuff", 0.0) or 0.0) > 0
+        ):
+            return "supported"
+        if (
+            key
+            in {
+                "refracting.range_radius",
+                "refracting.acrefd[magic-resistance].magic_resistance",
+            }
+            and float(conditional.get("death_res_bonus", 0.0) or 0.0) > 0
+        ):
+            return "supported"
+        return None
+
+    return None
 
 
 def _item_key_status(buff: dict[str, Any], key: str) -> CoverageStatus | None:
@@ -680,7 +827,10 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
             # sets that addend to 0 and the layered periodic re-application is
             # not modeled, so the key stays partial via the generic
             # ``interval`` tail.
-            if is_aura_buff or is_death_buff:
+            override = _enemy_runtime_override(enemy, key)
+            if override is not None:
+                add("enemy.talent", key, value, _classify_enemy, override)
+            elif is_aura_buff or is_death_buff:
                 add("enemy.talent", key, value, _classify_enemy, "supported")
             elif key.startswith(("deathrattle.", "Attack.")) or key.startswith("DeadBoom."):
                 add("enemy.talent", key, value, _classify_enemy, "partial")

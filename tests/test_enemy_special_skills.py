@@ -19,6 +19,7 @@ from ark_gamer.simulator.deterministic import (
 )
 from ark_gamer.simulator.effects import (
     enemy_aura_effect,
+    enemy_conditional_stats,
     enemy_death_effects,
     enemy_normal_element,
     enemy_passive_effect,
@@ -35,6 +36,7 @@ from ark_gamer.simulator.scenario import (
     SimEnemySkill,
     SimOperator,
     SimScenario,
+    SimSkill,
 )
 
 DATA = Path(__file__).resolve().parents[1] / ".external" / "Stronghold-Protocol" / "data"
@@ -2171,3 +2173,122 @@ def test_bone_defender_cuts_attacker_attack_speed() -> None:
     assert "enemy-talent:spnshd-aspd" in result.events
     assert state.aspd_debuff == pytest.approx(40.0)
     assert state.aspd_debuff_until > 0
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_refracting_mirror_arts_hit_slows_the_attacker() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(VERSION_DATA)
+    raw = data.enemies["enemy_9039_acrefm"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_9039_acrefm", name="假想敌：镜眼")
+    enemy.hp = 20000.0
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.res = 0.0
+    enemy.speed = 0.0
+    enemy.attack_interval = 5.0
+    for key, value in enemy_conditional_stats(raw).items():
+        setattr(enemy, key, value)
+
+    art_skill = SimSkill(
+        skill_id="arts-hit",
+        sp_cost=0,
+        duration=100,
+        damage_type="arts",
+    )
+    operator = _operator_at("op", hp=5000, atk=100, col=8, defense=0)
+    operator.skills = [art_skill]
+    scenario = SimScenario(
+        scenario_id="refracting-arts-aspd",
+        life=28,
+        max_time_s=1.0,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    state = _by_id(snapshot["operators"])["op"]
+    assert "enemy-talent:refracting-aspd" in result.events
+    assert state.aspd_debuff == pytest.approx(50.0)
+    assert state.aspd_debuff_until > 0
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_refracting_mirror_death_gives_res_to_lowest_res_neighbour() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(VERSION_DATA)
+    raw = data.enemies["enemy_9031_acrefd"]
+    stats = raw.get("stats") or {}
+    source = _enemy("enemy_9031_acrefd", name="假想敌：镜波")
+    source.hp = 100.0
+    source.atk = float(stats.get("atk") or 0)
+    source.defense = float(stats.get("def") or 0)
+    source.res = 0.0
+    source.speed = 0.0
+    source.attack_interval = 5.0
+    for key, value in enemy_conditional_stats(raw).items():
+        setattr(source, key, value)
+
+    # The target is one tile from the source's path but outside the operator's
+    # range (row 9), so only the death-RES branch can change it.
+    target = _enemy("enemy_target", name="target")
+    target.hp = 10000.0
+    target.res = 5.0
+    target.speed = 0.0
+    target.attack_interval = 5.0
+    target.path = [
+        GridPosition(row=8, col=10),
+        GridPosition(row=8, col=9),
+    ]
+
+    operator = _operator_at("op", hp=5000, atk=5000, col=8, defense=0)
+    operator.attack_interval = 0.1
+    scenario = SimScenario(
+        scenario_id="refracting-death-res",
+        life=28,
+        max_time_s=0.6,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[source, target],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    state = _by_id(snapshot["enemies"])["enemy_target"]
+    assert "enemy:death-res" in result.events
+    assert state.res == pytest.approx(15.0)
+
+
+def test_enhance_death_stack_boosts_living_survivor() -> None:
+    victim = _enemy("victim")
+    victim.hp = 100.0
+    victim.speed = 0.0
+    survivor = _enemy("survivor")
+    survivor.hp = 10000.0
+    survivor.atk = 100.0
+    survivor.speed = 0.0
+    survivor.attack_interval = 2.0
+    survivor.enhance_death_max_stacks = 10
+    survivor.enhance_death_atk = 0.1
+    survivor.enhance_death_aspd = 5.0
+    survivor.path = [
+        GridPosition(row=5, col=3),
+        GridPosition(row=5, col=2),
+    ]
+
+    operator = _operator_at("op", hp=5000, atk=5000, col=8, defense=0)
+    operator.attack_interval = 0.1
+    scenario = SimScenario(
+        scenario_id="enhance-death-stack",
+        life=28,
+        max_time_s=0.6,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[victim, survivor],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    state = _by_id(snapshot["enemies"])["survivor"]
+    assert "enemy:enhance-stack" in result.events
+    assert state.enhance_stacks == 1
+    assert state.enhance_atk_pct == pytest.approx(0.1)
+    assert state.enhance_aspd == pytest.approx(5.0)

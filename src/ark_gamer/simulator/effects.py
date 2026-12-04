@@ -778,31 +778,19 @@ _ENEMY_STAT_KEYS = {
     "bleeding_duration",
 }
 
-# Namespaced enemy stats that are genuinely unconditional.  Everything else
-# with a prefix (stone./def_reduce./atkup./enhance./triggerrage./refracting.*
-# variants, phase namespaces, ...) is gated by a trigger the generic stat path
-# does not model, so the tail key must not be folded in permanently.
-_ENEMY_CONSTANT_STAT_KEYS = {
-    "refracting.magic_resistance",
-}
-
 
 def _enemy_stat_bb(raw: Any) -> dict[str, float]:
     """Flatten only the enemy blackboard keys the engine applies unconditionally.
 
-    A dotted key is accepted only when the full lowercased key is in
-    ``_ENEMY_CONSTANT_STAT_KEYS``.  Conditional families (``stone.def``,
-    ``def_reduce.def``, ``atkup.atk``, ``enhance.def``, ``triggerrage.atk`` …)
-    are parsed by their own helpers below; flattening their tail here would
-    apply a phase/stack/trigger buff for the whole battle.
+    Every dotted/namespaced key is rejected here.  Conditional families
+    (``refracting.*``, ``stone.*``, ``def_reduce.*``, ``atkup.*``, ``enhance.*``,
+    ``triggerrage.*`` …) are parsed by their own helpers below; flattening a
+    tail here would apply a phase/stack/trigger buff for the whole battle.
     """
 
     result: dict[str, float] = {}
     for key, value in _numeric_bb(raw).items():
         if "." in key:
-            if key.lower() in _ENEMY_CONSTANT_STAT_KEYS:
-                final = key.rsplit(".", 1)[-1]
-                result[final] = result.get(final, 0.0) + value
             continue
         if key in _ENEMY_STAT_KEYS:
             result[key] = result.get(key, 0.0) + value
@@ -822,7 +810,9 @@ def _ci_value(bb: dict[str, float], *keys: str) -> float | None:
 def enemy_conditional_stats(enemy_raw: dict[str, Any]) -> dict[str, float | int]:
     """Parse enemy talent families whose trigger the engine evaluates itself.
 
-    Currently only two families are unambiguous enough to execute:
+    Families with a clear upstream state machine are executed here; the
+    remaining ``Passive.*`` / ``traitAbility.*`` keys are documented next to
+    their data users and intentionally stay partial/unsupported:
 
     * ``atkup.atk`` + ``atkup.hp_ratio`` (寻仇者 / 碎骨 / “复仇者”): an ATK
       percentage that is active while HP is below the ratio.  ``atkup.atk``
@@ -832,9 +822,12 @@ def enemy_conditional_stats(enemy_raw: dict[str, Any]) -> dict[str, float | int]
     * ``def_reduce.*`` (弧光镜卫): every damage instance adds one stack of
       ``def / max_stack_cnt`` DEF and ``magic_resistance / max_stack_cnt`` RES
       decay, capped at ``max_stack_cnt``.
-
-    ``stone.*`` / ``enhance.*`` / ``triggerrage.*`` / ``refracting.*`` variants
-    need a transform or partner-death state and stay unapplied (partial).
+    * ``refracting.*`` / ``Refracting.*`` (REFLECTION family): RES while not
+      silenced, the 镜膜 max-HP layer that is lost on the first silence, the
+      镜眼 arts-hit ASPD cut, and the 镜波 death RES gift.
+    * ``enhance.*`` death-stack form (沸血骑士团精锐): ATK%/ASPD per enemy
+      death, capped by ``enhance.max_stack_cnt``.  The ``rebirth`` form of the
+      same namespace is handled by ``enemy_enhance_effect``.
     """
 
     talents = enemy_raw.get("talents") or {}
@@ -858,6 +851,60 @@ def enemy_conditional_stats(enemy_raw: dict[str, Any]) -> dict[str, float | int]
         result["def_decay_max_stacks"] = int(max_stacks)
         result["def_decay_def"] = _ci_value(bb, "def_reduce.def") or 0.0
         result["def_decay_res"] = _ci_value(bb, "def_reduce.magic_resistance") or 0.0
+
+    # REFLECTION (深池 family / 守墓石像 / 假想敌 mirrors).  ``refracting`` is
+    # spelled with both cases in the data; ``Refracting.max_hp`` only appears
+    # capitalised on enemy_9011_acrefr.
+    refraction_res = _ci_value(
+        bb,
+        "refracting.magic_resistance",
+        "Refracting.magic_resistance",
+    )
+    if refraction_res is not None and refraction_res > 0:
+        result["refraction_res"] = max(0.0, min(100.0, refraction_res))
+    refraction_hp_ratio = _ci_value(bb, "Refracting.max_hp", "refracting.max_hp")
+    if refraction_hp_ratio is not None and refraction_hp_ratio > 0:
+        result["refraction_hp_ratio"] = max(0.0, refraction_hp_ratio)
+
+    # 镜眼: arts damage taken slows its source.  Both keys carry the SILENCE
+    # flag upstream, so the engine checks ``enemy.silence_until`` at runtime.
+    refracting_aspd = _ci_value(bb, "refracting.attack_speed")
+    refracting_duration = _ci_value(bb, "refracting.duration")
+    if (
+        refracting_aspd is not None
+        and refracting_aspd < 0
+        and refracting_duration is not None
+        and refracting_duration > 0
+    ):
+        result["refracting_aspd_debuff"] = abs(refracting_aspd)
+        result["refracting_debuff_duration"] = refracting_duration
+
+    # 镜波: on death, the lowest-RES enemy in range gains RES.
+    death_res_bonus = _ci_value(
+        bb,
+        "refracting.acrefd[magic-resistance].magic_resistance",
+    )
+    death_res_radius = _ci_value(bb, "refracting.range_radius")
+    if (
+        death_res_bonus is not None
+        and death_res_bonus > 0
+        and death_res_radius is not None
+        and death_res_radius > 0
+    ):
+        result["death_res_bonus"] = death_res_bonus
+        result["death_res_radius"] = death_res_radius
+
+    # 沸血骑士团精锐: "每有一个敌人死亡时攻击力与攻击速度提升".  The data spells
+    # the per-stack ATK as a fraction (0.1) and ASPD as points (5); the rebirth
+    # form of ``enhance.atk`` (杰斯顿, flat 700) is parsed separately.
+    enhance_stacks = _ci_value(bb, "enhance.max_stack_cnt")
+    if enhance_stacks is not None and enhance_stacks > 0:
+        result["enhance_death_max_stacks"] = int(enhance_stacks)
+        result["enhance_death_atk"] = max(0.0, _ci_value(bb, "enhance.atk") or 0.0)
+        result["enhance_death_aspd"] = max(
+            0.0,
+            _ci_value(bb, "enhance.attack_speed") or 0.0,
+        )
     return result
 
 
