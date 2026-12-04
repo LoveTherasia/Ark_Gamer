@@ -139,10 +139,12 @@ def test_shop_up_bond_refresh_hook_parses_lvlist() -> None:
     assert hooks.shop_up_bond_refresh(3) is None
     assert hooks.supported_keys == ("shop_up_bond_refresh_once",)
     assert {
+        "buy_bond_char_cnt_gain_equip",
         "shop_up_bond_refresh_once",
         "skill_refresh_shop_bond_char",
         "skill_remove_gain_bond_char",
         "skill_next_equip_buy_discount",
+        "skill_sell_char_bond_layer",
     } <= SUPPORTED_BAND_BUFF_KEYS
 
 
@@ -278,3 +280,62 @@ def test_skill_next_equip_buy_discount_applies_once() -> None:
     assert player.funds == funds - 1
     assert player.equip_discount_uses == 0
     assert player.equip_discount_amount == 0
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_buy_bond_char_count_grants_equip() -> None:
+    data = _data(
+        buffs=[
+            _buff(
+                "buy_bond_char_cnt_gain_equip",
+                {"count": 3, "count2": 1},
+                {"bond": "alpha"},
+            )
+        ]
+    )
+    match, player = _prep_match(data, 12)
+    inventory = match._inventory(player)
+
+    def items() -> int:
+        return sum(1 for piece in inventory.all_items() if piece.piece_id == "i_test")
+
+    for _ in range(2):
+        player.shop.slots = [ShopSlot("chess", "c1", 0)]
+        assert match.buy_slot("p1", 0)["ok"]
+    assert items() == 0
+
+    player.shop.slots = [ShopSlot("chess", "c2", 0)]
+    assert match.buy_slot("p1", 0)["ok"]
+    assert items() == 0
+
+    player.shop.slots = [ShopSlot("chess", "c1", 0)]
+    assert match.buy_slot("p1", 0)["ok"]
+    assert items() == 1
+    assert player.band_buy_counts["alpha"] == 3
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_skill_sell_char_bond_layer_sells_and_adds_tier_layers() -> None:
+    data = _data(
+        skill=_skill(
+            "aceffect_test_sell",
+            "skill_sell_char_bond_layer",
+            {},
+            target_type="COMMON_CHESS",
+        )
+    )
+    match, player = _prep_match(data, 13)
+    first = match.recruit_operator("p1", "c1")
+    second = match.recruit_operator("p1", "c1")
+    assert first is not None and second is not None
+    inventory = match._inventory(player)
+    assert inventory.move_to_board(first, "0,0")
+    assert inventory.move_to_board(second, "0,1")
+
+    view = match.command_view("p1")
+    assert view is not None and view["usable"]
+    result = match.use_command("p1", str(view["effect_id"]), {"uid": first})
+    assert result["ok"], result
+    assert inventory.find(first) is None
+    assert first not in player.operators
+    assert player.bond_layers["alpha"] == 1

@@ -98,6 +98,8 @@ class MatchPlayer:
     equip_discount_amount: int = 0
     equip_discount_uses: int = 0
     item_round_coins: int = 0
+    item_growth: dict[int, int] = field(default_factory=dict)
+    band_buy_counts: dict[str, int] = field(default_factory=dict)
     bond_layer_coins: dict[str, int] = field(default_factory=dict)
     bond_discount_tier: dict[str, int] = field(default_factory=dict)
     inventory: Inventory | None = None
@@ -578,6 +580,7 @@ class MatchSimulator:
                 self._shop_rng,
                 income_override=income,
             )
+            self.items.grow_held_values(player, self._inventory(player))
             if player.item_round_coins:
                 self.add_funds(player.player_id, player.item_round_coins)
             if hooks is not None:
@@ -1223,6 +1226,42 @@ class MatchSimulator:
                 if amount > 0:
                     player.equip_discount_amount = amount
                     player.equip_discount_uses = times
+            elif key == "skill_sell_char_bond_layer":
+                self._command_sell_bond_layer(player, target or {})
+
+    def _command_sell_bond_layer(
+        self,
+        player: MatchPlayer,
+        target: dict[str, Any],
+    ) -> None:
+        """三船光平's command: sell one chess and layer every active bond."""
+
+        uid = target.get("uid")
+        if not isinstance(uid, int):
+            return
+        inventory = self._inventory(player)
+        piece = inventory.find(uid)
+        if piece is None or not piece.is_chess:
+            return
+        raw = self.data.chess.get(piece.piece_id) or {}
+        tier = max(1, min(6, int(raw.get("tier") or 1)))
+        active_bonds = [
+            bond_id for bond_id, state in self.bond_state(player.player_id).items() if state.active
+        ]
+        result = self.economy.sell(player, uid, self.pool, inventory)
+        if not result.get("ok"):
+            return
+        player.operators.pop(uid, None)
+        if player.roster is not None:
+            player.roster.operators.pop(uid, None)
+        for bond_id in active_bonds:
+            self.add_bond_layers(player.player_id, bond_id, tier, require_active=False)
+        self.record_event(
+            "band:skill-sell-bond-layer",
+            player_id=player.player_id,
+            chess_id=piece.piece_id,
+            layers=tier,
+        )
 
     def _command_refresh_bond(
         self,
@@ -1574,7 +1613,37 @@ class MatchSimulator:
             if bonus > 0:
                 self.add_funds(player_id, bonus, pending=True)
                 player.band_pending_grants += bonus
+            self._apply_buy_bond_equip(player, hooks, slot_row.item_id)
         return result
+
+    def _apply_buy_bond_equip(
+        self,
+        player: MatchPlayer,
+        hooks: BandHooks,
+        chess_id: str,
+    ) -> None:
+        """洛洛's every-N bond purchases grant one random shop-tier item."""
+
+        rule = hooks.buy_bond_equip_rule(chess_id)
+        if rule is None:
+            return
+        bond, every, count = rule
+        bought = player.band_buy_counts.get(bond, 0) + 1
+        player.band_buy_counts[bond] = bought
+        if bought % every != 0:
+            return
+        granted = 0
+        for _ in range(min(10, count)):
+            item_id = self._roll_band_item(player.shop.level)
+            if item_id and self.add_item(player.player_id, item_id):
+                granted += 1
+        if granted:
+            self.record_event(
+                "band:buy-bond-equip",
+                player_id=player.player_id,
+                bond=bond,
+                items=granted,
+            )
 
     def refresh_shop(self, player_id: str) -> dict[str, Any]:
         player = self.player(player_id)
@@ -1716,6 +1785,19 @@ class MatchSimulator:
             operator_uid,
             rng=self._shop_rng,
             pool=self.pool,
+            refresh_bond=self._equip_refresh_bond,
+        )
+
+    def _equip_refresh_bond(self, player: MatchPlayer, bond: str, need: int) -> None:
+        """Free special refresh for ``equip_use_main_bond``."""
+
+        self.economy.roll_shop(player, self.pool, self._shop_rng)
+        replaced = self._ensure_shop_bond(player, bond, need)
+        self.record_event(
+            "item:main-bond-refresh",
+            player_id=player.player_id,
+            bond=bond,
+            replaced=replaced,
         )
 
     def unequip_item(self, player_id: str, operator_uid: int, item_id: str) -> bool:

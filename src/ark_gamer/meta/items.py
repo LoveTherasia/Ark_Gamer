@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from ..data.stronghold_data import StrongholdData
 from ..simulator.enemy_generator import Rng
 from .inventory import Inventory, Piece
-from .pool import SharedPool
+from .pool import SharedPool, base_chess_id
 
 
 class EquipmentSystem:
@@ -23,6 +24,7 @@ class EquipmentSystem:
         *,
         rng: Rng | None = None,
         pool: SharedPool | None = None,
+        refresh_bond: Callable[[Any, str, int], None] | None = None,
     ) -> dict[str, Any]:
         item = inventory.find(item_uid)
         operator = inventory.find(operator_uid)
@@ -32,7 +34,16 @@ class EquipmentSystem:
         kind = str(raw.get("kind") or "")
         if kind == "consume_on_equip":
             inventory.remove(item_uid)
-            self._apply_consume(player, inventory, operator, raw, rng=rng, pool=pool)
+            self._apply_consume(
+                player,
+                inventory,
+                operator,
+                raw,
+                rng=rng,
+                pool=pool,
+                item_uid=item_uid,
+                refresh_bond=refresh_bond,
+            )
             return {"ok": True, "reason": None, "consumed": True}
         if not inventory.equip(item_uid, operator_uid):
             return {"ok": False, "reason": "equip_full"}
@@ -47,6 +58,8 @@ class EquipmentSystem:
         *,
         rng: Rng | None = None,
         pool: SharedPool | None = None,
+        item_uid: int = 0,
+        refresh_bond: Callable[[Any, str, int], None] | None = None,
     ) -> None:
         for buff in raw.get("buffs") or []:
             if not isinstance(buff, dict):
@@ -58,6 +71,21 @@ class EquipmentSystem:
                 minimum = int(bb.get("min") or 1)
                 maximum = int(bb.get("max") or minimum)
                 player.funds += max(minimum, min(maximum, minimum))
+            elif key == "equip_destory_gain_coin":
+                values = getattr(player, "item_growth", None)
+                amount = int(bb.get("value") or 0)
+                if isinstance(values, dict):
+                    amount = int(values.pop(item_uid, amount))
+                player.funds += max(0, amount)
+            elif key == "equip_use_main_bond":
+                if refresh_bond is None:
+                    continue
+                raw_chess = self.data.chess.get(operator.piece_id) or {}
+                bonds = [str(bond) for bond in raw_chess.get("bonds") or []]
+                if bonds:
+                    refresh_bond(player, bonds[0], max(1, int(bb.get("count") or 1)))
+            elif key == "use_equip_reward_same_tier":
+                self._reward_same_tier(player, inventory, operator, rng=rng, pool=pool)
             elif key == "use_equip_bond_layer":
                 layers = int(bb.get("layer") or 0)
                 raw_chess = self.data.chess.get(operator.piece_id) or {}
@@ -131,6 +159,68 @@ class EquipmentSystem:
             piece = inventory.add_chess(str(chosen), allow_temp=True)
             if piece is not None:
                 pool.take(str(chosen), 3 if piece.golden else 1, overdraw=True)
+
+    def _reward_same_tier(
+        self,
+        player: Any,
+        inventory: Inventory,
+        operator: Piece,
+        *,
+        rng: Rng | None,
+        pool: SharedPool | None,
+    ) -> None:
+        """``use_equip_reward_same_tier``: duplicate the carrier or roll its tier."""
+
+        if rng is None or pool is None:
+            return
+        raw = self.data.chess.get(operator.piece_id) or {}
+        base = base_chess_id(self.data, operator.piece_id)
+        tier = max(1, min(6, int(raw.get("tier") or 1)))
+        copies = sum(
+            1
+            for piece in inventory.all_chess()
+            if not piece.golden and base_chess_id(self.data, piece.piece_id) == base
+        )
+        if copies >= 2:
+            self._grant_chess(inventory, pool, base)
+            return
+
+        def matches(chess_id: str, _entry: dict[str, int]) -> bool:
+            row = self.data.chess.get(chess_id) or {}
+            return not row.get("isGolden") and int(row.get("tier") or 1) == tier
+
+        chosen = pool.roll(rng, max_tier=tier, filter_fn=matches)
+        if chosen is not None:
+            self._grant_chess(inventory, pool, str(chosen))
+
+    @staticmethod
+    def _grant_chess(inventory: Inventory, pool: SharedPool, chess_id: str) -> None:
+        piece = inventory.add_chess(chess_id, allow_temp=True)
+        if piece is not None:
+            pool.take(chess_id, 3 if piece.golden else 1, overdraw=True)
+
+    def grow_held_values(self, player: Any, inventory: Inventory) -> dict[int, int]:
+        """Advance ``equip_destory_gain_coin`` passbooks held for another round."""
+
+        values = getattr(player, "item_growth", None)
+        if not isinstance(values, dict):
+            values = {}
+            player.item_growth = values
+        for item in inventory.all_items():
+            raw = self.data.items.get(item.piece_id) or {}
+            for buff in raw.get("buffs") or []:
+                if not isinstance(buff, dict):
+                    continue
+                if str(buff.get("key") or "") != "equip_destory_gain_coin":
+                    continue
+                params = buff.get("bb")
+                bb: dict[str, Any] = params if isinstance(params, dict) else {}
+                delta = int(bb.get("delta") or 0)
+                if delta <= 0:
+                    continue
+                start = int(bb.get("value") or 0)
+                values[item.uid] = values.get(item.uid, start) + delta
+        return values
 
     def prep_end_layers(self, player: Any, inventory: Inventory) -> list[tuple[str, int]]:
         """Equipped ``prep_end_act_bond`` items add layers to the carrier's active bonds."""

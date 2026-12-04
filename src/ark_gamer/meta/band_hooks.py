@@ -281,6 +281,20 @@ class BandHooks:
                 return max(1, _int(bb.get("count"), 1)), max(0, _int(bb.get("value"), 0))
         return 0, 0
 
+    def buy_bond_equip_rule(self, chess_id: str) -> tuple[str, int, int] | None:
+        """洛洛's repeated bond purchase reward: ``(bond, purchases, items)``."""
+
+        for bb in self._buffs("buy_bond_char_cnt_gain_equip"):
+            bond = str(bb.get("bond") or "")
+            if not bond or not self.chess_has_bond(chess_id, bond):
+                continue
+            return (
+                bond,
+                max(1, _int(bb.get("count"), 1)),
+                max(1, _int(bb.get("count2"), 1)),
+            )
+        return None
+
     def shop_up_bond_refresh(self, shop_level: int) -> tuple[str, int] | None:
         """佩佩's special refresh after levelling to a listed shop level.
 

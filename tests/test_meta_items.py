@@ -7,6 +7,7 @@ import pytest
 
 from ark_gamer.data import load_stronghold_data
 from ark_gamer.data.item_keys import SUPPORTED_ITEM_BUFF_KEYS
+from ark_gamer.meta.economy import ShopSlot
 from ark_gamer.meta.match import MatchPhase, MatchPlayer, MatchSimulator
 
 ACT3_DATA = (
@@ -22,6 +23,7 @@ CHESS = {
     "c1": {"tier": 1, "bonds": ["alpha"], "visible": True},
     "c2": {"tier": 2, "bonds": ["beta"], "visible": True},
     "c3": {"tier": 2, "bonds": ["alpha"], "visible": True},
+    "c4": {"tier": 1, "bonds": ["beta"], "visible": True},
 }
 
 BONDS = {
@@ -62,6 +64,21 @@ ITEMS = {
         "tier": 2,
         "buffs": [{"key": "prep_end_act_bond", "bb": {"count": 2}}],
     },
+    "i_grow": {
+        "kind": "consume_on_equip",
+        "tier": 1,
+        "buffs": [{"key": "equip_destory_gain_coin", "bb": {"value": 0, "n": 1, "delta": 1}}],
+    },
+    "i_main": {
+        "kind": "consume_on_equip",
+        "tier": 1,
+        "buffs": [{"key": "equip_use_main_bond", "bb": {}}],
+    },
+    "i_reward": {
+        "kind": "consume_on_equip",
+        "tier": 1,
+        "buffs": [{"key": "use_equip_reward_same_tier", "bb": {}}],
+    },
 }
 
 
@@ -83,8 +100,11 @@ def test_item_keys_are_registered() -> None:
         "use_equip_next_gold",
         "use_equip_take_shop",
         "equip_destory_first_bond_char",
+        "equip_destory_gain_coin",
+        "equip_use_main_bond",
         "gain_coin_when_round_start",
         "prep_end_act_bond",
+        "use_equip_reward_same_tier",
     } <= SUPPORTED_ITEM_BUFF_KEYS
 
 
@@ -179,3 +199,76 @@ def test_prep_end_act_bond_adds_layers_to_active_bond() -> None:
     match.round = 1
     match.end_prep()
     assert player.bond_layers["alpha"] == 2
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_gain_coin_item_grows_while_held() -> None:
+    match = _match(5)
+    player = match.player("p1")
+    operator = match.recruit_operator("p1", "c1")
+    assert operator is not None
+
+    item = _give(match, "i_grow")
+    match.start_round(1)
+    assert player.item_growth[item.uid] == 1
+    match.start_round(2)
+    assert player.item_growth[item.uid] == 2
+
+    before = player.funds
+    result = match.equip_item("p1", item.uid, operator)
+    assert result["ok"] and result["consumed"]
+    assert player.funds == before + 2
+    assert item.uid not in player.item_growth
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_main_bond_item_refreshes_shop_with_first_bond() -> None:
+    match = _match(6)
+    player = match.player("p1")
+    operator = match.recruit_operator("p1", "c1")
+    assert operator is not None
+    player.shop.slots = [ShopSlot("chess", "c2", 3) for _ in range(3)]
+
+    item = _give(match, "i_main")
+    result = match.equip_item("p1", item.uid, operator)
+    assert result["ok"] and result["consumed"]
+    bond_slots = [
+        slot
+        for slot in player.shop.slots
+        if slot is not None
+        and slot.kind == "chess"
+        and "alpha" in ((match.data.chess.get(slot.item_id) or {}).get("bonds") or [])
+    ]
+    assert bond_slots
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_reward_same_tier_item_duplicates_when_two_copies_owned() -> None:
+    match = _match(7)
+    player = match.player("p1")
+    first = match.recruit_operator("p1", "c1")
+    second = match.recruit_operator("p1", "c1")
+    assert first is not None and second is not None
+    inventory = match._inventory(player)
+    before = sum(1 for piece in inventory.all_chess() if piece.piece_id == "c1")
+
+    item = _give(match, "i_reward")
+    result = match.equip_item("p1", item.uid, first)
+    assert result["ok"] and result["consumed"]
+    after = sum(1 for piece in inventory.all_chess() if piece.piece_id == "c1")
+    assert after == before + 1
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_reward_same_tier_item_rolls_tier_when_single_copy(monkeypatch) -> None:
+    match = _match(8)
+    player = match.player("p1")
+    operator = match.recruit_operator("p1", "c1")
+    assert operator is not None
+    inventory = match._inventory(player)
+    monkeypatch.setattr(match.pool, "roll", lambda *args, **kwargs: "c4")
+
+    item = _give(match, "i_reward")
+    result = match.equip_item("p1", item.uid, operator)
+    assert result["ok"] and result["consumed"]
+    assert any(piece.piece_id == "c4" for piece in inventory.all_chess())
