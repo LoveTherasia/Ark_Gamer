@@ -75,6 +75,35 @@ def test_at_root_is_not_applicable() -> None:
     assert effect_triage("at_root") == "not_applicable"
 
 
+def test_conditional_enemy_prefixes_do_not_inherit_supported() -> None:
+    from ark_gamer.simulator.effect_coverage import _classify_enemy
+
+    for key in (
+        "defup.def",
+        "traitAbility.attack_speed",
+        "Passive.atk",
+        "Mode_Fuchou_Passive.atk",
+        "AttributeStorage.atk",
+        "FillWater.dynamic",
+        "Refracting.max_hp",
+        "atkSpeedDown.attack_speed",
+    ):
+        assert _classify_enemy(key) == "partial", key
+    assert _classify_enemy("Passive.attack@max_target") == "supported"
+
+
+def test_storage_and_fountain_keys_are_not_applicable() -> None:
+    from ark_gamer.simulator.effect_triage import effect_triage
+
+    for key in (
+        "AttributeStorage.atk",
+        "AttributeStorage.move_speed",
+        "FillWater.dynamic",
+        "FillWater.projectile_range",
+    ):
+        assert effect_triage(key) == "not_applicable", key
+
+
 def test_item_periodic_damage_and_bond_layers_are_supported(tmp_path: Path) -> None:
     data_dir = _minimal_data(tmp_path)
     _write(

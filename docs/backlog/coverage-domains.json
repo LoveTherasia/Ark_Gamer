@@ -2,44 +2,44 @@
   "summary": {
     "keys": 1309,
     "entries": 5517,
-    "supported_keys": 484,
-    "partial_keys": 419,
-    "unsupported_keys": 397,
-    "not_applicable_keys": 9,
-    "supported_entries": 3000,
-    "partial_entries": 1740,
-    "unsupported_entries": 750,
-    "not_applicable_entries": 27
+    "supported_keys": 450,
+    "partial_keys": 455,
+    "unsupported_keys": 384,
+    "not_applicable_keys": 20,
+    "supported_entries": 2957,
+    "partial_entries": 1789,
+    "unsupported_entries": 724,
+    "not_applicable_entries": 47
   },
   "domains": {
     "animation": {
-      "unsupported": 37,
-      "partial": 12
+      "unsupported": 35,
+      "partial": 13
     },
     "band": {
       "partial": 35,
-      "unsupported": 2
+      "unsupported": 1
     },
     "damage": {
-      "partial": 491
+      "partial": 519
     },
     "element": {
       "partial": 93
     },
     "enemy-ai": {
       "unsupported": 40,
-      "partial": 12
+      "partial": 14
     },
     "item": {
       "unsupported": 10
     },
     "other": {
-      "partial": 1017,
-      "unsupported": 641
+      "partial": 1035,
+      "unsupported": 619
     },
     "terrain": {
       "partial": 80,
-      "unsupported": 20
+      "unsupported": 19
     }
   }
 }

@@ -266,16 +266,23 @@ _ENEMY_GATED_PREFIXES = (
     "MeltShield.",
     "ShieldBurst.",
     "ShieldGen.",
+    "atkSpeedDown.",
     "atkup.",
     "atkup1.",
     "atkup2.",
     "def_reduce.",
+    "defup.",
     "enhance.",
     "periodic_damage.",
     "refracting.",
     "shield.",
     "stone.",
+    "traitAbility.",
     "triggerrage.",
+    "Passive.",
+    "Mode_",
+    "AttributeStorage.",
+    "FillWater.",
 )
 _ENEMY_GATED_EXECUTED = frozenset(
     {
@@ -285,6 +292,8 @@ _ENEMY_GATED_EXECUTED = frozenset(
         "Shield.max_block_damage_cnt",
         "refreshshield.hp_ratio",
         "shield.dynamic",
+        "Passive.attack@max_target",
+        "Passive.attack@batch_max_target",
     }
 )
 
@@ -350,7 +359,11 @@ def _classify_operator(key: str) -> CoverageStatus:
 
 def _classify_enemy(key: str) -> CoverageStatus:
     names = _key_names(key)
-    gated = key.startswith(_ENEMY_GATED_PREFIXES) and key not in _ENEMY_GATED_EXECUTED
+    lower_key = key.lower()
+    gated = (
+        any(lower_key.startswith(prefix.lower()) for prefix in _ENEMY_GATED_PREFIXES)
+        and key not in _ENEMY_GATED_EXECUTED
+    )
     if any(name in SUPPORTED_ENEMY_KEYS for name in names):
         # A supported tail inside a gated namespace is only a flat reading of a
         # conditional stat; keep the key honest instead of inheriting support.

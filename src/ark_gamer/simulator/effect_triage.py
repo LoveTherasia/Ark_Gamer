@@ -34,6 +34,14 @@ _NOT_APPLICABLE = frozenset(
         # Band scope filter (apply the sibling buff only to golden autochess
         # units); it carries no numeric combat effect of its own.
         "filter_autochess_golden",
+        # Pure storage slots; the actual behavior is driven by
+        # SkillTrigger + ForeverEnhance / the named handler.
+        "AttributeStorage.atk",
+        "AttributeStorage.move_speed",
+        # Fountain targets do not exist in any device table; the death heal is
+        # covered by Boom.*, not FillWater.*.
+        "FillWater.dynamic",
+        "FillWater.projectile_range",
         # Pure presentation / audio / range-display flags.  The engine reads the
         # named combat field elsewhere; these numbers only feed the client.
         "audio_trigger_cnt",
