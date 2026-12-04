@@ -222,6 +222,9 @@ SUPPORTED_ENEMY_KEYS = {
     "bleeding_duration",
     "atk_add",
     "move_speed_add",
+    "base_attack_time",
+    "fixed_value_damage",
+    "max_time",
 }
 
 PARTIAL_ENEMY_KEYS = {
@@ -324,6 +327,23 @@ _ENEMY_GATED_EXECUTED = frozenset(
         "shield.dynamic",
         "Passive.attack@max_target",
         "Passive.attack@batch_max_target",
+        # Enemy auras executed by ``enemy_aura_effect`` / ``enemy_trait_effect``.
+        "defup.def",
+        "defup.range_radius",
+        "atkSpeedDown.attack_speed",
+        "traitAbility.attack_speed",
+        "traitAbility.range_radius",
+        "traitAbility.base_attack_time",
+        # Deterministic ``Passive.*`` families executed at runtime.
+        "Passive.damage_resistance",
+        "Passive.interval",
+        "Passive.range_radius",
+        "Passive.atk_scale",
+        "Passive.fixed_value_damage",
+        "Passive.hp_ratio",
+        "Passive.enemy_nscola[speed].move_speed",
+        "Passive.enemy_nscola[speed].max_time",
+        "Passive.enemy_nscola[speed].interval",
     }
 )
 

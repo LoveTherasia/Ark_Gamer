@@ -79,16 +79,22 @@ def test_conditional_enemy_prefixes_do_not_inherit_supported() -> None:
     from ark_gamer.simulator.effect_coverage import _classify_enemy
 
     for key in (
-        "defup.def",
-        "traitAbility.attack_speed",
         "Passive.atk",
         "Mode_Fuchou_Passive.atk",
         "AttributeStorage.atk",
         "FillWater.dynamic",
         "Refracting.max_hp",
-        "atkSpeedDown.attack_speed",
     ):
         assert _classify_enemy(key) == "partial", key
+    for key in (
+        "defup.def",
+        "traitAbility.attack_speed",
+        "traitAbility.base_attack_time",
+        "atkSpeedDown.attack_speed",
+        "Passive.damage_resistance",
+        "Passive.fixed_value_damage",
+    ):
+        assert _classify_enemy(key) == "supported", key
     assert _classify_enemy("Passive.attack@max_target") == "supported"
 
 

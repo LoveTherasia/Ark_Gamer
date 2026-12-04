@@ -21,10 +21,12 @@ from .scenario import (
     SimEnemyDeathExplosion,
     SimEnemyDeathSpawn,
     SimEnemyDeathZone,
+    SimEnemyPassive,
     SimEnemyRebirth,
     SimEnemyRevive,
     SimEnemySkill,
     SimEnemyStack,
+    SimEnemyTrait,
     SimSargonBond,
     SimShield,
     SimSkill,
@@ -867,6 +869,11 @@ def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
     raw_bb = _numeric_bb(talents.get("bb"))
     if "Bleeding.attack@duration" in raw_bb:
         bb["bleeding_duration"] = raw_bb["Bleeding.attack@duration"]
+    # ``Passive.damage_resistance`` is a permanent self modifier (扎罗 0.3);
+    # other ``Passive.*`` families are conditional and parsed separately.
+    passive_res = _ci_value(raw_bb, "Passive.damage_resistance") or 0.0
+    if passive_res > 0:
+        bb["damage_resistance"] = bb.get("damage_resistance", 0.0) + passive_res
     if bb:
         effects.append(
             SimEffect(
@@ -1314,10 +1321,12 @@ def enemy_confinement_effect(enemy_raw: dict[str, Any]) -> SimEnemyConfinement |
 
 
 def enemy_aura_effect(enemy_raw: dict[str, Any]) -> SimEnemyAura | None:
-    """Build the generic ally-buff aura from an enemy's talent blackboard.
+    """Build the generic enemy aura from a talent blackboard.
 
     Only data-driven, well-defined keys become runtime fields; unknown aura
-    keys stay in ``bb`` for the coverage report.
+    keys stay in ``bb`` for the coverage report.  The radius is shared by the
+    ``Aura.*``, ``defup.*`` and ``atkSpeedDown.*`` families because the data
+    stores it under any of those prefixes.
     """
 
     bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
@@ -1338,17 +1347,158 @@ def enemy_aura_effect(enemy_raw: dict[str, Any]) -> SimEnemyAura | None:
             ally_atk_pct = max(ally_atk_pct, float(value))
         if key.startswith("aura.") and key.endswith("].max_valid_stack_cnt"):
             ally_atk_max_stacks = max(ally_atk_max_stacks, int(value))
-    if block_penalty == 0 and operator_aspd == 0 and self_atk_per_token == 0 and ally_atk_pct == 0:
+
+    radius = float(
+        _ci_value(
+            bb,
+            "Aura.range_radius",
+            "aura.range_radius",
+            "defup.range_radius",
+            "atkSpeedDown.range_radius",
+        )
+        or 1.0
+    )
+
+    # ``atkSpeedDown.attack_speed`` is either a fraction (-0.5 = -50%) or a
+    # point value (-80).  Normalise both to attack-speed points.
+    aspd_down = abs(_ci_value(bb, "atkSpeedDown.attack_speed") or 0.0)
+    if aspd_down <= 1.0:
+        aspd_down *= 100.0
+    has_aspd_radius = _ci_value(bb, "atkSpeedDown.range_radius") is not None
+    operator_aspd_debuff = (
+        aspd_down
+        if has_aspd_radius or (aspd_down > 0 and _ci_value(bb, "defup.range_radius") is not None)
+        else 0.0
+    )
+    blocker_aspd_debuff = aspd_down if aspd_down > 0 and operator_aspd_debuff == 0 else 0.0
+
+    defup = max(0.0, _ci_value(bb, "defup.def") or 0.0)
+    has_defup_radius = _ci_value(bb, "defup.range_radius") is not None
+    enemy_def_flat = defup if defup > 0 and has_defup_radius else 0.0
+    shield_def_flat = defup if defup > 0 and not has_defup_radius else 0.0
+
+    if (
+        block_penalty == 0
+        and operator_aspd == 0
+        and self_atk_per_token == 0
+        and ally_atk_pct == 0
+        and operator_aspd_debuff == 0
+        and blocker_aspd_debuff == 0
+        and enemy_def_flat == 0
+        and shield_def_flat == 0
+    ):
         return None
-    radius = float(bb.get("Aura.range_radius") or bb.get("aura.range_radius") or 1.0)
     return SimEnemyAura(
         radius=max(1e-6, radius),
         block_penalty=block_penalty,
         operator_aspd=operator_aspd,
+        operator_aspd_debuff=operator_aspd_debuff,
+        enemy_def_flat=enemy_def_flat,
+        shield_def_flat=shield_def_flat,
+        blocker_aspd_debuff=blocker_aspd_debuff,
         self_atk_per_token=self_atk_per_token,
         self_atk_max_tokens=self_atk_max_tokens,
         ally_atk_pct=ally_atk_pct,
         ally_atk_max_stacks=ally_atk_max_stacks,
+    )
+
+
+def enemy_trait_effect(enemy_raw: dict[str, Any]) -> SimEnemyTrait | None:
+    """Parse the ``traitAbility.*`` partner mechanic.
+
+    ``traitAbility.attack_speed`` is a hostile operator ASPD aura that only
+    activates while the complementary partner is nearby.  Conversely
+    ``traitAbility.base_attack_time`` shortens the owner's own attack interval
+    while its partner is nearby.  Partner identity is inferred from the
+    complementary key, never from an enemy id.
+    """
+
+    bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+    keys = sorted(key.lower() for key in bb if key.lower().startswith("traitability."))
+    if not keys:
+        return None
+    aspd = _ci_value(bb, "traitAbility.attack_speed") or 0.0
+    bat = _ci_value(bb, "traitAbility.base_attack_time") or 0.0
+    operator_aspd_debuff = abs(aspd) if aspd < 0 else 0.0
+    self_interval_reduction = abs(bat) if bat < 0 else 0.0
+    if operator_aspd_debuff == 0 and self_interval_reduction == 0:
+        return None
+    partner = ""
+    if operator_aspd_debuff > 0:
+        partner = "traitability.base_attack_time"
+    elif self_interval_reduction > 0:
+        partner = "traitability.attack_speed"
+    radius = float(_ci_value(bb, "traitAbility.range_radius") or 1.1)
+    return SimEnemyTrait(
+        radius=max(1e-6, radius),
+        operator_aspd_debuff=operator_aspd_debuff,
+        self_interval_reduction=self_interval_reduction,
+        partner_trait_key=partner,
+        keys=keys,
+    )
+
+
+def enemy_passive_effect(enemy_raw: dict[str, Any]) -> SimEnemyPassive | None:
+    """Parse the deterministic ``Passive.*`` families.
+
+    The namespace is ambiguous, so each sub-key is matched separately:
+
+    * ``Passive.interval`` + ``Passive.range_radius`` + ``Passive.atk_scale``
+      — unblocked periodic splash (遮天面包机).
+    * ``Passive.hp_ratio`` / ``Passive.fixed_value_damage`` — continuous self
+      HP loss (血珀 / 开天汽水瓶).
+    * ``Passive.<name>[speed].move_speed`` + ``.interval`` + ``.max_time`` —
+      stepwise speed ramp (开天汽水瓶).
+    """
+
+    bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+    if not bb:
+        return None
+    stats = enemy_raw.get("stats") or {}
+    damage_type = str(stats.get("dmgType") or "phys")
+    interval = max(0.0, _ci_value(bb, "Passive.interval") or 0.0)
+    scale = max(0.0, _ci_value(bb, "Passive.atk_scale") or 0.0)
+    radius = max(0.0, _ci_value(bb, "Passive.range_radius") or 0.0)
+    unblocked_interval = interval if interval > 0 and scale > 0 and radius > 0 else 0.0
+
+    self_damage_ratio = max(0.0, _ci_value(bb, "Passive.hp_ratio") or 0.0)
+    self_damage_flat = max(0.0, _ci_value(bb, "Passive.fixed_value_damage") or 0.0)
+
+    speed_interval = 0.0
+    speed_add = 0.0
+    speed_max_time = 0.0
+    for key, value in bb.items():
+        lower = key.lower()
+        if not lower.startswith("passive.") or "[speed]." not in lower:
+            continue
+        field = lower.rsplit("[speed].", 1)[-1]
+        if field == "move_speed":
+            speed_add = max(0.0, value)
+        elif field == "interval":
+            speed_interval = max(0.0, value)
+        elif field == "max_time":
+            speed_max_time = max(0.0, value)
+    if speed_interval <= 0 or speed_add <= 0:
+        speed_add = 0.0
+        speed_interval = 0.0
+
+    if (
+        unblocked_interval == 0
+        and self_damage_ratio == 0
+        and self_damage_flat == 0
+        and speed_interval == 0
+    ):
+        return None
+    return SimEnemyPassive(
+        unblocked_interval=unblocked_interval,
+        unblocked_radius=radius,
+        unblocked_atk_scale=scale,
+        unblocked_damage_type=damage_type if damage_type in {"phys", "arts", "true"} else "phys",
+        self_damage_ratio=self_damage_ratio,
+        self_damage_flat=self_damage_flat,
+        speed_interval=speed_interval,
+        speed_add=speed_add,
+        speed_max_time=speed_max_time,
     )
 
 

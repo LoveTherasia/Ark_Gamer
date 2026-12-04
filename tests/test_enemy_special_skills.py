@@ -10,12 +10,22 @@ from ark_gamer.simulator.deterministic import (
     DeterministicBattleSimulator,
     _apply_enemy_buff,
     _apply_status,
+    _current_interval,
+    _enemy_defense,
     _enemy_skill_targets,
     _enemy_target,
     _make_enemy_state,
     _make_operator_state,
 )
-from ark_gamer.simulator.effects import enemy_normal_element, enemy_skills
+from ark_gamer.simulator.effects import (
+    enemy_aura_effect,
+    enemy_normal_element,
+    enemy_passive_effect,
+    enemy_shield_effects,
+    enemy_skills,
+    enemy_talent_effects,
+    enemy_trait_effect,
+)
 from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.kits import OnHitStatus
 from ark_gamer.simulator.scenario import (
@@ -1684,3 +1694,210 @@ def test_one_shot_prefab_is_not_also_resolved_as_a_generic_hit() -> None:
     # One plain 1.0x ATK hit; a generic 1.8x C4 strike would deal 900.
     assert damage["operator:op"] == pytest.approx(500.0)
     assert "enemy-skill:C4:cast" not in result.applied_effects
+
+
+def _raw_enemy(key: str, *, speed: float = 0.0) -> SimEnemy:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(VERSION_DATA)
+    raw = data.enemies[key]
+    stats = raw.get("stats") or {}
+    enemy = _enemy(key)
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.res = float(stats.get("res") or 0)
+    enemy.speed = speed
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.range_radius = float(stats.get("rangeRadius") or 0)
+    enemy.damage_type = str(stats.get("dmgType") or "phys")
+    enemy.aura = enemy_aura_effect(raw)
+    enemy.trait = enemy_trait_effect(raw)
+    enemy.passive = enemy_passive_effect(raw)
+    enemy.talents = enemy_talent_effects(raw)
+    return enemy
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_defup_aura_grants_nearby_enemy_defense() -> None:
+    source = _raw_enemy("enemy_1017_defdrn")
+    source.path = [GridPosition(row=9, col=8), GridPosition(row=9, col=7)]
+    near = _enemy("near")
+    near.defense = 100.0
+    near.path = [GridPosition(row=9, col=9), GridPosition(row=9, col=8)]
+    far = _enemy("far")
+    far.defense = 100.0
+    far.path = [GridPosition(row=9, col=3), GridPosition(row=9, col=2)]
+    scenario = SimScenario(
+        scenario_id="defup-aura",
+        life=28,
+        max_time_s=0.2,
+        auto_cast_skills=False,
+        operators=[],
+        enemies=[source, near, far],
+    )
+    _, snapshot = _run_and_capture(scenario)
+    states = _by_id(snapshot["enemies"])
+    assert _enemy_defense(states["near"], 0.0) == pytest.approx(400.0)
+    assert _enemy_defense(states["far"], 0.0) == pytest.approx(100.0)
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_frost_aura_slows_operators_inside_the_radius() -> None:
+    enemy = _raw_enemy("enemy_1042_frostd")
+    enemy.path = [GridPosition(row=9, col=8), GridPosition(row=9, col=7)]
+    near = _operator_at("near", row=9, col=7)
+    far = _operator_at("far", row=9, col=2)
+    scenario = SimScenario(
+        scenario_id="frost-aura",
+        life=28,
+        max_time_s=0.2,
+        auto_cast_skills=False,
+        operators=[near, far],
+        enemies=[enemy],
+    )
+    _, snapshot = _run_and_capture(scenario)
+    states = _by_id(snapshot["operators"])
+    assert _current_interval(states["near"], 0.0) == pytest.approx(2.4)
+    assert _current_interval(states["far"], 0.0) == pytest.approx(1.2)
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_partnered_traits_require_both_enemies() -> None:
+    guard = _raw_enemy("enemy_1174_duholy")
+    guard.path = [GridPosition(row=9, col=8), GridPosition(row=9, col=7)]
+    blade = _raw_enemy("enemy_1175_dushdo_2")
+    blade.path = [GridPosition(row=9, col=9), GridPosition(row=9, col=8)]
+    operator = _operator_at("op", row=9, col=7)
+
+    paired = SimScenario(
+        scenario_id="trait-paired",
+        life=28,
+        max_time_s=0.2,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[guard, blade],
+    )
+    _, snapshot = _run_and_capture(paired)
+    operators = _by_id(snapshot["operators"])
+    enemies = _by_id(snapshot["enemies"])
+    assert _current_interval(operators["op"], 0.0) == pytest.approx(1.2 / 0.7)
+    assert enemies["enemy_1175_dushdo_2"].interval == pytest.approx(0.8)
+
+    separated = SimScenario(
+        scenario_id="trait-separated",
+        life=28,
+        max_time_s=0.2,
+        auto_cast_skills=False,
+        operators=[_operator_at("op", row=9, col=7)],
+        enemies=[
+            guard.model_copy(deep=True),
+            blade.model_copy(
+                update={"path": [GridPosition(row=2, col=2), GridPosition(row=2, col=1)]}
+            ),
+        ],
+    )
+    _, snapshot = _run_and_capture(separated)
+    operators = _by_id(snapshot["operators"])
+    enemies = _by_id(snapshot["enemies"])
+    assert _current_interval(operators["op"], 0.0) == pytest.approx(1.2)
+    assert enemies["enemy_1175_dushdo_2"].interval == pytest.approx(2.1)
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_nsbomb_pulses_every_two_point_five_seconds_while_unblocked() -> None:
+    enemy = _raw_enemy("enemy_10147_nsbomb")
+    enemy.path = [GridPosition(row=9, col=8), GridPosition(row=9, col=7)]
+    operator = _operator_at("op", hp=5000, row=9, col=7, defense=0, atk=0)
+    scenario = SimScenario(
+        scenario_id="nsbomb-pulse",
+        life=28,
+        max_time_s=3.0,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    damage = _stats_by_id(result)
+    # Pulses at t=0 and t=2.5, each 330 × 2 physical against 0 DEF.
+    assert damage["operator:op"] == pytest.approx(1320.0)
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_nscola_ramps_speed_and_loses_hp_every_second() -> None:
+    enemy = _raw_enemy("enemy_10146_nscola", speed=0.3)
+    enemy.path = _path()
+    operator = _operator_at("op", hp=5000, row=1, col=1, defense=0, atk=0)
+    scenario = SimScenario(
+        scenario_id="nscola-ramp",
+        life=28,
+        max_time_s=3.05,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    _, snapshot = _run_and_capture(scenario)
+    states = _by_id(snapshot["enemies"])
+    state = states["enemy_10146_nscola"]
+    # +0.3 every 0.5 s for 3 s.
+    assert state.speed == pytest.approx(2.1)
+    # 120 HP/s self damage.
+    assert state.hp == pytest.approx(5000.0 - 360.0, rel=0.02)
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_dseed_loses_ten_percent_max_hp_per_second() -> None:
+    enemy = _raw_enemy("enemy_1367_dseed")
+    enemy.path = [GridPosition(row=9, col=8), GridPosition(row=9, col=7)]
+    operator = _operator_at("op", hp=5000, row=1, col=1, defense=0, atk=0)
+    scenario = SimScenario(
+        scenario_id="dseed-decay",
+        life=28,
+        max_time_s=2.0,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    _, snapshot = _run_and_capture(scenario)
+    state = _by_id(snapshot["enemies"])["enemy_1367_dseed"]
+    assert state.hp == pytest.approx(2400.0, rel=0.02)
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_wlfmster_has_constant_damage_resistance() -> None:
+    enemy = _raw_enemy("enemy_1535_wlfmster")
+    enemy.path = [GridPosition(row=9, col=8), GridPosition(row=9, col=7)]
+    operator = _operator_at("op", hp=5000, row=1, col=1, defense=0, atk=0)
+    scenario = SimScenario(
+        scenario_id="wlfmster-dr",
+        life=28,
+        max_time_s=0.2,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    _, snapshot = _run_and_capture(scenario)
+    state = _by_id(snapshot["enemies"])["enemy_1535_wlfmster"]
+    assert state.damage_taken_mult == pytest.approx(0.7)
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_mousek_shield_grants_self_defense_while_alive() -> None:
+    enemy = _raw_enemy("enemy_1509_mousek")
+    enemy.path = [GridPosition(row=9, col=8), GridPosition(row=9, col=7)]
+    enemy.shields = enemy_shield_effects(
+        {"talents": {"bb": {"shield.dynamic": 4667, "defup.def": 3000}}},
+        max_hp=enemy.hp,
+    )
+    operator = _operator_at("op", hp=5000, row=1, col=1, defense=0, atk=0)
+    scenario = SimScenario(
+        scenario_id="mousek-shield-def",
+        life=28,
+        max_time_s=0.2,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    _, snapshot = _run_and_capture(scenario)
+    state = _by_id(snapshot["enemies"])["enemy_1509_mousek"]
+    assert _enemy_defense(state, 0.0) == pytest.approx(3350.0)

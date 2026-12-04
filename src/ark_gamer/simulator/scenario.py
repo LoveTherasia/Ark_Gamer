@@ -692,6 +692,19 @@ class SimEnemyAura(SchemaModel):
     # attack-speed bonus to the owner's side.  These tokens are player-owned
     # summons, so the bonus is applied to every deployed operator.
     operator_aspd: float = 0.0
+    # ``atkSpeedDown.attack_speed`` (negative, stored as a positive magnitude)
+    # slows every operator inside ``radius``.  Unlike ``operator_aspd`` this is
+    # a hostile debuff.
+    operator_aspd_debuff: float = Field(default=0.0, ge=0)
+    # ``defup.def``: flat DEF granted to every enemy (the source included)
+    # inside ``radius``.
+    enemy_def_flat: float = Field(default=0.0, ge=0)
+    # ``defup.def`` on a shield enemy (鼠王) only applies while a shield layer
+    # is alive; the radius-less record is treated as a self buff.
+    shield_def_flat: float = Field(default=0.0, ge=0)
+    # ``atkSpeedDown.attack_speed`` without a radius (畸变恶性瘤): the aura has
+    # no area and only debuffs the operator currently blocking the source.
+    blocker_aspd_debuff: float = Field(default=0.0, ge=0)
     # ``aura.atk`` / ``aura.max_valid_stack_cnt``: the source gains ATK per
     # living summon (``token_only`` enemies).
     self_atk_per_token: float = Field(default=0.0, ge=0)
@@ -700,6 +713,46 @@ class SimEnemyAura(SchemaModel):
     # sources is capped by the matching ``max_valid_stack_cnt``.
     ally_atk_pct: float = Field(default=0.0, ge=0)
     ally_atk_max_stacks: int = Field(default=0, ge=0)
+
+
+class SimEnemyTrait(SchemaModel):
+    """``traitAbility.*`` pairing between two partnered enemies.
+
+    The data does not name the partner explicitly; the two halves are paired by
+    their complementary ``traitAbility`` keys.  深池伙友卫队 carries the
+    operator ASPD aura and needs the 影刃 (``base_attack_time``) nearby, while
+    the 影刃 gets its own attack-interval bonus when the 卫队
+    (``attack_speed``) is nearby.
+    """
+
+    radius: float = Field(default=1.1, gt=0)
+    # Lower the ASPD of operators inside ``radius`` by this many points.
+    operator_aspd_debuff: float = Field(default=0.0, ge=0)
+    # Shorten the owner's attack interval by this many seconds.
+    self_interval_reduction: float = Field(default=0.0, ge=0)
+    # Partner must carry this ``traitAbility`` key in ``keys``.
+    partner_trait_key: str = ""
+    # Lower-cased ``traitAbility.*`` keys present on this record.
+    keys: list[str] = Field(default_factory=list)
+
+
+class SimEnemyPassive(SchemaModel):
+    """Deterministic ``Passive.*`` families the engine evaluates itself."""
+
+    # ``Passive.interval`` + ``Passive.range_radius`` + ``Passive.atk_scale``:
+    # periodic splash around the source, only while it is unblocked.
+    unblocked_interval: float = Field(default=0.0, ge=0)
+    unblocked_radius: float = Field(default=1.0, ge=0)
+    unblocked_atk_scale: float = Field(default=0.0, ge=0)
+    unblocked_damage_type: str = "phys"
+    # ``Passive.hp_ratio`` (per second) / ``Passive.fixed_value_damage``:
+    # continuous self HP loss.
+    self_damage_ratio: float = Field(default=0.0, ge=0)
+    self_damage_flat: float = Field(default=0.0, ge=0)
+    # ``Passive.<name>[speed].*``: stepwise movement-speed ramp.
+    speed_interval: float = Field(default=0.0, ge=0)
+    speed_add: float = Field(default=0.0, ge=0)
+    speed_max_time: float = Field(default=0.0, ge=0)
 
 
 class SimEnemyTeleport(SchemaModel):
@@ -797,6 +850,8 @@ class SimEnemy(SchemaModel):
     death_zone: SimEnemyDeathZone | None = None
     death_spawns: list[SimEnemyDeathSpawn] = Field(default_factory=list)
     aura: SimEnemyAura | None = None
+    trait: SimEnemyTrait | None = None
+    passive: SimEnemyPassive | None = None
     teleports: list[SimEnemyTeleport] = Field(default_factory=list)
 
     @model_validator(mode="after")

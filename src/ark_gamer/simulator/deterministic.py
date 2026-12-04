@@ -443,6 +443,14 @@ class _EnemyState:
     atk_debuff_mult: float = 1.0
     atk_debuff_until: float = -1.0
     aura_atk_mult: float = 1.0
+    # ``defup.def`` aura: flat DEF granted by nearby enemies this frame.
+    aura_def_flat: float = 0.0
+    # ``traitAbility.base_attack_time`` partner buff already subtracted from
+    # ``interval`` so the per-frame sync can restore it without drift.
+    partner_interval_applied: float = 0.0
+    # ``Passive.*`` unblocked pulse / speed ramp scheduling.
+    passive_next: float = -1.0
+    speed_ramp_next: float = -1.0
     def_debuff_flat: float = 0.0
     def_debuff_until: float = -1.0
     # ``def_reduce.*`` accumulation (persistent; survives DEF buff expiry).
@@ -1993,6 +2001,14 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
             spawn_at + frame_seconds(spec.camou_duration) if spec.camou_duration > 0 else -1.0
         ),
         aura_next=spawn_at if spec.aura is not None else 0.0,
+        passive_next=(
+            spawn_at if spec.passive is not None and spec.passive.unblocked_interval > 0 else -1.0
+        ),
+        speed_ramp_next=(
+            spawn_at + spec.passive.speed_interval
+            if spec.passive is not None and spec.passive.speed_interval > 0
+            else -1.0
+        ),
         stack_next=(spawn_at + spec.stack.interval if spec.stack is not None else -1.0),
         damage_taken_mult=max(0.0, damage_taken_mult),
         base_atk=spec.atk * atk_mult,
@@ -2305,7 +2321,7 @@ def _enemy_defense(enemy: _EnemyState, time_s: float) -> float:
     debuff = enemy.def_debuff_flat if time_s + 1e-9 < enemy.def_debuff_until else 0.0
     confined = enemy.spec.confinement
     bonus = confined.defense if confined is not None and enemy.confined else 0.0
-    return max(0.0, enemy.defense + debuff + bonus + enemy.def_decay_flat)
+    return max(0.0, enemy.defense + debuff + bonus + enemy.def_decay_flat + enemy.aura_def_flat)
 
 
 def _apply_enemy_damage_decay(enemy: _EnemyState) -> bool:
@@ -7690,6 +7706,74 @@ class DeterministicBattleSimulator:
                         enemy.stack_next = round(enemy.stack_next + stack.interval, 10)
                     if guard:
                         combat_events.add("enemy:stack")
+                passive = enemy.spec.passive
+                if passive is not None and enemy.hp > 0:
+                    if passive.self_damage_ratio > 0 or passive.self_damage_flat > 0:
+                        loss = (
+                            passive.self_damage_ratio * enemy.max_hp + passive.self_damage_flat
+                        ) * dt
+                        if loss > 0:
+                            enemy.hp = max(0.0, enemy.hp - loss)
+                            combat_events.add("enemy:passive-self-damage")
+                            if enemy.hp <= 1e-9:
+                                kill(enemy)
+                                continue
+                    if (
+                        passive.speed_interval > 0
+                        and enemy.speed_ramp_next >= 0
+                        and time_s + 1e-9 >= enemy.speed_ramp_next
+                        and (
+                            passive.speed_max_time <= 0
+                            or time_s <= enemy.spawn_at + passive.speed_max_time + 1e-9
+                        )
+                    ):
+                        guard = 0
+                        while (
+                            enemy.speed_ramp_next >= 0
+                            and time_s + 1e-9 >= enemy.speed_ramp_next
+                            and (
+                                passive.speed_max_time <= 0
+                                or enemy.speed_ramp_next
+                                <= enemy.spawn_at + passive.speed_max_time + 1e-9
+                            )
+                            and guard < 64
+                        ):
+                            guard += 1
+                            enemy.speed += passive.speed_add
+                            enemy.speed_ramp_next = round(
+                                enemy.speed_ramp_next + passive.speed_interval, 10
+                            )
+                        combat_events.add("enemy:passive-speed")
+                    if (
+                        passive.unblocked_interval > 0
+                        and enemy.blocked_by is None
+                        and enemy.passive_next >= 0
+                        and time_s + 1e-9 >= enemy.passive_next
+                    ):
+                        guard = 0
+                        while time_s + 1e-9 >= enemy.passive_next and guard < 16:
+                            guard += 1
+                            enemy.passive_next = round(
+                                enemy.passive_next + passive.unblocked_interval, 10
+                            )
+                            for operator in list(operators):
+                                if operator.hp <= 0:
+                                    continue
+                                if (
+                                    math.hypot(
+                                        operator.spec.position.row - enemy.row,
+                                        operator.spec.position.col - enemy.col,
+                                    )
+                                    <= passive.unblocked_radius + 1e-9
+                                ):
+                                    damage_operator(
+                                        enemy,
+                                        operator,
+                                        enemy.atk * passive.unblocked_atk_scale,
+                                        passive.unblocked_damage_type,
+                                        time_s,
+                                    )
+                        combat_events.add("enemy:passive-pulse")
             for enemy in list(enemies):
                 enemy_aura = enemy.spec.aura
                 if enemy_aura is None or enemy.hp <= 0:
@@ -7729,6 +7813,7 @@ class DeterministicBattleSimulator:
                 ally.block_penalty = 0
             for enemy in enemies:
                 enemy.aura_atk_mult = 1.0
+                enemy.aura_def_flat = 0.0
             living_tokens = [enemy for enemy in enemies if enemy.hp > 0 and enemy.spec.token_only]
             ally_atk_sources = [
                 enemy
@@ -7763,6 +7848,78 @@ class DeterministicBattleSimulator:
                 if enemy_aura.operator_aspd > 0:
                     for ally in operators:
                         ally.aura_aspd += enemy_aura.operator_aspd
+                if enemy_aura.operator_aspd_debuff > 0:
+                    for ally in operators:
+                        if (
+                            math.hypot(
+                                ally.spec.position.row - source.row,
+                                ally.spec.position.col - source.col,
+                            )
+                            <= enemy_aura.radius + 1e-9
+                        ):
+                            ally.aura_aspd -= enemy_aura.operator_aspd_debuff
+                if enemy_aura.enemy_def_flat > 0:
+                    for ally in enemies:
+                        if ally.hp <= 0:
+                            continue
+                        if (
+                            math.hypot(ally.row - source.row, ally.col - source.col)
+                            <= enemy_aura.radius + 1e-9
+                        ):
+                            ally.aura_def_flat += enemy_aura.enemy_def_flat
+                if enemy_aura.shield_def_flat > 0 and any(
+                    not layer.expired(time_s) and (layer.amount > 1e-9 or layer.hits > 0)
+                    for layer in source.shields
+                ):
+                    source.aura_def_flat += enemy_aura.shield_def_flat
+                if enemy_aura.blocker_aspd_debuff > 0 and source.blocked_by is not None:
+                    blocker = source.blocked_by
+                    if blocker.hp > 0:
+                        blocker.aspd_debuff = max(
+                            blocker.aspd_debuff,
+                            enemy_aura.blocker_aspd_debuff,
+                        )
+                        blocker.aspd_debuff_until = max(
+                            blocker.aspd_debuff_until,
+                            time_s + 0.6,
+                        )
+                        combat_events.add("status:aspd-down")
+            for source in enemies:
+                trait = source.spec.trait
+                if trait is None or source.hp <= 0:
+                    continue
+                partner_near = False
+                if trait.partner_trait_key:
+                    for other in enemies:
+                        if other is source or other.hp <= 0:
+                            continue
+                        other_trait = other.spec.trait
+                        if other_trait is None or trait.partner_trait_key not in other_trait.keys:
+                            continue
+                        if (
+                            math.hypot(other.row - source.row, other.col - source.col)
+                            <= trait.radius + 1e-9
+                        ):
+                            partner_near = True
+                            break
+                else:
+                    partner_near = True
+                if partner_near and trait.operator_aspd_debuff > 0:
+                    for ally in operators:
+                        if (
+                            math.hypot(
+                                ally.spec.position.row - source.row,
+                                ally.spec.position.col - source.col,
+                            )
+                            <= trait.radius + 1e-9
+                        ):
+                            ally.aura_aspd -= trait.operator_aspd_debuff
+                desired = trait.self_interval_reduction if partner_near else 0.0
+                delta = desired - source.partner_interval_applied
+                if delta:
+                    source.interval = max(0.1, source.interval - delta)
+                    source.partner_interval_applied = desired
+                    combat_events.add("enemy:trait-pair")
             if ally_atk_sources:
                 aura = ally_atk_sources[0].spec.aura
                 if aura is not None:
