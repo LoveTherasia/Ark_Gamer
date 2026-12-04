@@ -517,6 +517,28 @@ class _EnemyState:
     pollute_col: int = 0
     pollute_low: float = 0.0
     pollute_high: float = 0.0
+    # Pending one-shot enemy-skill blasts (DriftSand/C4/CrossBomb/Bomb).
+    skill_blasts: list[_EnemyBlast] = field(default_factory=list)
+    # ``Bomb`` fires once, on the first damage taken while unblocked.
+    bomb_volley_used: bool = False
+
+
+@dataclass
+class _EnemyBlast:
+    """A scheduled enemy-skill blast that resolves on its own tile.
+
+    ``cross`` selects the manhattan "plus" shape (DriftSand); otherwise the
+    blast is a round radius.  ``radius == 0`` hits only the exact tile.
+    """
+
+    at: float
+    row: float
+    col: float
+    radius: float
+    atk: float
+    damage_type: str
+    prefab: str
+    cross: bool = False
 
 
 @dataclass
@@ -4616,6 +4638,255 @@ class DeterministicBattleSimulator:
                 combat_events.add("status:stun")
             combat_events.add("enemy-skill:CrossAttack:shot")
 
+        def schedule_blast(
+            enemy: _EnemyState,
+            *,
+            at: float,
+            row: float,
+            col: float,
+            radius: float,
+            atk: float,
+            damage_type: str,
+            prefab: str,
+            cross: bool = False,
+        ) -> None:
+            enemy.skill_blasts.append(
+                _EnemyBlast(
+                    at=at,
+                    row=row,
+                    col=col,
+                    radius=max(0.0, radius),
+                    atk=max(0.0, atk),
+                    damage_type=damage_type,
+                    prefab=prefab,
+                    cross=cross,
+                )
+            )
+
+        def resolve_skill_blast(enemy: _EnemyState, blast: _EnemyBlast, time_s: float) -> bool:
+            hit = False
+            for ally in list(operators):
+                if ally.hp <= 0:
+                    continue
+                delta_row = abs(ally.spec.position.row - blast.row)
+                delta_col = abs(ally.spec.position.col - blast.col)
+                if blast.cross:
+                    inside = delta_row + delta_col <= blast.radius + 1e-9
+                else:
+                    inside = math.hypot(delta_row, delta_col) <= blast.radius + 1e-9
+                if not inside:
+                    continue
+                damage_operator(enemy, ally, blast.atk, blast.damage_type, time_s)
+                hit = True
+            combat_events.add(f"enemy-skill:{blast.prefab}:hit")
+            if not hit:
+                combat_events.add(f"enemy-skill:{blast.prefab}:miss")
+            return hit
+
+        def advance_skill_blasts(enemy: _EnemyState, time_s: float) -> bool:
+            """Resolve every due one-shot blast; a pending blast pauses nothing."""
+
+            if not enemy.skill_blasts:
+                return False
+            due = [blast for blast in enemy.skill_blasts if blast.at <= time_s + 1e-9]
+            if not due:
+                return False
+            enemy.skill_blasts = [blast for blast in enemy.skill_blasts if blast.at > time_s + 1e-9]
+            for blast in due:
+                resolve_skill_blast(enemy, blast, time_s)
+            return True
+
+        def aligned_bomb_target(
+            enemy: _EnemyState,
+            reach: float,
+        ) -> _OperatorState | None:
+            """Nearest living operator in the enemy's row or column."""
+
+            candidates: list[tuple[float, _OperatorState]] = []
+            for ally in operators:
+                if ally.hp <= 0 or ally.spec.untargetable:
+                    continue
+                delta_row = abs(ally.spec.position.row - enemy.row)
+                delta_col = abs(ally.spec.position.col - enemy.col)
+                if delta_row >= 0.5 and delta_col >= 0.5:
+                    continue
+                distance = math.hypot(delta_row, delta_col)
+                if distance > reach + 1e-9:
+                    continue
+                candidates.append((distance, ally))
+            if not candidates:
+                return None
+            candidates.sort(key=lambda item: (item[0], item[1].spec.aggro_seq))
+            return candidates[0][1]
+
+        def schedule_drift_sand(enemy: _EnemyState, time_s: float) -> bool:
+            """DriftSand: 800 physical to the highest-max-HP operator + plus-cross."""
+
+            if time_s + 1e-9 < enemy.silence_until:
+                return False
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key != "DriftSand":
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    continue
+                candidates = [
+                    ally for ally in operators if ally.hp > 0 and not ally.spec.untargetable
+                ]
+                if not candidates:
+                    return False
+                target = max(
+                    candidates,
+                    key=lambda ally: (ally.max_hp, -ally.spec.aggro_seq),
+                )
+                schedule_blast(
+                    enemy,
+                    at=time_s,
+                    row=target.spec.position.row,
+                    col=target.spec.position.col,
+                    radius=1.0,
+                    atk=max(0.0, skill.damage),
+                    damage_type="phys",
+                    prefab="DriftSand",
+                    cross=True,
+                )
+                enemy.skill_next[index] = time_s + frame_seconds(max(0.0, skill.cooldown))
+                combat_events.add("enemy-skill:DriftSand:cast")
+                return True
+            return False
+
+        def schedule_c4(enemy: _EnemyState, time_s: float) -> bool:
+            """C4: 1.8x ATK physical blast after a 1 s fuse.
+
+            ``bb.range_radius`` is the target-selection radius, not the blast
+            size; the blast radius is 1.0.  W's sub-50% double-charge branch is
+            intentionally not modeled.
+            """
+
+            if time_s + 1e-9 < enemy.silence_until:
+                return False
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key != "C4":
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    continue
+                reach = max(
+                    0.1,
+                    float(skill.bb.get("range_radius") or enemy.spec.range_radius or 2.5),
+                )
+                candidates = [
+                    ally
+                    for ally in operators
+                    if ally.hp > 0
+                    and not ally.spec.untargetable
+                    and math.hypot(
+                        ally.spec.position.row - enemy.row,
+                        ally.spec.position.col - enemy.col,
+                    )
+                    <= reach + 1e-9
+                ]
+                if not candidates:
+                    enemy.skill_next[index] = time_s + frame_seconds(0.5)
+                    return False
+                target = min(
+                    candidates,
+                    key=lambda ally: (
+                        math.hypot(
+                            ally.spec.position.row - enemy.row,
+                            ally.spec.position.col - enemy.col,
+                        ),
+                        ally.spec.aggro_seq,
+                    ),
+                )
+                fuse = max(0.0, float(skill.bb.get("fuse_time") or 1.0))
+                schedule_blast(
+                    enemy,
+                    at=time_s + fuse,
+                    row=target.spec.position.row,
+                    col=target.spec.position.col,
+                    radius=max(0.0, float(skill.bb.get("blast_radius") or 1.0)),
+                    atk=_enemy_attack_power(enemy, time_s) * max(0.0, skill.atk_scale),
+                    damage_type="phys",
+                    prefab="C4",
+                )
+                enemy.skill_next[index] = time_s + frame_seconds(max(0.0, skill.cooldown))
+                combat_events.add("enemy-skill:C4:cast")
+                return True
+            return False
+
+        def schedule_cross_bomb(enemy: _EnemyState, time_s: float) -> bool:
+            """CrossBomb: two 0.5x ATK physical shots 0.3 s apart on one line."""
+
+            if time_s + 1e-9 < enemy.silence_until:
+                return False
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key != "CrossBomb":
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    continue
+                reach = max(0.0, float(skill.bb.get("projectile_range") or 1.1))
+                target = aligned_bomb_target(enemy, reach)
+                if target is None:
+                    return False
+                shots = max(1, int(skill.bb.get("times") or 1))
+                interval = 0.3
+                atk = _enemy_attack_power(enemy, time_s) * max(0.0, skill.atk_scale)
+                for shot in range(shots):
+                    schedule_blast(
+                        enemy,
+                        at=time_s + shot * interval,
+                        row=target.spec.position.row,
+                        col=target.spec.position.col,
+                        radius=0.0,
+                        atk=atk,
+                        damage_type="phys",
+                        prefab="CrossBomb",
+                    )
+                enemy.skill_next[index] = (
+                    time_s + (shots - 1) * interval + frame_seconds(max(0.0, skill.cooldown))
+                )
+                combat_events.add("enemy-skill:CrossBomb:cast")
+                return True
+            return False
+
+        def trigger_bomb_volley(enemy: _EnemyState, time_s: float) -> None:
+            """Bomb: first damage while unblocked fires four cardinal 2x bombs.
+
+            Partial approximation: the projectile is treated as landing on the
+            adjacent cardinal tile after ``projectile_range / speed`` seconds;
+            the post-trigger movement-speed/mass change is not modeled.
+            """
+
+            if enemy.bomb_volley_used:
+                return
+            for skill in enemy.spec.skills:
+                if skill.prefab_key != "Bomb":
+                    continue
+                enemy.bomb_volley_used = True
+                reach = max(0.0, float(skill.bb.get("projectile_range") or 1.1))
+                travel = reach / max(1e-6, ENEMY_PROJECTILE_SPEED)
+                atk = _enemy_attack_power(enemy, time_s) * max(0.0, skill.atk_scale)
+                row = round(enemy.row)
+                col = round(enemy.col)
+                for delta_row, delta_col in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    schedule_blast(
+                        enemy,
+                        at=time_s + travel,
+                        row=row + delta_row,
+                        col=col + delta_col,
+                        radius=0.5,
+                        atk=atk,
+                        damage_type="phys",
+                        prefab="Bomb",
+                    )
+                combat_events.add("enemy-skill:Bomb:trigger")
+                return
+
+        def note_enemy_first_damage(enemy: _EnemyState, time_s: float) -> None:
+            """Reactive hook shared by every operator damage path (Bomb)."""
+
+            if enemy.blocked_by is None and _enemy_has_prefab(enemy, "Bomb"):
+                trigger_bomb_volley(enemy, time_s)
+
         def schedule_delayed(
             enemy: _EnemyState,
             time_s: float,
@@ -5237,6 +5508,12 @@ class DeterministicBattleSimulator:
                     "InvisibleCombat",
                     "ShieldBurst",
                     "ShieldBurstReborn",
+                    # One-shot AoE / projectile prefabs resolved by their own
+                    # schedulers, so the generic single-target hit never stacks.
+                    "DriftSand",
+                    "C4",
+                    "CrossBomb",
+                    "Bomb",
                     *OPERATOR_DEBUFF_SKILLS,
                     *ENEMY_ZONE_SKILLS,
                 }:
@@ -5725,6 +6002,7 @@ class DeterministicBattleSimulator:
             target.hp -= applied
             if applied > 0:
                 apply_first_damage_tremble(source, target, time_s)
+                note_enemy_first_damage(target, time_s)
             if (
                 applied > 0
                 and not target.chimera_active
@@ -5979,6 +6257,8 @@ class DeterministicBattleSimulator:
             target.hp -= applied
             if applied > 0 and source is not None:
                 apply_first_damage_tremble(source, target, time_s)
+            if applied > 0:
+                note_enemy_first_damage(target, time_s)
             damage_by_type[projectile.damage_type] = (
                 damage_by_type.get(projectile.damage_type, 0.0) + applied
             )
@@ -7442,6 +7722,8 @@ class DeterministicBattleSimulator:
                     cancel_enemy_windup(enemy)
                     enemy.next_attack = time_s
                     continue
+                if advance_skill_blasts(enemy, time_s):
+                    continue
                 advance_pollution(enemy, time_s)
                 advance_chimera(enemy, time_s)
                 if schedule_operator_debuff(enemy, time_s):
@@ -7494,6 +7776,12 @@ class DeterministicBattleSimulator:
                 if enemy.cross_shot_at >= 0:
                     if time_s + 1e-9 >= enemy.cross_shot_at:
                         resolve_cross(enemy, time_s)
+                    continue
+                if schedule_drift_sand(enemy, time_s):
+                    continue
+                if schedule_c4(enemy, time_s):
+                    continue
+                if schedule_cross_bomb(enemy, time_s):
                     continue
                 if time_s + 1e-9 < enemy.disarm_until:
                     cancel_enemy_windup(enemy)
@@ -8405,6 +8693,7 @@ class DeterministicBattleSimulator:
                             target.hp -= applied
                             if applied > 0:
                                 apply_first_damage_tremble(operator, target, time_s)
+                                note_enemy_first_damage(target, time_s)
                             damage_by_type[hit_damage_type] = (
                                 damage_by_type.get(hit_damage_type, 0.0) + applied
                             )
@@ -8824,6 +9113,8 @@ class DeterministicBattleSimulator:
                             splash = cap_damage(other, splash)
                             applied = min(splash, max(0.0, other.hp))
                             other.hp -= applied
+                            if applied > 0:
+                                note_enemy_first_damage(other, time_s)
                             damage_by_type[damage_type] = (
                                 damage_by_type.get(damage_type, 0.0) + applied
                             )

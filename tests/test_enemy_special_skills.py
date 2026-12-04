@@ -56,16 +56,24 @@ def _operator_at(
     operator_id: str,
     *,
     hp: float = 5000,
+    row: int = 9,
     col: int = 8,
     aggro_seq: int = 0,
+    atk: float = 0.0,
+    defense: float = 500.0,
+    range_tiles: list[GridPosition] | None = None,
 ) -> SimOperator:
     operator = _operator()
     operator.operator_id = operator_id
     operator.name = operator_id
     operator.hp = hp
-    operator.position = GridPosition(row=9, col=col)
+    operator.atk = atk
+    operator.defense = defense
+    operator.position = GridPosition(row=row, col=col)
     operator.aggro_seq = aggro_seq
     operator.block = 0
+    if range_tiles is not None:
+        operator.range_tiles = range_tiles
     return operator
 
 
@@ -1334,3 +1342,207 @@ def test_bound_is_reported_as_unsupported() -> None:
     state = _by_id(snapshot["operators"])["op"]
     assert state.atk_debuff_mult == pytest.approx(1.0)
     assert state.aspd_debuff == pytest.approx(0.0)
+
+
+def _prefab_enemy(*, atk: float, skills: list[dict]) -> SimEnemy:
+    enemy = _enemy("enemy_prefab", name="prefab")
+    enemy.speed = 0.0
+    enemy.atk = atk
+    enemy.hp = 30000.0
+    enemy.defense = 0.0
+    enemy.res = 0.0
+    enemy.range_radius = 0.0
+    enemy.apply_way = "MELEE"
+    enemy.attack_interval = 999.0
+    enemy.skills = enemy_skills({"stats": {"atk": atk}, "skills": skills})
+    return enemy
+
+
+def test_one_shot_prefabs_parse_their_blackboards() -> None:
+    skills = enemy_skills(
+        {
+            "skills": [
+                {"prefabKey": "DriftSand", "bb": {"damage": 800}},
+                {"prefabKey": "C4", "bb": {"atk_scale": 1.8, "range_radius": 2.5}},
+                {
+                    "prefabKey": "CrossBomb",
+                    "bb": {"projectile_range": 1.1, "times": 2, "atk_scale": 0.5},
+                },
+                {"prefabKey": "Bomb", "bb": {"atk_scale": 2, "projectile_range": 1.1}},
+            ]
+        }
+    )
+    parsed = {skill.prefab_key: skill for skill in skills}
+    assert parsed["DriftSand"].damage == pytest.approx(800.0)
+    assert parsed["C4"].atk_scale == pytest.approx(1.8)
+    assert parsed["CrossBomb"].atk_scale == pytest.approx(0.5)
+    assert parsed["CrossBomb"].hit_times == 2
+    assert parsed["Bomb"].atk_scale == pytest.approx(2.0)
+
+
+def test_drift_sand_hits_highest_max_hp_operator_plus_cross() -> None:
+    enemy = _prefab_enemy(
+        atk=0.0,
+        skills=[
+            {
+                "prefabKey": "DriftSand",
+                "cooldown": 15,
+                "initCooldown": 0,
+                "bb": {"damage": 800},
+            }
+        ],
+    )
+    high = _operator_at("high", hp=6000, row=9, col=8, defense=0)
+    left = _operator_at("left", hp=3000, row=9, col=7, defense=0)
+    up = _operator_at("up", hp=3000, row=8, col=8, defense=0)
+    diagonal = _operator_at("diagonal", hp=3000, row=8, col=7, defense=0)
+    scenario = SimScenario(
+        scenario_id="drift-sand",
+        life=28,
+        max_time_s=1.0,
+        auto_cast_skills=False,
+        operators=[high, left, up, diagonal],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    damage = _stats_by_id(result)
+    assert damage["operator:high"] == pytest.approx(800.0)
+    assert damage["operator:left"] == pytest.approx(800.0)
+    assert damage["operator:up"] == pytest.approx(800.0)
+    assert damage.get("operator:diagonal", 0.0) == 0.0
+    assert "enemy-skill:DriftSand:cast" in result.applied_effects
+
+
+def test_c4_fuses_then_hits_radius_one() -> None:
+    enemy = _prefab_enemy(
+        atk=500.0,
+        skills=[
+            {
+                "prefabKey": "C4",
+                "cooldown": 20,
+                "initCooldown": 0,
+                "bb": {"atk_scale": 1.8, "range_radius": 2.5},
+            }
+        ],
+    )
+    target = _operator_at("target", hp=5000, row=9, col=9, defense=0)
+    splash = _operator_at("splash", hp=5000, row=9, col=8, defense=0)
+    outside = _operator_at("outside", hp=5000, row=9, col=7, defense=0)
+    scenario = SimScenario(
+        scenario_id="c4",
+        life=28,
+        max_time_s=1.5,
+        auto_cast_skills=False,
+        operators=[target, splash, outside],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    damage = _stats_by_id(result)
+    assert damage["operator:target"] == pytest.approx(900.0)
+    assert damage["operator:splash"] == pytest.approx(900.0)
+    assert damage.get("operator:outside", 0.0) == 0.0
+    assert "enemy-skill:C4:cast" in result.applied_effects
+    assert "enemy-skill:C4:hit" in result.applied_effects
+
+
+def test_cross_bomb_fires_two_half_atk_shots() -> None:
+    enemy = _prefab_enemy(
+        atk=400.0,
+        skills=[
+            {
+                "prefabKey": "CrossBomb",
+                "cooldown": 10,
+                "initCooldown": 0,
+                "bb": {"projectile_range": 1.1, "times": 2, "atk_scale": 0.5},
+            }
+        ],
+    )
+    aligned = _operator_at("aligned", hp=5000, row=9, col=9, defense=0)
+    off_axis = _operator_at("off-axis", hp=5000, row=8, col=8, defense=0)
+    scenario = SimScenario(
+        scenario_id="cross-bomb",
+        life=28,
+        max_time_s=1.0,
+        auto_cast_skills=False,
+        operators=[aligned, off_axis],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    damage = _stats_by_id(result)
+    # Two 0.5x ATK shots land on the aligned operator.
+    assert damage["operator:aligned"] == pytest.approx(400.0)
+    assert damage.get("operator:off-axis", 0.0) == 0.0
+    assert "enemy-skill:CrossBomb:hit" in result.applied_effects
+    assert "enemy-skill:CrossBomb:cast" in result.applied_effects
+
+
+def test_bomb_fires_four_cardinal_bombs_once_on_first_damage() -> None:
+    enemy = _prefab_enemy(
+        atk=400.0,
+        skills=[
+            {
+                "prefabKey": "Bomb",
+                "cooldown": 0,
+                "initCooldown": 0,
+                "bb": {"atk_scale": 2, "projectile_range": 1.1},
+            }
+        ],
+    )
+    left = _operator_at(
+        "left",
+        hp=5000,
+        row=9,
+        col=9,
+        defense=0,
+        atk=200.0,
+        range_tiles=[GridPosition(row=9, col=10)],
+    )
+    right = _operator_at("right", hp=5000, row=9, col=11, defense=0)
+    up = _operator_at("up", hp=5000, row=8, col=10, defense=0)
+    down = _operator_at("down", hp=5000, row=10, col=10, defense=0)
+    scenario = SimScenario(
+        scenario_id="bomb",
+        life=28,
+        max_time_s=2.0,
+        auto_cast_skills=False,
+        operators=[left, right, up, down],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    damage = _stats_by_id(result)
+    for operator_id in ("left", "right", "up", "down"):
+        assert damage[f"operator:{operator_id}"] == pytest.approx(800.0)
+    # The volley is one-shot even though the enemy keeps taking damage.
+    assert result.events.count("enemy-skill:Bomb:trigger") == 1
+    assert "enemy-skill:Bomb:hit" in result.applied_effects
+
+
+def test_one_shot_prefab_is_not_also_resolved_as_a_generic_hit() -> None:
+    enemy = _prefab_enemy(
+        atk=500.0,
+        skills=[
+            {
+                "prefabKey": "C4",
+                "cooldown": 20,
+                "initCooldown": 100,
+                "bb": {"atk_scale": 1.8, "range_radius": 2.5},
+            }
+        ],
+    )
+    enemy.apply_way = "RANGED"
+    enemy.range_radius = 2.5
+    enemy.attack_interval = 100.0
+    operator = _operator_at("op", hp=5000, row=9, col=9, defense=0)
+    scenario = SimScenario(
+        scenario_id="c4-no-generic-hit",
+        life=28,
+        max_time_s=0.5,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    damage = _stats_by_id(result)
+    # One plain 1.0x ATK hit; a generic 1.8x C4 strike would deal 900.
+    assert damage["operator:op"] == pytest.approx(500.0)
+    assert "enemy-skill:C4:cast" not in result.applied_effects
