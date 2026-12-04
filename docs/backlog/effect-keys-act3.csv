@@ -93,7 +93,6 @@ unsupported,attack_trigger_cnt,2,chess.skill
 unsupported,attract_time,2,chess.skill
 unsupported,aura.interval,2,chess.skill
 unsupported,bonus_sp,2,chess.skill
-unsupported,boom.cold,2,enemy.talent
 unsupported,born_hp_ratio,2,chess.talent
 unsupported,bridge_duration,2,enemy.skill
 unsupported,buff_stack_cnt,2,chess.skill
