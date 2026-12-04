@@ -3,7 +3,7 @@
 ## 1. 总量
 
 ```text
-partial: 440 键 / 1767 条
+partial: 414 键 / 1716 条
 ```
 
 按域：
@@ -60,7 +60,7 @@ partial: 440 键 / 1767 条
 ## 6. 验证
 
 ```text
-pytest: 607 passed
+pytest: 612 passed
 ruff check: All checks passed
 ruff format --check: 207 files already formatted
 ```

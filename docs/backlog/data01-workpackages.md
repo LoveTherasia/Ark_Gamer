@@ -5,10 +5,10 @@
 ## 汇总
 
 ```text
-keys: 803
-entries: 2450
-unsupported: 363
-partial: 440
+keys: 775
+entries: 2396
+unsupported: 361
+partial: 414
 work packages: 14
 ```
 
@@ -17,7 +17,7 @@ work packages: 14
 | 工作包 | keys | entries | 状态 | 可执行性 | 示例 |
 |---|---:|---:|---|---|---|
 | `WP01_boss_phase_machines` | 23 | 23 | partial=20, unsupported=3 | specific_state_machine=23 | `Mode_Fuchou_Anger.atk`, `Mode_Fuchou_Passive.atk`, `Mode_Fuchou_Passive.base_attack_time`, `Mode_Fuchou_Passive.def`, `Mode_Fuchou_Passive.magic_resistance` |
-| `WP02_conditional_enemy_stats` | 38 | 70 | partial=31, unsupported=7 | specific_state_machine=20, implementable_generic=18 | `refracting.magic_resistance`, `Passive.atk`, `Passive.attack@atk_scale`, `Passive.attack@batch_max_target`, `Passive.attack@ep_damage_ratio` |
+| `WP02_conditional_enemy_stats` | 10 | 16 | partial=5, unsupported=5 | implementable_generic=10 | `Passive.atk`, `Passive.attack@atk_scale`, `Passive.attack_speed`, `Passive.def`, `Passive.max_stack_cnt` |
 | `WP03_summon_death_branch` | 27 | 35 | unsupported=13, partial=14 | specific_enemy_kit=13, implementable_generic=14 | `offset_bound`, `0.offset_bound`, `Attack.attack@projectile_delay_time`, `Attack.attack@projectile_radius`, `Attack.attack@projectile_range` |
 | `WP04_death_explosion_zone` | 1 | 2 | partial=1 | implementable_generic=1 | `DeadBoom.interval` |
 | `WP05_aura_element` | 31 | 107 | partial=26, unsupported=5 | implementable_generic=23, specific_enemy_kit=5, specific_operator_kit=3 | `ep_damage_ratio`, `EpDamage.attack@ep_damage_ratio`, `epdamage.attack@ep_damage_ratio`, `1.ep_damage_ratio`, `aura.ep_damage_ratio` |

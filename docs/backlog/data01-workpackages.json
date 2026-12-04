@@ -1,17 +1,17 @@
 {
   "generated_from": ".external\\coverage.json",
   "summary": {
-    "keys": 803,
-    "entries": 2450,
-    "unsupported_keys": 363,
-    "partial_keys": 440,
+    "keys": 775,
+    "entries": 2396,
+    "unsupported_keys": 361,
+    "partial_keys": 414,
     "work_packages": 14,
     "actionability": {
-      "implementable_generic": 367,
+      "implementable_generic": 359,
       "context_specific": 2,
       "specific_enemy_kit": 157,
       "specific_operator_kit": 234,
-      "specific_state_machine": 43
+      "specific_state_machine": 23
     }
   },
   "work_packages": [
@@ -48,35 +48,31 @@
     },
     {
       "id": "WP02_conditional_enemy_stats",
-      "keys": 38,
-      "entries": 70,
+      "keys": 10,
+      "entries": 16,
       "status": {
-        "partial": 31,
-        "unsupported": 7
+        "partial": 5,
+        "unsupported": 5
       },
       "actionability": {
-        "specific_state_machine": 20,
-        "implementable_generic": 18
+        "implementable_generic": 10
       },
       "domains": {
-        "damage": 12,
-        "other": 20,
-        "element": 1,
-        "animation": 3,
-        "terrain": 1,
-        "enemy-ai": 1
+        "damage": 3,
+        "other": 6,
+        "terrain": 1
       },
       "examples": [
-        "refracting.magic_resistance",
         "Passive.atk",
         "Passive.attack@atk_scale",
-        "Passive.attack@batch_max_target",
-        "Passive.attack@ep_damage_ratio",
         "Passive.attack_speed",
         "Passive.def",
         "Passive.max_stack_cnt",
-        "defup.range_radius",
-        "enhance.atk"
+        "traitAbility.taunt_level",
+        "Passive.attack@projectile_range",
+        "Passive.magic_max_count",
+        "Passive.phy_max_count",
+        "Passive.sp"
       ],
       "owner_paths": [
         "src/ark_gamer/simulator/"
@@ -801,22 +797,6 @@
       "domain": "other",
       "work_package": "WP13_operator_kits",
       "actionability": "specific_operator_kit",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0044",
-      "key": "refracting.magic_resistance",
-      "status": "partial",
-      "entries": 16,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
       "generic": false,
       "owner_paths": [
         "src/ark_gamer/simulator/"
@@ -2643,38 +2623,6 @@
         "enemy.talent"
       ],
       "domain": "damage",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0277",
-      "key": "Passive.attack@batch_max_target",
-      "status": "unsupported",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0278",
-      "key": "Passive.attack@ep_damage_ratio",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
       "work_package": "WP02_conditional_enemy_stats",
       "actionability": "implementable_generic",
       "generic": true,
@@ -5512,22 +5460,6 @@
       ]
     },
     {
-      "id": "DATA01-K0541",
-      "key": "defup.range_radius",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0542",
       "key": "delta_cost_increase_time",
       "status": "unsupported",
@@ -5748,22 +5680,6 @@
       "work_package": "WP12_enemy_ai_long_tail",
       "actionability": "implementable_generic",
       "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0560",
-      "key": "enhance.atk",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": false,
       "owner_paths": [
         "src/ark_gamer/simulator/"
       ]
@@ -8083,54 +7999,6 @@
       ]
     },
     {
-      "id": "DATA01-K0759",
-      "key": "stone.def",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0760",
-      "key": "stone.duration",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0761",
-      "key": "stone.magic_resistance",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0762",
       "key": "super_scale",
       "status": "partial",
@@ -8517,22 +8385,6 @@
       ]
     },
     {
-      "id": "DATA01-K0792",
-      "key": "traitAbility.range_radius",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0793",
       "key": "traitAbility.taunt_level",
       "status": "unsupported",
@@ -8576,54 +8428,6 @@
       "work_package": "WP11_animation_display",
       "actionability": "specific_operator_kit",
       "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0796",
-      "key": "triggerrage.atk",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "animation",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0797",
-      "key": "triggerrage.attack_speed",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "animation",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0798",
-      "key": "triggerrage.move_speed",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "animation",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": true,
       "owner_paths": [
         "src/ark_gamer/simulator/"
       ]
@@ -10405,54 +10209,6 @@
       ]
     },
     {
-      "id": "DATA01-K0984",
-      "key": "Passive.enemy_nscola[speed].interval",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "enemy-ai",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0988",
-      "key": "Passive.hp_ratio",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0989",
-      "key": "Passive.interval",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0990",
       "key": "Passive.magic_max_count",
       "status": "unsupported",
@@ -10472,22 +10228,6 @@
       "id": "DATA01-K0991",
       "key": "Passive.phy_max_count",
       "status": "unsupported",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0992",
-      "key": "Passive.range_radius",
-      "status": "partial",
       "entries": 1,
       "sources": [
         "enemy.talent"
@@ -10560,38 +10300,6 @@
       "work_package": "WP14_generic_long_tail",
       "actionability": "implementable_generic",
       "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1004",
-      "key": "Refracting.magic_resistance",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1005",
-      "key": "Refracting.max_hp",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": false,
       "owner_paths": [
         "src/ark_gamer/simulator/"
       ]
@@ -12162,102 +11870,6 @@
       ]
     },
     {
-      "id": "DATA01-K1178",
-      "key": "enhance.attack_speed",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1179",
-      "key": "enhance.base_attack_time",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1180",
-      "key": "enhance.def",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1181",
-      "key": "enhance.magic_resistance",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1182",
-      "key": "enhance.max_stack_cnt",
-      "status": "unsupported",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1183",
-      "key": "enhance.move_speed",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K1185",
       "key": "enrage.hp_ratio",
       "status": "partial",
@@ -12997,70 +12609,6 @@
       "domain": "animation",
       "work_package": "WP03_summon_death_branch",
       "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1266",
-      "key": "refracting.acrefd[magic-resistance].magic_resistance",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1267",
-      "key": "refracting.attack_speed",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1268",
-      "key": "refracting.duration",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1269",
-      "key": "refracting.range_radius",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP02_conditional_enemy_stats",
-      "actionability": "specific_state_machine",
       "generic": true,
       "owner_paths": [
         "src/ark_gamer/simulator/"
