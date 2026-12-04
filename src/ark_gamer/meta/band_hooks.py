@@ -7,6 +7,28 @@ happen; ``MatchSimulator`` owns the pool, RNG and inventory to execute it.
 Every hook is data-driven by the band's official buff key and its ``bb``
 numbers, and unknown keys stay visible through :attr:`unsupported_keys` so the
 coverage report cannot silently claim them.
+
+WP09 audit notes for keys that intentionally stay partial/unsupported:
+
+- ``cnt``: the only band occurrences are ``auto_chess_change_map`` (a golden
+  chess-count selector for the char_605/char_613 replacement map) and a zero
+  placeholder in ``shop_up_bond_refresh_once``; neither is a generic count that
+  the prep hooks could consume.
+- ``atk_per_cnt`` / ``max_hp_per_cnt`` / ``atk_1..3`` / ``max_hp_1..3`` /
+  ``value_1..3``: all come from ``env_gbuff_new_with_verify`` (band_ioleta,
+  band_amiya), a battle-start environment buff executed by the simulator, not
+  by these prep/economy hooks.
+- ``add_count`` / ``use_count``: band_dance's ``skill_mark_pos_grow_use_cnt``
+  stores only zeros; its real escalating use count is carried by the
+  ``aceffect_band_107..110`` unlock chain (``availCount`` 1..4), which is
+  already handled by :class:`ark_gamer.meta.bands.BandCommandSystem`.
+- ``round`` / ``coin``: every prep/economy buff reads them (``income``,
+  ``round_start_grants``, ``prep_start_grants``); the remaining partial
+  occurrences belong to enemy-replacement / enemy position-effect kits
+  (``round_start_all_player_change_enemy_2``, ``skill_add_pos_effect_enemy``)
+  that need battle-side support.
+- ``skill_target_chess`` / ``minweight`` / ``maxweight``: active-skill target
+  selectors and enemy-replacement weight bounds, not prep/economy numbers.
 """
 
 from __future__ import annotations
@@ -167,34 +189,43 @@ class BandHooks:
             )
         return grants
 
+    @staticmethod
+    def _fixed_grant(bb: dict[str, Any]) -> BandGrant | None:
+        """Build a fixed grant for ``gain_chess_from_round`` style buffs.
+
+        ``bbStr.type`` selects the reward kind.  ``equip`` rows point at an
+        ``items.json`` id (杰西卡's 寻呼模块, 方's gear, ...), so they must go
+        through the equipment path; treating them as chess produced pieces
+        whose id only exists in the item table.  The match's item grant still
+        rolls one shop-tier item because ``BandGrant`` has no fixed-item slot
+        yet (that wiring lives in ``meta/match.py``).
+        """
+
+        reward_id = str(bb.get("chess") or bb.get("chess_id") or "")
+        if not reward_id:
+            return None
+        count = max(1, _int(bb.get("count"), 1))
+        if str(bb.get("type") or "") == "equip":
+            return BandGrant(kind="item", count=count)
+        return BandGrant(kind="chess", chess_id=reward_id, count=count)
+
     def prep_start_grants(self, round_number: int) -> list[BandGrant]:
-        """Fixed chess grants when the prep phase of a round starts."""
+        """Fixed chess/equipment grants when the prep phase of a round starts."""
 
         grants: list[BandGrant] = []
         for bb in self._buffs("preparation_start_gain_chess_from_round"):
             if round_number != _int(bb.get("round"), -1):
                 continue
-            chess_id = str(bb.get("chess") or bb.get("chess_id") or "")
-            if chess_id:
-                grants.append(
-                    BandGrant(
-                        kind="chess",
-                        chess_id=chess_id,
-                        count=max(1, _int(bb.get("count"), 1)),
-                    )
-                )
+            grant = self._fixed_grant(bb)
+            if grant is not None:
+                grants.append(grant)
         for bb in self._buffs("preparation_start_gain_chess_every_n_round"):
             every = _int(bb.get("round"), 0)
-            chess_id = str(bb.get("chess") or bb.get("chess_id") or "")
-            if every <= 0 or round_number % every != 0 or not chess_id:
+            if every <= 0 or round_number % every != 0:
                 continue
-            grants.append(
-                BandGrant(
-                    kind="chess",
-                    chess_id=chess_id,
-                    count=max(1, _int(bb.get("count"), 1)),
-                )
-            )
+            grant = self._fixed_grant(bb)
+            if grant is not None:
+                grants.append(grant)
         for bb in self._buffs("prep_start_gain_chess_from_pool_in_round"):
             if round_number != _int(bb.get("round"), -1):
                 continue

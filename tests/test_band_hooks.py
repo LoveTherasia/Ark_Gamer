@@ -250,3 +250,75 @@ def test_band_skill_gain_bond_char_grants_on_use() -> None:
     ]
     assert granted
     assert len(inventory.all_chess()) > before
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_band_prep_start_grants_split_equip_and_chess() -> None:
+    hooks = _hooks(
+        [
+            (
+                "preparation_start_gain_chess_from_round",
+                {"round": 4, "count": 1},
+                {"type": "equip", "chess": "chess_item_4_01_e_a"},
+            ),
+            (
+                "preparation_start_gain_chess_from_round",
+                {"round": 5, "count": 1},
+                {"type": "char", "chess": "c1"},
+            ),
+            (
+                "preparation_start_gain_chess_every_n_round",
+                {"round": 3, "count": 1},
+                {"type": "equip", "chess": "chess_item_5_02_e_a"},
+            ),
+        ]
+    )
+    assert [(grant.kind, grant.chess_id) for grant in hooks.prep_start_grants(4)] == [("item", "")]
+    assert [(grant.kind, grant.chess_id) for grant in hooks.prep_start_grants(5)] == [
+        ("chess", "c1")
+    ]
+    # Every third round grants the equipment row, not a fake chess id.
+    assert [(grant.kind, grant.chess_id) for grant in hooks.prep_start_grants(6)] == [("item", "")]
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_match_prep_equip_grant_adds_item_not_chess() -> None:
+    data = _data(
+        [
+            (
+                "preparation_start_gain_chess_from_round",
+                {"round": 1, "count": 1},
+                {"type": "equip", "chess": "chess_item_4_01_e_a"},
+            )
+        ]
+    )
+    match = MatchSimulator(data, seed=21, players=[MatchPlayer("p1")])  # type: ignore[arg-type]
+    player = match.player("p1")
+    player.band_id = "band_test"
+    match.round = 1
+    match.phase = MatchPhase.PREP
+    match.enter_prep()
+    inventory = match._inventory(player)
+    assert inventory.equipment_count + inventory.hand_count >= 1
+    assert inventory.all_chess() == []
+    assert all(piece.piece_id in data.items for piece in inventory.all_items())
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_wp09_kit_buff_families_stay_unsupported() -> None:
+    hooks = _hooks(
+        [
+            ("env_gbuff_new_with_verify", {"atk_per_cnt": 0.1, "max_hp_per_cnt": 0.1}),
+            ("skill_mark_pos_grow_use_cnt", {"use_count": 0, "add_count": 0}),
+            (
+                "round_start_all_player_change_enemy_2",
+                {"round": 5, "minweight": 0.6, "maxweight": 0.99},
+            ),
+        ]
+    )
+    assert hooks.supported_keys == ()
+    assert set(hooks.unsupported_keys) == {
+        "env_gbuff_new_with_verify",
+        "skill_mark_pos_grow_use_cnt",
+        "round_start_all_player_change_enemy_2",
+    }
