@@ -897,6 +897,10 @@ class SimEnemy(SchemaModel):
     # below the HP threshold (a state the engine can evaluate every attack).
     low_hp_atk_pct: float = Field(default=0.0, ge=0)
     low_hp_atk_threshold: float = Field(default=0.0, ge=0, le=1)
+    # ``Madness.damage_resistance``: damage taken is reduced while HP is below
+    # the half-HP threshold parsed from “萨米的意志”'s ability text.
+    low_hp_dr_value: float = Field(default=0.0, ge=0, le=1)
+    low_hp_dr_threshold: float = Field(default=0.0, ge=0, le=1)
     # ``def_reduce.*``: each damage instance lowers DEF/RES by one stack, up
     # to ``def_decay_max_stacks``; the data values are the totals at max stacks.
     def_decay_max_stacks: int = Field(default=0, ge=0)

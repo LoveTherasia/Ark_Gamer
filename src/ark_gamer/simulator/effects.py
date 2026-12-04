@@ -905,6 +905,17 @@ def enemy_conditional_stats(enemy_raw: dict[str, Any]) -> dict[str, float | int]
             0.0,
             _ci_value(bb, "enhance.attack_speed") or 0.0,
         )
+
+    # “萨米的意志”: while HP is below half, physical and arts damage taken are
+    # reduced by ``Madness.damage_resistance``.  The record has no threshold key;
+    # the ability text states 生命值低于一半, matching the upstream half-HP gate.
+    madness_dr = _ci_value(bb, "Madness.damage_resistance", "madness.damage_resistance")
+    if madness_dr is not None and 0.0 < madness_dr <= 1.0:
+        threshold = _ci_value(bb, "Madness.hp_ratio", "madness.hp_ratio")
+        result["low_hp_dr_value"] = madness_dr
+        result["low_hp_dr_threshold"] = (
+            threshold if threshold is not None and 0.0 < threshold <= 1.0 else 0.5
+        )
     return result
 
 
@@ -1129,6 +1140,24 @@ def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
 _ELEMENT_TOKEN_RE = re.compile(r"<\$ba\.dt\.([a-z_]+)>")
 _ELEMENT_TOKEN_ALIASES = {"burning": "burn"}
 _KNOWN_ELEMENT_TOKENS = frozenset({"burn", "neural", "apoptosis", "erosion"})
+# Explicit Chinese element phrases used by ability descriptions that carry no
+# ``<$ba.dt.*>`` token.  The ``损伤`` suffix is required: bare 凋零/侵蚀 occur in
+# enemy names and flavour text (凋零骑士, "被源石严重侵蚀") and must not be read
+# as an element attachment.
+_ELEMENT_CN_PHRASES = (
+    ("凋亡损伤", "apoptosis"),
+    ("凋零损伤", "apoptosis"),
+    ("神经损伤", "neural"),
+    ("侵蚀损伤", "erosion"),
+    ("灼燃损伤", "burn"),
+)
+_ELEMENT_RATIO_TAILS = frozenset(
+    {
+        "ep_damage_ratio",
+        "ep_damage_ratio_passion",
+        "ep_damage_ratio_depassion",
+    }
+)
 _ELEMENT_RATIO_KEYS = (
     "empty.attack@ep_damage_ratio",
     "EpDamage.attack@ep_damage_ratio",
@@ -1145,6 +1174,24 @@ _ELEMENT_RATIO_KEYS = (
 )
 
 
+def _enemy_text_values(enemy_raw: dict[str, Any]):
+    """Yield every display text an enemy record carries.
+
+    Ability rows and the record header are the main source; skill descriptions
+    are included because some kits repeat the element phrase only there.
+    """
+
+    for ability in enemy_raw.get("abilities") or []:
+        if isinstance(ability, dict):
+            yield ability.get("textRaw")
+            yield ability.get("descRaw")
+    yield enemy_raw.get("descRaw")
+    for skill in enemy_raw.get("skills") or []:
+        if isinstance(skill, dict):
+            yield skill.get("description")
+            yield skill.get("descRaw")
+
+
 def enemy_element_tokens(enemy_raw: dict[str, Any]) -> list[str]:
     """Return recognised ``<$ba.dt.*>`` element tokens from ability text.
 
@@ -1154,34 +1201,56 @@ def enemy_element_tokens(enemy_raw: dict[str, Any]) -> list[str]:
     """
 
     tokens: list[str] = []
-
-    def add_text(value: Any) -> None:
+    for value in _enemy_text_values(enemy_raw):
         if not isinstance(value, str):
-            return
+            continue
         for raw_token in _ELEMENT_TOKEN_RE.findall(value):
             element = _ELEMENT_TOKEN_ALIASES.get(raw_token, raw_token)
             if element in _KNOWN_ELEMENT_TOKENS and element not in tokens:
                 tokens.append(element)
-
-    for ability in enemy_raw.get("abilities") or []:
-        if isinstance(ability, dict):
-            add_text(ability.get("textRaw"))
-            add_text(ability.get("descRaw"))
-    add_text(enemy_raw.get("descRaw"))
     return tokens
 
 
+def enemy_element_text_tokens(enemy_raw: dict[str, Any]) -> list[str]:
+    """Return elements spelled out in Chinese without a data token.
+
+    Only complete phrases with ``损伤`` are recognised, so enemy names such as
+    凋零骑士 and flavour-text verbs such as 侵蚀 do not become element carriers.
+    """
+
+    tokens: list[str] = []
+    for value in _enemy_text_values(enemy_raw):
+        if not isinstance(value, str):
+            continue
+        for phrase, element in _ELEMENT_CN_PHRASES:
+            if phrase in value and element not in tokens:
+                tokens.append(element)
+    return tokens
+
+
+def _ep_damage_ratio_key(key: str) -> str:
+    """Last semantic segment of a key (strip namespace and ``attack@``)."""
+
+    name = key.rsplit(".", 1)[-1]
+    if "@" in name:
+        name = name.rsplit("@", 1)[-1]
+    return name
+
+
 def _has_ep_damage_ratio(bb: dict[str, float]) -> bool:
-    return any("ep_damage_ratio" in key.rsplit(".", 1)[-1] for key in bb)
+    return any(_ep_damage_ratio_key(key) in _ELEMENT_RATIO_TAILS for key in bb)
 
 
 def _enemy_ep_damage_ratio(bb: dict[str, float]) -> float | None:
     ratio = _first_number(bb, *_ELEMENT_RATIO_KEYS)
     if ratio is None:
+        # The ``_passion`` / ``_depassion`` variants belong to the two-form
+        # switch of “裂管之音”/“断弦之音”; the engine does not model that state,
+        # so only the plain key may supply the always-on ratio.
         candidates = {
             round(value, 6)
             for key, value in bb.items()
-            if "ep_damage_ratio" in key.rsplit(".", 1)[-1] and value > 0
+            if _ep_damage_ratio_key(key) == "ep_damage_ratio" and value > 0
         }
         if len(candidates) == 1:
             ratio = candidates.pop()
@@ -1194,14 +1263,17 @@ def _enemy_element(
     ratio_bb: dict[str, float],
     by_id: dict[str, str],
 ) -> str:
-    """Infer an enemy element from tokens, falling back to the hand-authored map.
+    """Infer an enemy element from tokens, Chinese text or the hand-authored map.
 
     A token alone is not enough: the data also has to carry an
     ``ep_damage_ratio``-family key, otherwise the enemy is not actually an
-    element carrier.
+    element carrier.  Chinese phrases are only used when no token exists, so an
+    explicit ``<$ba.dt.*>`` marker always wins.
     """
 
     tokens = enemy_element_tokens(enemy_raw)
+    if not tokens:
+        tokens = enemy_element_text_tokens(enemy_raw)
     if tokens:
         return tokens[0] if _has_ep_damage_ratio(ratio_bb) else ""
     return by_id.get(str(enemy_raw.get("key") or ""), "")
@@ -1317,11 +1389,14 @@ def enemy_normal_target_caps(enemy_raw: dict[str, Any]) -> tuple[int, int]:
     ``Passive.attack@max_target`` is how many operators one normal attack hits;
     ``Passive.attack@batch_max_target`` is the cross-lane cap.  The simulator
     runs a single lane, so the batch value is stored for coverage but never
-    lowers the per-attack cap below ``max_target``.
+    lowers the per-attack cap below ``max_target``.  “萨米的意志” spells its
+    extra normal-attack target as ``Madness.enemy_smdeer_mad[attack].max_cnt``.
     """
 
     bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
-    targets = max(1, int(bb.get("Passive.attack@max_target") or 1))
+    passive_targets = max(1, int(bb.get("Passive.attack@max_target") or 1))
+    madness_targets = max(0, int(bb.get("Madness.enemy_smdeer_mad[attack].max_cnt") or 0))
+    targets = max(passive_targets, madness_targets)
     batch = max(targets, int(bb.get("Passive.attack@batch_max_target") or targets))
     return targets, batch
 

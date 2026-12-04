@@ -24,6 +24,8 @@ from ark_gamer.simulator.effects import (
     enemy_aura_effect,
     enemy_conditional_stats,
     enemy_death_effects,
+    enemy_element_text_tokens,
+    enemy_element_tokens,
     enemy_normal_element,
     enemy_passive_effect,
     enemy_shield_effects,
@@ -2340,3 +2342,44 @@ def test_iberia_bond_hit_caps_slow_stacks_and_refreshes_duration() -> None:
     assert target.slow_stacks == 1
     assert target.slow_mult == pytest.approx(0.96)
     assert target.slow_until == pytest.approx(40.0)
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+@pytest.mark.parametrize(
+    ("enemy_key", "element", "ratio"),
+    [
+        ("enemy_1225_dkmage", "apoptosis", 0.3),
+        ("enemy_9017_achunt", "erosion", 0.4),
+        ("enemy_9037_aceel", "neural", 0.4),
+    ],
+)
+def test_chinese_element_phrases_resolve_real_enemies(
+    enemy_key: str,
+    element: str,
+    ratio: float,
+) -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(VERSION_DATA)
+    raw = data.enemies[enemy_key]
+    # The Chinese phrase parser reads the real ability rows even though the
+    # records also carry an explicit <$ba.dt.*> token.
+    assert enemy_element_text_tokens(raw) == [element]
+    assert enemy_element_tokens(raw) == [element]
+    assert enemy_normal_element(raw) == (element, pytest.approx(ratio))
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_chinese_only_element_text_rescues_burn_ratio() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(VERSION_DATA)
+    # “炎佑” spells the element with an unrecognised <$ba.dt.burning2> token;
+    # only the Chinese 灼燃损伤 phrase identifies the burn attachment.
+    raw = data.enemies["enemy_9012_acloon"]
+    assert enemy_element_tokens(raw) == []
+    assert enemy_element_text_tokens(raw) == ["burn"]
+    assert enemy_normal_element(raw) == ("burn", pytest.approx(0.2))
+    # Unequipped text must not turn names/flavour words into elements.
+    for key in ("enemy_1513_dekght", "enemy_2005_axetro", "enemy_9013_acstmk"):
+        assert enemy_element_text_tokens(data.enemies[key]) == [], key

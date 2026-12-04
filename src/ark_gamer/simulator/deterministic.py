@@ -2598,6 +2598,28 @@ def _apply_enemy_damage_decay(enemy: _EnemyState) -> bool:
     return True
 
 
+def _enemy_damage_taken_mult(state: _EnemyState, damage_type: str = "") -> float:
+    """Damage-taken multiplier including conditional low-HP DR.
+
+    ``state.damage_taken_mult`` carries the unconditional stat layers and the
+    active enemy skill buff; the ``Madness.damage_resistance`` threshold is
+    evaluated per hit so it starts applying the moment HP drops below half.
+    The reduction only covers physical and arts damage, matching the ability
+    text 受到的物理与法术伤害降低.
+    """
+
+    multiplier = state.damage_taken_mult
+    spec = state.spec
+    if (
+        damage_type in {"phys", "arts"}
+        and spec.low_hp_dr_value > 0
+        and spec.low_hp_dr_threshold > 0
+        and state.hp <= state.max_hp * spec.low_hp_dr_threshold + 1e-9
+    ):
+        multiplier *= max(0.0, 1.0 - spec.low_hp_dr_value)
+    return multiplier
+
+
 def _enemy_attack_power(enemy: _EnemyState, time_s: float) -> float:
     mult = enemy.atk_debuff_mult if time_s + 1e-9 < enemy.atk_debuff_until else 1.0
     confined = enemy.spec.confinement
@@ -6668,7 +6690,7 @@ class DeterministicBattleSimulator:
                         "phys",
                         enemy.spec.element_res,
                     )
-                    counter *= enemy.damage_taken_mult
+                    counter *= _enemy_damage_taken_mult(enemy, "phys")
                     damage_enemy(skill_target, enemy, counter, "phys", time_s)
                     combat_events.add("kit:counter")
                 if skill.stun > 0 and rng.random() < skill.stun_prob:
@@ -7171,7 +7193,7 @@ class DeterministicBattleSimulator:
                 res_ignore_flat=pen[2],
                 res_ignore_pct=pen[3],
             )
-            damage *= target.damage_taken_mult
+            damage *= _enemy_damage_taken_mult(target, projectile.damage_type)
             damage *= _enemy_arts_fragile_scale(target, projectile.damage_type, time_s)
             damage *= _enemy_damage_scale(target, time_s)
             damage *= _elemental_scale(target, projectile.damage_type)
@@ -7343,7 +7365,7 @@ class DeterministicBattleSimulator:
                 source.spec.damage_type,
                 target.spec.element_res,
             )
-            amount *= target.damage_taken_mult
+            amount *= _enemy_damage_taken_mult(target, source.spec.damage_type)
             damage_enemy(source, target, amount, source.spec.damage_type, time_s)
             combat_events.add("kit:counter")
 
@@ -7409,7 +7431,7 @@ class DeterministicBattleSimulator:
                     damage_type,
                     victim.spec.element_res,
                 )
-                amount *= victim.damage_taken_mult
+                amount *= _enemy_damage_taken_mult(victim, damage_type)
                 damage_enemy(source, victim, amount, damage_type, time_s)
                 apply_rupture(source, victim, skill_kit, time_s)
                 if skill_kit.push_force is not None:
@@ -8098,7 +8120,7 @@ class DeterministicBattleSimulator:
                     "phys",
                     enemy.spec.element_res,
                 )
-                counter *= enemy.damage_taken_mult
+                counter *= _enemy_damage_taken_mult(enemy, "phys")
                 damage_enemy(target, enemy, counter, "phys", time_s)
                 combat_events.add("kit:counter")
             if (
@@ -8114,7 +8136,7 @@ class DeterministicBattleSimulator:
                     target.skill.counter_damage_type,
                     enemy.spec.element_res,
                 )
-                counter *= enemy.damage_taken_mult
+                counter *= _enemy_damage_taken_mult(enemy, target.skill.counter_damage_type)
                 damage_enemy(
                     target,
                     enemy,
@@ -8308,7 +8330,7 @@ class DeterministicBattleSimulator:
                         token.spec.damage_type,
                         enemy.spec.element_res,
                     )
-                    amount *= enemy.damage_taken_mult
+                    amount *= _enemy_damage_taken_mult(enemy, token.spec.damage_type)
                     damage_enemy(
                         token,
                         enemy,
@@ -10266,7 +10288,7 @@ class DeterministicBattleSimulator:
                                 res_ignore_flat=pen[2],
                                 res_ignore_pct=pen[3],
                             )
-                            damage *= target.damage_taken_mult
+                            damage *= _enemy_damage_taken_mult(target, hit_damage_type)
                             damage *= _enemy_arts_fragile_scale(target, hit_damage_type, time_s)
                             damage *= _enemy_damage_scale(target, time_s)
                             damage_event = bus.emit(
@@ -10711,7 +10733,7 @@ class DeterministicBattleSimulator:
                                 damage_type,
                                 other.spec.element_res,
                             )
-                            splash *= other.damage_taken_mult
+                            splash *= _enemy_damage_taken_mult(other, damage_type)
                             splash *= _enemy_damage_scale(other, time_s)
                             splash_event = bus.emit(
                                 "before_damage",
@@ -10822,7 +10844,7 @@ class DeterministicBattleSimulator:
                                 damage_type,
                                 current.spec.element_res,
                             )
-                            chain_damage *= current.damage_taken_mult
+                            chain_damage *= _enemy_damage_taken_mult(current, damage_type)
                             damage_enemy(
                                 operator,
                                 current,

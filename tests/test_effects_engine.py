@@ -10,6 +10,7 @@ from ark_gamer.simulator.deterministic import (
     DeterministicBattleSimulator,
     _apply_enemy_damage_decay,
     _enemy_attack_power,
+    _enemy_damage_taken_mult,
     _enemy_defense,
     _make_enemy_state,
     _sync_enemy_refraction,
@@ -2254,3 +2255,32 @@ def test_summon_death_count_debuff_and_hp_ratio() -> None:
     rebirth = enemy_rebirth_effect(records["enemy_1516_jakill"])
     assert rebirth is not None
     assert rebirth.sp == pytest.approx(-1.0)
+
+
+@pytest.mark.skipif(not REAL_ENEMIES.exists(), reason="Stronghold data not synced")
+def test_madness_low_hp_dr_and_normal_target_cap() -> None:
+    records = json.loads(REAL_ENEMIES.read_text(encoding="utf-8"))
+    raw = records["enemy_9033_acdeer"]
+
+    # “萨米的意志”: 生命值低于一半时受到的物理与法术伤害降低; the data only
+    # carries the 0.6 reduction, so the half-HP gate comes from the ability text.
+    assert enemy_conditional_stats(raw) == {
+        "low_hp_dr_value": pytest.approx(0.6),
+        "low_hp_dr_threshold": pytest.approx(0.5),
+    }
+    # ``Madness.enemy_smdeer_mad[attack].max_cnt`` raises the normal-attack cap.
+    assert enemy_normal_target_caps(raw) == (2, 2)
+
+    enemy = _enemy(hp=240000)
+    enemy.normal_targets = 2
+    enemy.low_hp_dr_value = 0.6
+    enemy.low_hp_dr_threshold = 0.5
+    state = _make_enemy_state(enemy, 0.0)
+    assert state.spec.normal_targets == 2
+    assert _enemy_damage_taken_mult(state, "arts") == pytest.approx(1.0)
+    state.hp = state.max_hp * 0.5
+    assert _enemy_damage_taken_mult(state, "arts") == pytest.approx(0.4)
+    # The reduction covers 物理与法术 only; true damage ignores it.
+    assert _enemy_damage_taken_mult(state, "true") == pytest.approx(1.0)
+    state.hp = state.max_hp * 0.51
+    assert _enemy_damage_taken_mult(state, "arts") == pytest.approx(1.0)

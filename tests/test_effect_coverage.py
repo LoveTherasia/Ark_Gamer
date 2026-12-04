@@ -542,3 +542,58 @@ def test_act3_effect_coverage_keeps_every_key_visible() -> None:
         for row in report["keys"]
     )
     assert summary["keys"] == len(report["keys"])
+
+
+def test_numeric_instance_prefixes_and_ep_ratio_variants_alias() -> None:
+    from ark_gamer.simulator.effect_coverage import _classify_enemy, _key_names
+
+    # ``<n>.`` is an instance prefix, not part of the stat name; both the full
+    # stripped name and the final tail are produced.
+    assert "ep_damage_ratio" in _key_names("1.ep_damage_ratio")
+    assert "ep_damage_ratio" in _key_names("2.ep_damage_ratio")
+    assert "ep_damage_ratio" in _key_names("3.ep_damage_ratio")
+    assert "acduml_t_1[high_hp].interval" in _key_names("1.acduml_t_1[high_hp].interval")
+
+    # The two-form ratio variants alias to the generic key for classification
+    # but must not inherit runtime support (the form switch is not modelled).
+    for key in (
+        "4.ep_damage_ratio_passion",
+        "4.ep_damage_ratio_depassion",
+        "ep_damage_ratio_passion",
+        "ep_damage_ratio_depassion",
+    ):
+        assert "ep_damage_ratio" in _key_names(key), key
+        assert _classify_enemy(key) == "partial", key
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_wp05a_element_and_wp12_promotions_and_kept_gaps() -> None:
+    report = effect_coverage(ACT3_DATA)
+    keys = {row["key"]: row["status"] for row in report["keys"]}
+
+    # Numeric-prefixed element ratios now resolve through the element pipeline.
+    for key in ("1.ep_damage_ratio", "2.ep_damage_ratio", "3.ep_damage_ratio"):
+        assert keys[key] == "supported", key
+    # The passion/depassion form switch has no execution path.
+    assert keys["4.ep_damage_ratio_passion"] == "partial"
+    assert keys["4.ep_damage_ratio_depassion"] == "partial"
+
+    # PollutedRangedAtk's zone damage is stored by resolve_enemy_skill.
+    assert keys["polluted_damage_low"] == "supported"
+    assert keys["polluted_damage_high"] == "supported"
+
+    # “萨米的意志”: the parsed threshold/DR pair is executed; only the
+    # normal-attack max_cnt is wired, the skill target cap is not.
+    assert keys["Madness.damage_resistance"] == "supported"
+    assert keys["Madness.enemy_smdeer_mad[attack].max_cnt"] == "supported"
+    assert keys["Madness.enemy_smdeer_mad[skill].max_target"] == "partial"
+    assert keys["Madness.attack@max_cnt"] == "unsupported"
+
+    # Deliberately unimplemented mechanics stay unsupported with documented
+    # reasons in the module comments (weather / aura / ep projectile range).
+    for key in (
+        "aura.enemy_talent_disabled",
+        "OrigAura.sp_recover_ratio",
+        "epdamage.attack@projectile_range",
+    ):
+        assert keys[key] == "unsupported", key

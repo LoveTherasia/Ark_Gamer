@@ -12,6 +12,7 @@ The report is intentionally data-driven so it changes when effects are added.
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -234,6 +235,10 @@ SUPPORTED_ENEMY_KEYS = {
     # (``SimEnemyDeathExplosion.cold``); the bare ``cold`` tail is not a
     # generic enemy stat, so register the namespaced key explicitly.
     "boom.cold",
+    # ``PollutedRangedAtk`` skills: the deterministic skill resolver stores the
+    # low/high zone damage on the enemy state (``resolve_enemy_skill``).
+    "polluted_damage_low",
+    "polluted_damage_high",
 }
 
 PARTIAL_ENEMY_KEYS = {
@@ -329,6 +334,7 @@ _ENEMY_GATED_PREFIXES = (
     "Mode_",
     "AttributeStorage.",
     "FillWater.",
+    "Madness.",
 )
 _ENEMY_GATED_EXECUTED = frozenset(
     {
@@ -441,6 +447,19 @@ _KEY_ALIASES = {
     "act3autochess_bond_eff_lethania[enemy].power_bond_char_cnt": "power_bond_char_cnt",
 }
 
+# “裂管之音”/“断弦之音” spells its two-form element ratio as
+# ``ep_damage_ratio_passion`` / ``ep_damage_ratio_depassion``.  The engine only
+# executes the plain ratio (the form switch is not modelled), so the variants
+# alias to the generic name for coverage and stay partial at the record level.
+_EP_DAMAGE_RATIO_ALIASES = frozenset(
+    {
+        "ep_damage_ratio_passion",
+        "ep_damage_ratio_depassion",
+    }
+)
+_EP_DAMAGE_RATIO_PLAIN = frozenset({"ep_damage_ratio"})
+_PREFIX_RE = re.compile(r"^\d+\.")
+
 
 @dataclass(frozen=True)
 class KeyCount:
@@ -469,6 +488,10 @@ def _key_names(key: str) -> tuple[str, ...]:
     spellings whose meaning is implemented under another key (the periodic
     self-damage tick); ``hp`` is intentionally not aliased because the item
     static path does not execute it.
+
+    Numeric instance prefixes (``1.`` / ``2.`` / ``3.`` / ``0.``) are stripped
+    in addition to the last-segment tail so both ``1.ep_damage_ratio`` and
+    ``ep_damage_ratio`` resolve to the same executed field.
     """
 
     final = key.rsplit(".", 1)[-1]
@@ -476,9 +499,17 @@ def _key_names(key: str) -> tuple[str, ...]:
     alias = _KEY_ALIASES.get(key)
     if alias is not None:
         names.append(alias)
+    if final in _EP_DAMAGE_RATIO_ALIASES:
+        names.append("ep_damage_ratio")
     names.append(final)
     if "@" in final:
         names.append(final.rsplit("@", 1)[-1])
+    prefix = _PREFIX_RE.match(key)
+    if prefix is not None:
+        names.append(key[prefix.end() :])
+        stripped = key[prefix.end() :]
+        if stripped in _EP_DAMAGE_RATIO_ALIASES:
+            names.append("ep_damage_ratio")
     return tuple(dict.fromkeys(names))
 
 
@@ -530,10 +561,40 @@ def _enemy_runtime_override(enemy: dict[str, Any], key: str) -> CoverageStatus |
     from .effects import (
         enemy_conditional_stats,
         enemy_enhance_effect,
+        enemy_normal_element,
+        enemy_normal_target_caps,
         enemy_rebirth_effect,
+        enemy_skills,
         enemy_stone_effect,
         enemy_triggerrage_effect,
     )
+
+    names = _key_names(key)
+
+    # Element-ratio family: the deterministic resolver reads these only after
+    # it has identified an element for this record.  Chinese-only ability text
+    # is now parsed too, so a resolvable element promotes the family; without
+    # one it stays partial (the ratio is ignored).  The passion/depassion form
+    # switch is not modelled and never promotes.
+    if any(name in _EP_DAMAGE_RATIO_ALIASES for name in names):
+        return "partial"
+    if any(name in _EP_DAMAGE_RATIO_PLAIN for name in names):
+        has_element = bool(enemy_normal_element(enemy)[0]) or any(
+            skill.element for skill in enemy_skills(enemy)
+        )
+        return "supported" if has_element else "partial"
+
+    # “萨米的意志”: the HP threshold + DR pair is parsed by
+    # ``enemy_conditional_stats``; the extra normal-attack target is wired
+    # through ``enemy_normal_target_caps``.
+    if key.lower().startswith("madness."):
+        conditional = enemy_conditional_stats(enemy)
+        if key == "Madness.damage_resistance":
+            return "supported" if float(conditional.get("low_hp_dr_value", 0.0) or 0) > 0 else None
+        if key == "Madness.enemy_smdeer_mad[attack].max_cnt":
+            targets, _ = enemy_normal_target_caps(enemy)
+            return "supported" if targets > 1 else None
+        return None
 
     talents = enemy.get("talents") or {}
     if not isinstance(talents, dict):
@@ -864,7 +925,8 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 add("enemy.talent", key, value, _classify_enemy)
         for skill in enemy.get("skills") or []:
             for key, value in _numeric_entries(skill.get("bb")):
-                add("enemy.skill", key, value, _classify_enemy)
+                override = _enemy_runtime_override(enemy, key)
+                add("enemy.skill", key, value, _classify_enemy, override)
 
     rows: list[KeyCount] = []
     for key, count in counts.items():
