@@ -289,12 +289,9 @@ unsupported,ab_buff_duration_base,1,bond
 unsupported,ab_buff_duration_max,1,bond
 unsupported,ab_buff_duration_per_stack,1,bond
 unsupported,abnormal_buff_count_limit,1,bond
-unsupported,act3autochess_bond_eff_iberia[enemy][speed].speed_duration,1,bond
-unsupported,act3autochess_bond_eff_lethania[enemy].atk_base,1,bond
 unsupported,act3autochess_bond_eff_lethania[enemy].big_prob_base,1,bond
 unsupported,act3autochess_bond_eff_lethania[enemy].big_prob_max,1,bond
 unsupported,act3autochess_bond_eff_lethania[enemy].big_prob_per_stack,1,bond
-unsupported,act3autochess_bond_eff_lethania[enemy].power_bond_char_cnt,1,bond
 unsupported,act3autochess_bond_eff_lethania[enemy].summon_cnt_max_1,1,bond
 unsupported,act3autochess_bond_eff_lethania[enemy].summon_cnt_max_2,1,bond
 unsupported,act3autochess_bond_eff_lethania[enemy].summon_prob_base,1,bond
@@ -709,7 +706,6 @@ partial,Trample.interval,1,enemy.talent
 partial,Trample.range_radius,1,enemy.talent
 partial,Weather.ep_damage_ratio,1,enemy.talent
 partial,Weather.interval,1,enemy.talent
-partial,act3autochess_bond_eff_iberia[enemy][speed].max_stack_cnt,1,bond
 partial,advance.hp_ratio,1,enemy.talent
 partial,aoe.ep_damage_ratio,1,enemy.talent
 partial,atk_1,1,band

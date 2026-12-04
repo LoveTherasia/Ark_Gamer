@@ -5,10 +5,10 @@
 ## 汇总
 
 ```text
-keys: 775
-entries: 2396
-unsupported: 361
-partial: 414
+keys: 771
+entries: 2392
+unsupported: 358
+partial: 413
 work packages: 14
 ```
 
@@ -22,7 +22,7 @@ work packages: 14
 | `WP04_death_explosion_zone` | 1 | 2 | partial=1 | implementable_generic=1 | `DeadBoom.interval` |
 | `WP05_aura_element` | 31 | 107 | partial=26, unsupported=5 | implementable_generic=23, specific_enemy_kit=5, specific_operator_kit=3 | `ep_damage_ratio`, `EpDamage.attack@ep_damage_ratio`, `epdamage.attack@ep_damage_ratio`, `1.ep_damage_ratio`, `aura.ep_damage_ratio` |
 | `WP06_enemy_on_hit` | 1 | 2 | partial=1 | implementable_generic=1 | `shotbuff.attack@headshot_trapdamage` |
-| `WP07_bond_layers` | 7 | 7 | partial=1, unsupported=6 | implementable_generic=3, specific_enemy_kit=4 | `act3autochess_bond_eff_iberia[enemy][speed].max_stack_cnt`, `act3autochess_bond_eff_iberia[enemy][speed].speed_duration`, `act3autochess_bond_eff_lethania[enemy].atk_base`, `act3autochess_bond_eff_lethania[enemy].big_prob_base`, `act3autochess_bond_eff_lethania[enemy].big_prob_max` |
+| `WP07_bond_layers` | 3 | 3 | unsupported=3 | specific_enemy_kit=3 | `act3autochess_bond_eff_lethania[enemy].big_prob_base`, `act3autochess_bond_eff_lethania[enemy].big_prob_max`, `act3autochess_bond_eff_lethania[enemy].big_prob_per_stack` |
 | `WP08_item_mechanics` | 41 | 680 | partial=23, unsupported=18 | implementable_generic=20, context_specific=1, specific_enemy_kit=20 | `prob`, `interval`, `duration`, `hp_ratio`, `value` |
 | `WP09_band_mechanics` | 28 | 160 | partial=8, unsupported=20 | implementable_generic=3, specific_enemy_kit=23, specific_operator_kit=2 | `cnt`, `round`, `coin`, `max_count`, `add_count` |
 | `WP10_terrain_devices` | 18 | 90 | partial=9, unsupported=9 | implementable_generic=11, specific_operator_kit=5, specific_enemy_kit=2 | `projectile_delay_time`, `projectile_range`, `attack@projectile_range`, `projectile_life_time`, `attack@projectile_delay_time` |

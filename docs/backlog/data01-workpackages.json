@@ -1,15 +1,15 @@
 {
   "generated_from": ".external\\coverage.json",
   "summary": {
-    "keys": 775,
-    "entries": 2396,
-    "unsupported_keys": 361,
-    "partial_keys": 414,
+    "keys": 771,
+    "entries": 2392,
+    "unsupported_keys": 358,
+    "partial_keys": 413,
     "work_packages": 14,
     "actionability": {
-      "implementable_generic": 359,
+      "implementable_generic": 356,
       "context_specific": 2,
-      "specific_enemy_kit": 157,
+      "specific_enemy_kit": 156,
       "specific_operator_kit": 234,
       "specific_state_machine": 23
     }
@@ -190,27 +190,21 @@
     },
     {
       "id": "WP07_bond_layers",
-      "keys": 7,
-      "entries": 7,
+      "keys": 3,
+      "entries": 3,
       "status": {
-        "partial": 1,
-        "unsupported": 6
+        "unsupported": 3
       },
       "actionability": {
-        "implementable_generic": 3,
-        "specific_enemy_kit": 4
+        "specific_enemy_kit": 3
       },
       "domains": {
-        "enemy-ai": 7
+        "enemy-ai": 3
       },
       "examples": [
-        "act3autochess_bond_eff_iberia[enemy][speed].max_stack_cnt",
-        "act3autochess_bond_eff_iberia[enemy][speed].speed_duration",
-        "act3autochess_bond_eff_lethania[enemy].atk_base",
         "act3autochess_bond_eff_lethania[enemy].big_prob_base",
         "act3autochess_bond_eff_lethania[enemy].big_prob_max",
-        "act3autochess_bond_eff_lethania[enemy].big_prob_per_stack",
-        "act3autochess_bond_eff_lethania[enemy].power_bond_char_cnt"
+        "act3autochess_bond_eff_lethania[enemy].big_prob_per_stack"
       ],
       "owner_paths": [
         "src/ark_gamer/meta/",
@@ -10818,57 +10812,6 @@
       ]
     },
     {
-      "id": "DATA01-K1054",
-      "key": "act3autochess_bond_eff_iberia[enemy][speed].max_stack_cnt",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "bond"
-      ],
-      "domain": "enemy-ai",
-      "work_package": "WP07_bond_layers",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/meta/",
-        "src/ark_gamer/data/"
-      ]
-    },
-    {
-      "id": "DATA01-K1056",
-      "key": "act3autochess_bond_eff_iberia[enemy][speed].speed_duration",
-      "status": "unsupported",
-      "entries": 1,
-      "sources": [
-        "bond"
-      ],
-      "domain": "enemy-ai",
-      "work_package": "WP07_bond_layers",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/meta/",
-        "src/ark_gamer/data/"
-      ]
-    },
-    {
-      "id": "DATA01-K1057",
-      "key": "act3autochess_bond_eff_lethania[enemy].atk_base",
-      "status": "unsupported",
-      "entries": 1,
-      "sources": [
-        "bond"
-      ],
-      "domain": "enemy-ai",
-      "work_package": "WP07_bond_layers",
-      "actionability": "specific_enemy_kit",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/meta/",
-        "src/ark_gamer/data/"
-      ]
-    },
-    {
       "id": "DATA01-K1059",
       "key": "act3autochess_bond_eff_lethania[enemy].big_prob_base",
       "status": "unsupported",
@@ -10914,23 +10857,6 @@
       "work_package": "WP07_bond_layers",
       "actionability": "specific_enemy_kit",
       "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/meta/",
-        "src/ark_gamer/data/"
-      ]
-    },
-    {
-      "id": "DATA01-K1062",
-      "key": "act3autochess_bond_eff_lethania[enemy].power_bond_char_cnt",
-      "status": "unsupported",
-      "entries": 1,
-      "sources": [
-        "bond"
-      ],
-      "domain": "enemy-ai",
-      "work_package": "WP07_bond_layers",
-      "actionability": "implementable_generic",
-      "generic": true,
       "owner_paths": [
         "src/ark_gamer/meta/",
         "src/ark_gamer/data/"
