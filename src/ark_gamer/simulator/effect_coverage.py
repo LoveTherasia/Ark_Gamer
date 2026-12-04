@@ -225,6 +225,10 @@ SUPPORTED_ENEMY_KEYS = {
     "base_attack_time",
     "fixed_value_damage",
     "max_time",
+    # 冰原卫法者's death blast applies 寒冷 through ``enemy_death_effects``
+    # (``SimEnemyDeathExplosion.cold``); the bare ``cold`` tail is not a
+    # generic enemy stat, so register the namespaced key explicitly.
+    "boom.cold",
 }
 
 PARTIAL_ENEMY_KEYS = {
@@ -408,7 +412,9 @@ def _classify_operator(key: str) -> CoverageStatus:
 
 
 def _classify_enemy(key: str) -> CoverageStatus:
-    names = _key_names(key)
+    # Include the full key so namespaced fields can be registered explicitly
+    # (``boom.cold``) instead of only matching their generic tail.
+    names = (*_key_names(key), key)
     lower_key = key.lower()
     gated = (
         any(lower_key.startswith(prefix.lower()) for prefix in _ENEMY_GATED_PREFIXES)
@@ -660,6 +666,11 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 "DeadBoom.attack_speed_add",
                 "DeadBoom.duration",
             }
+            # ``DeadBoom.interval`` is the period of the extra ASPD-cut tick
+            # driven by ``DeadBoom.attack_speed_add``.  Every shipped record
+            # sets that addend to 0 and the layered periodic re-application is
+            # not modeled, so the key stays partial via the generic
+            # ``interval`` tail.
             if is_aura_buff or is_death_buff:
                 add("enemy.talent", key, value, _classify_enemy, "supported")
             elif key.startswith(("deathrattle.", "Attack.")) or key.startswith("DeadBoom."):

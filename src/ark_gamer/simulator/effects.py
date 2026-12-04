@@ -1814,8 +1814,13 @@ def enemy_death_effects(
     """Read ``DeadSpawn.*`` / ``DeadBoom.*`` talent keys.
 
     ``DeadSpawn`` is the death-spawn archetype (the refactor's ``kitDeathSpawn``);
-    ``DeadBoom`` is 沸泉's death blast.  The blast applies an ASPD debuff that is
-    not modeled here, so it is reported as a partial execution by coverage.
+    ``DeadBoom`` is 沸泉's death blast.  Its radius-1.25 arts blast and the
+    ``DeadBoom.attack_speed`` / ``DeadBoom.duration`` ASPD debuff are executed
+    by the deterministic blast loop.  ``DeadBoom.interval`` is the period of
+    the extra ASPD-cut tick carried by ``DeadBoom.attack_speed_add`` (PRTS:
+    "攻击速度-40，且固定每3秒额外-0"); every shipped record sets the addend to
+    0, so the tick has no numeric effect, and the layered periodic
+    re-application is not modeled, which keeps ``DeadBoom.interval`` partial.
     Death-spawn namespaces are matched case-insensitively: the data uses both
     ``deathrattle.*`` and ``DeathRattle.enemy_key`` for the same mechanic.
     """
@@ -1898,6 +1903,8 @@ def enemy_death_effects(
             radius=1.25,
             damage=max(0.0, attack * float(bb.get("boom.atk_scale") or 0.0)),
             damage_type="phys",
+            # 冰原卫法者 / 冰爆源石虫: the blast applies 寒冷/冻结 to every
+            # operator it hits; these ride the existing death-explosion path.
             cold=max(0.0, float(bb.get("boom.cold") or 0.0)),
             freeze=max(0.0, float(bb.get("boom.freeze") or 0.0)),
         )

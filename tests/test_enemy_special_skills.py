@@ -19,6 +19,7 @@ from ark_gamer.simulator.deterministic import (
 )
 from ark_gamer.simulator.effects import (
     enemy_aura_effect,
+    enemy_death_effects,
     enemy_normal_element,
     enemy_passive_effect,
     enemy_shield_effects,
@@ -1920,3 +1921,45 @@ def test_tumor_slows_the_blocking_operator() -> None:
     _, snapshot = _run_and_capture(scenario)
     state = _by_id(snapshot["operators"])["op"]
     assert state.aspd_debuff == pytest.approx(80.0)
+
+
+def test_death_boom_cold_rides_the_blast_path() -> None:
+    explosion, _, _ = enemy_death_effects(
+        {"talents": {"bb": {"boom.atk_scale": 1.0, "boom.cold": 4}}},
+        attack=500.0,
+    )
+    assert explosion is not None
+    assert explosion.cold == pytest.approx(4.0)
+    assert explosion.damage == pytest.approx(500.0)
+
+    enemy = _enemy("enemy_1191_krgrg")
+    enemy.hp = 10.0
+    enemy.speed = 0.0
+    enemy.path = [GridPosition(row=9, col=7), GridPosition(row=9, col=8)]
+    enemy.death_explosion = explosion
+    operator = _operator_at(
+        "op",
+        row=9,
+        col=6,
+        atk=100.0,
+        range_tiles=[GridPosition(row=9, col=6), GridPosition(row=9, col=7)],
+    )
+    operator.attack_interval = 0.05
+    scenario = SimScenario(
+        scenario_id="death-boom-cold",
+        life=5,
+        max_time_s=0.5,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result, _ = _run_and_capture(scenario)
+    assert "enemy:death-explosion" in result.applied_effects
+    assert "status:cold" in result.applied_effects
+
+
+def test_death_boom_key_coverage() -> None:
+    from ark_gamer.simulator.effect_coverage import _classify_enemy
+
+    assert _classify_enemy("boom.cold") == "supported"
+    # 烹泉's extra ASPD tick is inert in current data and not modeled.
+    assert _classify_enemy("DeadBoom.interval") == "partial"
