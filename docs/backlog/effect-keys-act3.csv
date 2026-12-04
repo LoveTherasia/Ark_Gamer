@@ -2,7 +2,6 @@
 unsupported,value,57,band;chess.skill;chess.talent;chess.trait;enemy.skill;item
 unsupported,at_root,11,item
 unsupported,attack@interval,8,chess.skill
-unsupported,attack@move_speed,8,chess.skill
 unsupported,max_hp_ratio,8,chess.skill;chess.talent
 unsupported,min_hp_ratio,8,chess.talent
 unsupported,not_combat,8,chess.skill;chess.talent
@@ -58,7 +57,6 @@ unsupported,Passive.max_stack_cnt,2,enemy.talent
 unsupported,Reborn.invincible,2,enemy.talent
 unsupported,Summon.cnt,2,enemy.talent
 unsupported,add_times,2,chess.skill
-unsupported,amiya3_s_2[debuff].move_speed,2,chess.skill
 unsupported,ammo_recover,2,chess.skill
 unsupported,arcane_idle_delay,2,chess.talent
 unsupported,arcane_max,2,chess.talent
@@ -142,7 +140,6 @@ unsupported,d_hit_interval,2,chess.skill
 unsupported,debuff,2,chess.skill
 unsupported,dec_prob,2,chess.talent
 unsupported,delta_cost_increase_time,2,chess.talent
-unsupported,demkni_s_3.move_speed,2,chess.skill
 unsupported,duration_plus,2,chess.skill
 unsupported,duspfr_flame[cd].cooldown,2,enemy.skill
 unsupported,dynamic_dec_per_sec,2,chess.skill
@@ -284,9 +281,6 @@ unsupported,BlockEnemy.attack@ability_range_radius,1,enemy.talent
 unsupported,BlockEnemy.block_cnt,1,enemy.talent
 unsupported,Bundling.taunt_level,1,enemy.talent
 unsupported,Bus.max_cnt,1,enemy.talent
-unsupported,Charge.attack@selector.extra_per_stack,1,enemy.talent
-unsupported,Charge.attack@selector.stack_per_extra,1,enemy.talent
-unsupported,Charge.max_stack_cnt,1,enemy.talent
 unsupported,EndRotate.rotate_duration,1,enemy.talent
 unsupported,Falldown.max_valid_stack_cnt,1,enemy.talent
 unsupported,FillWater.projectile_range,1,enemy.talent
@@ -332,7 +326,6 @@ unsupported,ab_buff_duration_base,1,bond
 unsupported,ab_buff_duration_max,1,bond
 unsupported,ab_buff_duration_per_stack,1,bond
 unsupported,abnormal_buff_count_limit,1,bond
-unsupported,act3autochess_bond_eff_iberia[enemy][speed].move_speed,1,bond
 unsupported,act3autochess_bond_eff_iberia[enemy][speed].speed_duration,1,bond
 unsupported,act3autochess_bond_eff_lethania[enemy].atk_base,1,bond
 unsupported,act3autochess_bond_eff_lethania[enemy].big_prob_base,1,bond
@@ -433,7 +426,6 @@ partial,round,30,band
 partial,sluggish,29,chess.skill;chess.talent;chess.trait
 partial,projectile_delay_time,26,chess.skill;enemy.skill
 partial,projectile_range,26,chess.skill;chess.talent;enemy.skill
-partial,move_speed,25,chess.skill;chess.talent;enemy.skill
 partial,talent_scale,20,chess.skill
 partial,attack@sluggish,18,chess.skill;chess.talent;chess.trait
 partial,cold,14,chess.skill;chess.talent;item
@@ -704,7 +696,6 @@ partial,Attack.attack@freeze,1,enemy.talent
 partial,Attack.attack@hit_interval,1,enemy.talent
 partial,Attack.attack@offset_bound,1,enemy.talent
 partial,Attack.attack@times,1,enemy.talent
-partial,Aura.max_damage_block_cnt,1,enemy.talent
 partial,AuraAttributeUp.range_radius,1,enemy.talent
 partial,BmbcarBuff.range_radius,1,enemy.talent
 partial,Bundling.duration,1,enemy.talent

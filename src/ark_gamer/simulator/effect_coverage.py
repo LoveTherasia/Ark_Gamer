@@ -40,6 +40,7 @@ SUPPORTED_OPERATOR_KEYS = {
     "attack_speed",
     "base_attack_time",
     "ability_range_radius",
+    "move_speed",
     "block",
     "block_cnt",
     "damage_scale",
@@ -421,6 +422,7 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
         for key, value in _numeric_entries(talents.get("bb")):
             is_aura_buff = key in {
                 "Aura.block_cnt",
+                "Aura.max_damage_block_cnt",
                 "Aura.base_attack_speed",
                 "Aura.attack_speed_per_stack",
                 "aura.atk",
@@ -443,6 +445,12 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 "Revive[Trigger].interval",
                 "SkillTrigger.interval",
                 "SkillTrigger.max_stack_cnt",
+                "Charge.max_stack_cnt",
+                "Charge.atk",
+                "Charge.attack@chain.atk_scale",
+                "Charge.attack@chain.max_target",
+                "Charge.attack@selector.stack_per_extra",
+                "Charge.attack@selector.extra_per_stack",
                 "ProjectileBoomRange.attack@projectile_range",
                 "ProjectileBoomRange.attack@projectile_life_time",
                 "ProjectileBoomRange.attack@value",

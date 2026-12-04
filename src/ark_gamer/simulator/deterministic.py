@@ -344,6 +344,7 @@ class _EnemyState:
     stack_count: int = 0
     stack_next: float = -1.0
     stack_atk_pct: float = 0.0
+    charge_stacks: int = 0
     damage_taken_mult: float = 1.0
     shields: list[_ShieldState] = field(default_factory=list)
     damage_reductions: list[tuple[float, frozenset[str], str, int, int]] = field(
@@ -2014,6 +2015,15 @@ def _enemy_attack_power(enemy: _EnemyState, time_s: float) -> float:
         * max(0.0, mult)
         * max(0.0, enemy.aura_atk_mult)
         * max(0.0, 1.0 + enemy.stack_atk_pct)
+        * max(
+            0.0,
+            1.0
+            + (
+                enemy.spec.charge.atk_per_stack * enemy.charge_stacks
+                if enemy.spec.charge is not None
+                else 0.0
+            ),
+        )
     )
 
 
@@ -2789,6 +2799,14 @@ class DeterministicBattleSimulator:
 
         def record_enemy_attack(source: _EnemyState) -> None:
             enemy_unit_stat(source).attacks += 1
+            charge = source.spec.charge
+            if (
+                charge is not None
+                and charge.max_stacks > 0
+                and source.charge_stacks < charge.max_stacks
+            ):
+                source.charge_stacks += 1
+                combat_events.add("enemy:charge")
             confinement = source.spec.confinement
             if confinement is None or confinement.attacks <= 0 or not source.confined:
                 return
@@ -3384,6 +3402,23 @@ class DeterministicBattleSimulator:
                         enemy.revive_until,
                     )
                     enemy.stealth_until = max(enemy.stealth_until, enemy.revive_until)
+                    if revive.shield_hits > 0:
+                        for ally in enemies:
+                            if ally is enemy or ally.hp <= 0:
+                                continue
+                            if (
+                                math.hypot(ally.row - enemy.row, ally.col - enemy.col)
+                                <= revive.shield_radius + 1e-9
+                            ):
+                                ally.shields.append(
+                                    _ShieldState(
+                                        amount=0.0,
+                                        hits=revive.shield_hits,
+                                        types=frozenset({"phys", "arts"}),
+                                        group="rebirth-shield",
+                                    )
+                                )
+                        combat_events.add("enemy:revive-shield")
                     release(enemy)
                     combat_events.add("enemy:revive-down")
                     return False
@@ -6048,6 +6083,39 @@ class DeterministicBattleSimulator:
             target.hp -= hp_damage
             record_operator_damage_taken(target, hp_damage)
             record_enemy_damage(enemy, hp_damage)
+            charge = enemy.spec.charge
+            if charge is not None:
+                max_jumps = charge.chain_targets + charge.targets_per_stack * enemy.charge_stacks
+                if max_jumps > 0:
+                    chain_candidates = [
+                        ally
+                        for ally in operators
+                        if ally is not target
+                        and ally.hp > 0
+                        and math.hypot(
+                            ally.spec.position.row - target.spec.position.row,
+                            ally.spec.position.col - target.spec.position.col,
+                        )
+                        <= charge.chain_radius + 1e-9
+                    ]
+                    chain_candidates.sort(
+                        key=lambda ally: math.hypot(
+                            ally.spec.position.row - target.spec.position.row,
+                            ally.spec.position.col - target.spec.position.col,
+                        )
+                    )
+                    chain_scale = 1.0
+                    for ally in chain_candidates[:max_jumps]:
+                        chain_scale *= charge.chain_scale
+                        damage_operator(
+                            enemy,
+                            ally,
+                            raw_attack * chain_scale,
+                            enemy.spec.damage_type,
+                            time_s,
+                        )
+                    if chain_candidates:
+                        combat_events.add("enemy:charge-chain")
             zone = enemy.spec.projectile_boom_zone
             if zone is not None and zone.duration > 0:
                 death_zones.append(

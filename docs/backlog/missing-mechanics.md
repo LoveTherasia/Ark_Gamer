@@ -263,11 +263,11 @@ python scripts/backlog.py render
     - [ ] replacedCount float32/banker rounding
     - [ ] timing 重算并保持窗口
 
-- [ ] **DATA-01 — 剩余 blackboard 长尾（419 unsupported / 866 条）**
+- [ ] **DATA-01 — 剩余 blackboard 长尾（412 unsupported / 850 条）**
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：supported 482 键/2976 条；partial 402 键/1661 条；unsupported 419 键/866 条；not_applicable 6 键/14 条。本轮新增：部署费用修正与撤退返还、Revive[Trigger] 复活、ProjectileBoomRange 落点燃烧区、ability_range_radius 射程扩展、attack@move_speed 命中减速、SkillTrigger/ForeverEnhance 周期叠层。damage 与 element 仍为 unsupported=0。剩余通用族约 392 键/1533 条，专属族约 429 键/994 条（启发式口径）。
+  - 当前状态：supported 491 键/3018 条；partial 400 键/1635 条；unsupported 412 键/850 条；not_applicable 6 键/14 条。本轮新增：Aura.max_damage_block_cnt 复活护盾、Charge 电能叠层与连锁跳跃攻击、attack@move_speed 覆盖率修正。damage 与 element 仍为 unsupported=0。剩余通用族约 386 键/1501 条，专属族约 426 键/984 条（启发式口径）。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告

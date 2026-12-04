@@ -626,6 +626,31 @@ def test_skill_record_splits_percent_and_flat_stats() -> None:
     assert flat.hp_pct == 0.0
 
 
+def test_enemy_charge_effect() -> None:
+    from ark_gamer.simulator.effects import enemy_charge_effect
+
+    charge = enemy_charge_effect(
+        {
+            "talents": {
+                "bb": {
+                    "Charge.max_stack_cnt": 5,
+                    "Charge.atk": 0.2,
+                    "Charge.attack@chain.atk_scale": 0.75,
+                    "Charge.attack@chain.max_target": 2,
+                    "Charge.attack@selector.stack_per_extra": 1,
+                }
+            }
+        }
+    )
+    assert charge is not None
+    assert charge.max_stacks == 5
+    assert charge.atk_per_stack == 0.2
+    assert charge.chain_scale == 0.75
+    assert charge.chain_targets == 2
+    assert charge.targets_per_stack == 1
+    assert enemy_charge_effect({"talents": {"bb": {"atk": 1}}}) is None
+
+
 def test_enemy_stack_effect() -> None:
     from ark_gamer.simulator.effects import enemy_stack_effect
 
@@ -713,6 +738,7 @@ def test_enemy_revive_effect() -> None:
                 "bb": {
                     "Revive[Trigger].prop_max_hp": 5,
                     "Revive[Trigger].interval": 10,
+                    "Aura.max_damage_block_cnt": 5,
                 }
             }
         }
@@ -720,6 +746,7 @@ def test_enemy_revive_effect() -> None:
     assert revive is not None
     assert revive.hits == 5
     assert revive.delay == 10
+    assert revive.shield_hits == 5
     assert enemy_revive_effect({"talents": {"bb": {"atk": 1}}}) is None
 
 

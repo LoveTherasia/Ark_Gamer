@@ -38,7 +38,6 @@ _PARTIAL = frozenset(
         "1.block_damage_max_times",
         "1.damage_atk_scale",
         "1.scale_attribute",
-        "Aura.max_damage_block_cnt",
         "Bleeding.attack@bleeding_damage",
         "ColdShield.max_stack_cnt",
         "CollideChar.atk_scale_collide",

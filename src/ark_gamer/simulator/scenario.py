@@ -613,6 +613,8 @@ class SimEnemyRevive(SchemaModel):
 
     hits: int = Field(default=0, ge=0)
     delay: float = Field(default=0.0, ge=0)
+    shield_hits: int = Field(default=0, ge=0)
+    shield_radius: float = Field(default=1.8, ge=0)
 
 
 class SimEnemyStack(SchemaModel):
@@ -622,6 +624,17 @@ class SimEnemyStack(SchemaModel):
     max_stacks: int = Field(default=1, ge=1)
     atk_add: float = 0.0
     speed_add: float = 0.0
+
+
+class SimEnemyCharge(SchemaModel):
+    """Per-attack charge stack with chained projectile jumps."""
+
+    max_stacks: int = Field(default=0, ge=0)
+    atk_per_stack: float = 0.0
+    chain_scale: float = Field(default=1.0, ge=0, le=1)
+    chain_targets: int = Field(default=0, ge=0)
+    targets_per_stack: int = Field(default=0, ge=0)
+    chain_radius: float = Field(default=1.5, ge=0)
 
 
 class SimEnemyConfinement(SchemaModel):
@@ -703,6 +716,7 @@ class SimEnemy(SchemaModel):
     confinement: SimEnemyConfinement | None = None
     revive: SimEnemyRevive | None = None
     stack: SimEnemyStack | None = None
+    charge: SimEnemyCharge | None = None
     projectile_boom_zone: SimEnemyDeathZone | None = None
     normal_hits: int = Field(default=1, ge=1)
     unblockable: bool = False

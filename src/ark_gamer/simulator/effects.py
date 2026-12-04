@@ -16,6 +16,7 @@ from .scenario import (
     SimDocBond,
     SimEffect,
     SimEnemyAura,
+    SimEnemyCharge,
     SimEnemyConfinement,
     SimEnemyDeathExplosion,
     SimEnemyDeathSpawn,
@@ -890,6 +891,32 @@ def enemy_normal_attack_profile(enemy_raw: dict[str, Any]) -> tuple[float, int]:
     return cycle, hits
 
 
+def enemy_charge_effect(enemy_raw: dict[str, Any]) -> SimEnemyCharge | None:
+    """Parse the ``Charge`` per-attack stack and chained projectile jumps."""
+
+    bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+    max_stacks = max(0, int(bb.get("Charge.max_stack_cnt") or 0))
+    if max_stacks <= 0:
+        return None
+    return SimEnemyCharge(
+        max_stacks=max_stacks,
+        atk_per_stack=float(bb.get("Charge.atk") or 0.0),
+        chain_scale=min(
+            1.0,
+            max(0.0, float(bb.get("Charge.attack@chain.atk_scale") or 1.0)),
+        ),
+        chain_targets=max(0, int(bb.get("Charge.attack@chain.max_target") or 0)),
+        targets_per_stack=max(
+            0,
+            int(
+                bb.get("Charge.attack@selector.stack_per_extra")
+                or bb.get("Charge.attack@selector.extra_per_stack")
+                or 0
+            ),
+        ),
+    )
+
+
 def enemy_stack_effect(enemy_raw: dict[str, Any]) -> SimEnemyStack | None:
     """Parse ``SkillTrigger`` periodic self-stacking plus ``ForeverEnhance``."""
 
@@ -945,7 +972,12 @@ def enemy_revive_effect(enemy_raw: dict[str, Any]) -> SimEnemyRevive | None:
     delay = max(0.0, float(bb.get("Revive[Trigger].interval") or 0.0))
     if hits == 0 and delay == 0:
         return None
-    return SimEnemyRevive(hits=hits, delay=delay)
+    return SimEnemyRevive(
+        hits=hits,
+        delay=delay,
+        shield_hits=max(0, int(bb.get("Aura.max_damage_block_cnt") or 0)),
+        shield_radius=max(0.0, float(bb.get("Aura.range_radius") or 1.8)),
+    )
 
 
 def enemy_confinement_effect(enemy_raw: dict[str, Any]) -> SimEnemyConfinement | None:

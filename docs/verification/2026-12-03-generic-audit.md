@@ -16,19 +16,19 @@
 ## 2. 当前分布
 
 ```text
-unsupported: 419 键 / 866 条
-  ├─ 通用约 155 键 / 340 条
-  └─ 专属约 264 键 / 526 条
+unsupported: 412 键 / 850 条
+  ├─ 通用约 151 键 / 334 条
+  └─ 专属约 261 键 / 516 条
 
-partial: 402 键 / 1661 条
-  ├─ 通用约 237 键 / 1193 条
+partial: 400 键 / 1635 条
+  ├─ 通用约 235 键 / 1167 条
   └─ 专属约 165 键 / 468 条
 ```
 
 因此剩余内容中：
 
-- **通用族约 392 键 / 1533 条**
-- **专属族约 429 键 / 994 条**
+- **通用族约 386 键 / 1501 条**
+- **专属族约 426 键 / 984 条**
 
 `partial` 里通用参数占比很高，主要是 `prob` / `interval` / `duration` /
 `cnt` / `hp_ratio` / `sp` / `range_radius` / `max_stack_cnt` 等被多个来源
@@ -76,6 +76,12 @@ partial: 402 键 / 1661 条
 - **技能范围/减速**
   - `ability_range_radius` / `attack@ability_range_radius`
   - `attack@move_speed`
+- **复活护盾**
+  - `Aura.max_damage_block_cnt`
+- **充能连锁**
+  - `Charge.max_stack_cnt` / `Charge.atk`
+  - `Charge.attack@chain.atk_scale` / `max_target`
+  - `Charge.attack@selector.stack_per_extra`
 - **敌人周期叠层**
   - `SkillTrigger.interval` / `max_stack_cnt`
   - `ForeverEnhance.atk_add` / `move_speed_add`
@@ -102,7 +108,7 @@ partial: 402 键 / 1661 条
 ## 5. 验证
 
 ```text
-pytest: 453 passed
+pytest: 454 passed
 ruff check: All checks passed
 ruff format --check: 210 files already formatted
 ```
