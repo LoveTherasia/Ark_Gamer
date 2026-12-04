@@ -16,19 +16,19 @@
 ## 2. 当前分布
 
 ```text
-unsupported: 430 键 / 948 条
-  ├─ 通用约 158 键 / 343 条
-  └─ 专属约 272 键 / 605 条
+unsupported: 419 键 / 866 条
+  ├─ 通用约 155 键 / 340 条
+  └─ 专属约 264 键 / 526 条
 
-partial: 405 键 / 1614 条
-  ├─ 通用约 240 键 / 1199 条
-  └─ 专属约 165 键 / 415 条
+partial: 402 键 / 1661 条
+  ├─ 通用约 237 键 / 1193 条
+  └─ 专属约 165 键 / 468 条
 ```
 
 因此剩余内容中：
 
-- **通用族约 398 键 / 1542 条**
-- **专属族约 437 键 / 1020 条**
+- **通用族约 392 键 / 1533 条**
+- **专属族约 429 键 / 994 条**
 
 `partial` 里通用参数占比很高，主要是 `prob` / `interval` / `duration` /
 `cnt` / `hp_ratio` / `sp` / `range_radius` / `max_stack_cnt` 等被多个来源
@@ -66,6 +66,19 @@ partial: 405 键 / 1614 条
   - `Boom.attack@times` / `@cooldown` / `@attack_cd`
 - **弹道生命周期**
   - `attack@projectile_turn_speed` / `projectile_life_time`
+- **费用修正**
+  - `cost` / `runtime_cost` / `extra_cost`
+  - `withdraw_cost_recover_ratio`
+- **敌人复活**
+  - `Revive[Trigger].prop_max_hp` / `interval`
+- **弹道落点区域**
+  - `ProjectileBoomRange.attack@projectile_range/life_time/value`
+- **技能范围/减速**
+  - `ability_range_radius` / `attack@ability_range_radius`
+  - `attack@move_speed`
+- **敌人周期叠层**
+  - `SkillTrigger.interval` / `max_stack_cnt`
+  - `ForeverEnhance.atk_add` / `move_speed_add`
 - **敌人首次攻击/爆头**
   - `FirstAttack.attack@first_atk_scale`
   - `shotbuff.attack@headshot_atk_scale`
@@ -89,7 +102,7 @@ partial: 405 键 / 1614 条
 ## 5. 验证
 
 ```text
-pytest: 448 passed
+pytest: 453 passed
 ruff check: All checks passed
 ruff format --check: 210 files already formatted
 ```

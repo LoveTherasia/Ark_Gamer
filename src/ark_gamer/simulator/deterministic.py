@@ -337,6 +337,13 @@ class _EnemyState:
     confinement_count: int = 0
     released_interval: float = 0.0
     hp_regen: float = 0.0
+    downed: bool = False
+    revive_hits_left: int = 0
+    revive_until: float = -1.0
+    revive_exhausted: bool = False
+    stack_count: int = 0
+    stack_next: float = -1.0
+    stack_atk_pct: float = 0.0
     damage_taken_mult: float = 1.0
     shields: list[_ShieldState] = field(default_factory=list)
     damage_reductions: list[tuple[float, frozenset[str], str, int, int]] = field(
@@ -1695,6 +1702,7 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
             spawn_at + frame_seconds(spec.camou_duration) if spec.camou_duration > 0 else -1.0
         ),
         aura_next=spawn_at if spec.aura is not None else 0.0,
+        stack_next=(spawn_at + spec.stack.interval if spec.stack is not None else -1.0),
         damage_taken_mult=max(0.0, damage_taken_mult),
         base_atk=spec.atk * atk_mult,
         base_defense=spec.defense * def_mult,
@@ -1920,6 +1928,10 @@ def _incoming_injury(
 
     if amount <= 0 or target.hp <= 0:
         return 0.0, 0.0
+    if isinstance(target, _EnemyState) and target.downed:
+        # Downed revive forms use one hit per damage event regardless of the
+        # rolled amount; force the hit to be lethal so ``kill`` counts it.
+        return target.hp, 0.0
     reduction = _reduction_share(target, damage_type, time_s)
     if reduction > 0:
         amount = max(0.0, amount * (1.0 - reduction))
@@ -1997,7 +2009,12 @@ def _enemy_attack_power(enemy: _EnemyState, time_s: float) -> float:
     confined = enemy.spec.confinement
     if confined is not None and confined.attacks > 0 and not enemy.confined:
         mult *= 1.0 + confined.liberty_atk
-    return enemy.atk * max(0.0, mult) * max(0.0, enemy.aura_atk_mult)
+    return (
+        enemy.atk
+        * max(0.0, mult)
+        * max(0.0, enemy.aura_atk_mult)
+        * max(0.0, 1.0 + enemy.stack_atk_pct)
+    )
 
 
 def _enemy_confinement_intervals(
@@ -2266,6 +2283,7 @@ def _revert_skill_stats(state: _OperatorState) -> None:
 
 def _operator_range(state: _OperatorState, time_s: float) -> list[GridPosition]:
     skill = state.skill
+    radius_bonus = 0.0
     if _skill_is_active(state, time_s) and skill is not None:
         if skill.range_grid:
             tiles = [
@@ -2290,8 +2308,31 @@ def _operator_range(state: _OperatorState, time_s: float) -> list[GridPosition]:
                 if tile.key() not in seen:
                     tiles.append(tile)
                     seen.add(tile.key())
-        return tiles
-    return state.spec.range_tiles
+        radius_bonus = skill.ability_range_radius
+    else:
+        tiles = list(state.spec.range_tiles)
+        for effect in state.spec.talents:
+            if effect.kind == "trait":
+                radius_bonus = max(
+                    radius_bonus,
+                    float(effect.bb.get("attack@ability_range_radius") or 0.0),
+                )
+    if radius_bonus > 0:
+        seen = {tile.key() for tile in tiles}
+        span = math.ceil(radius_bonus)
+        for d_row in range(-span, span + 1):
+            for d_col in range(-span, span + 1):
+                if math.hypot(d_row, d_col) > radius_bonus + 1e-9:
+                    continue
+                row = state.spec.position.row + d_row
+                col = state.spec.position.col + d_col
+                if row < 0 or col < 0:
+                    continue
+                tile = GridPosition(row=row, col=col)
+                if tile.key() not in seen:
+                    tiles.append(tile)
+                    seen.add(tile.key())
+    return tiles
 
 
 def _kit_talent(state: _OperatorState) -> Talent | None:
@@ -3324,9 +3365,38 @@ class DeterministicBattleSimulator:
             bus.emit("enemy_rebirth", enemy=enemy, key=new_spec.enemy_id)
             return True
 
-        def kill(enemy: _EnemyState) -> None:
+        def kill(enemy: _EnemyState) -> bool:
+            revive = enemy.spec.revive
+            if (
+                enemy in enemies
+                and revive is not None
+                and revive.hits > 0
+                and not enemy.revive_exhausted
+            ):
+                if not enemy.downed:
+                    enemy.downed = True
+                    enemy.revive_hits_left = max(1, revive.hits)
+                    enemy.revive_until = time_s_state[0] + frame_seconds(revive.delay)
+                    enemy.hp = 1.0
+                    enemy.shields.clear()
+                    enemy.unblockable_until = max(
+                        enemy.unblockable_until,
+                        enemy.revive_until,
+                    )
+                    enemy.stealth_until = max(enemy.stealth_until, enemy.revive_until)
+                    release(enemy)
+                    combat_events.add("enemy:revive-down")
+                    return False
+                enemy.revive_hits_left -= 1
+                if enemy.revive_hits_left > 0:
+                    enemy.hp = 1.0
+                    combat_events.add("enemy:revive-hit")
+                    return False
+                enemy.downed = False
+                enemy.revive_exhausted = True
+                combat_events.add("enemy:revive-exhausted")
             if enemy in enemies and apply_rebirth(enemy, time_s_state[0]):
-                return
+                return True
             if enemy in enemies and enemy.spec.death_explosion is not None:
                 explosion = enemy.spec.death_explosion
                 tile = _current_tile(enemy)
@@ -3446,6 +3516,7 @@ class DeterministicBattleSimulator:
                 enemies.remove(enemy)
                 removed_this_tick.append(("enemy", enemy))
             kills[enemy.spec.enemy_id] = kills.get(enemy.spec.enemy_id, 0) + 1
+            return True
 
         def remove_operator(operator: _OperatorState) -> None:
             if operator not in operators:
@@ -3576,7 +3647,11 @@ class DeterministicBattleSimulator:
                 operators.remove(state)
                 removed_this_tick.append(("operator", state))
             retreated[operator_id] = state
-            refund = max(0.0, state.spec.deploy_cost * scenario.retreat_refund_ratio)
+            refund = max(
+                0.0,
+                state.spec.deploy_cost
+                * max(scenario.retreat_refund_ratio, state.spec.withdraw_refund_ratio),
+            )
             applied = min(refund, max(0.0, scenario.dp_max - dp))
             dp += applied
             dp_refunded += applied
@@ -5265,8 +5340,7 @@ class DeterministicBattleSimulator:
                 amount=applied,
                 damage_type=damage_type,
             )
-            if target.hp <= 1e-9 and target in enemies:
-                kill(target)
+            if target.hp <= 1e-9 and target in enemies and kill(target):
                 bus.emit("kill", source=source, target=target)
                 if source is not None:
                     record_token_kill(source)
@@ -5525,10 +5599,10 @@ class DeterministicBattleSimulator:
                         source,
                     )
             if target.hp <= 1e-9:
-                kill(target)
-                bus.emit("kill", source=source, target=target)
-                record_token_kill(source)
-                after_kill(source, target, time_s)
+                if kill(target):
+                    bus.emit("kill", source=source, target=target)
+                    record_token_kill(source)
+                    after_kill(source, target, time_s)
             else:
                 if projectile.active and projectile.skill_kit is not None:
                     for status in projectile.skill_kit.on_hit:
@@ -5974,6 +6048,19 @@ class DeterministicBattleSimulator:
             target.hp -= hp_damage
             record_operator_damage_taken(target, hp_damage)
             record_enemy_damage(enemy, hp_damage)
+            zone = enemy.spec.projectile_boom_zone
+            if zone is not None and zone.duration > 0:
+                death_zones.append(
+                    (
+                        enemy,
+                        target.spec.position.row,
+                        target.spec.position.col,
+                        time_s + frame_seconds(zone.duration),
+                        time_s,
+                        zone,
+                    )
+                )
+                combat_events.add("enemy:projectile-boom-zone")
             if headshot_triggered:
                 if enemy.headshot_disarm > 0:
                     target.disarm_until = max(
@@ -6292,6 +6379,27 @@ class DeterministicBattleSimulator:
                     enemy.dot_source = None
                 if enemy.hp_regen > 0 and enemy.hp > 0:
                     enemy.hp = min(enemy.max_hp, enemy.hp + enemy.hp_regen * dt)
+                if enemy.downed and time_s + 1e-9 >= enemy.revive_until:
+                    enemy.downed = False
+                    enemy.revive_until = -1.0
+                    enemy.hp = enemy.max_hp
+                    combat_events.add("enemy:revive")
+                stack = enemy.spec.stack
+                if stack is not None and enemy.stack_count < stack.max_stacks:
+                    guard = 0
+                    while (
+                        enemy.stack_next >= 0
+                        and time_s + 1e-9 >= enemy.stack_next
+                        and enemy.stack_count < stack.max_stacks
+                        and guard < 8
+                    ):
+                        guard += 1
+                        enemy.stack_count += 1
+                        enemy.stack_atk_pct += stack.atk_add
+                        enemy.speed += stack.speed_add
+                        enemy.stack_next = round(enemy.stack_next + stack.interval, 10)
+                    if guard:
+                        combat_events.add("enemy:stack")
             for enemy in list(enemies):
                 enemy_aura = enemy.spec.aura
                 if enemy_aura is None or enemy.hp <= 0:
@@ -7848,10 +7956,10 @@ class DeterministicBattleSimulator:
                                     operator,
                                 )
                             if target.hp <= 1e-9:
-                                kill(target)
-                                bus.emit("kill", source=operator, target=target)
-                                record_token_kill(operator)
-                                after_kill(operator, target, time_s)
+                                if kill(target):
+                                    bus.emit("kill", source=operator, target=target)
+                                    record_token_kill(operator)
+                                    after_kill(operator, target, time_s)
                             elif active and skill is not None:
                                 if (
                                     (skill.stun_duration > 0 or skill.stun_main_duration > 0)
@@ -8144,8 +8252,7 @@ class DeterministicBattleSimulator:
                                 amount=applied,
                                 damage_type=damage_type,
                             )
-                            if other.hp <= 1e-9:
-                                kill(other)
+                            if other.hp <= 1e-9 and kill(other):
                                 bus.emit("kill", source=operator, target=other)
                                 record_token_kill(operator)
                                 after_kill(operator, other, time_s)

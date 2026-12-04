@@ -1,6 +1,5 @@
 ﻿status,key,count,sources
 unsupported,value,57,band;chess.skill;chess.talent;chess.trait;enemy.skill;item
-unsupported,cost,54,chess.skill;chess.talent;chess.trait
 unsupported,at_root,11,item
 unsupported,attack@interval,8,chess.skill
 unsupported,attack@move_speed,8,chess.skill
@@ -10,14 +9,10 @@ unsupported,not_combat,8,chess.skill;chess.talent
 unsupported,delay,7,chess.talent;enemy.skill
 unsupported,dist,7,chess.skill;chess.trait;enemy.skill
 unsupported,hit_duration,7,chess.skill;enemy.skill
-unsupported,ability_range_radius,6,chess.skill
 unsupported,cooldown,6,chess.skill;chess.talent;enemy.skill
 unsupported,skill_max_trigger_time,6,chess.skill
 unsupported,dot_duration,5,bond;chess.talent;enemy.skill
 unsupported,mode,5,chess.skill;enemy.skill
-unsupported,runtime_cost,5,chess.talent
-unsupported,Revive[Trigger].prop_max_hp,4,enemy.talent
-unsupported,attack@ability_range_radius,4,chess.trait
 unsupported,attack@chain.extra_value,4,chess.skill
 unsupported,attack@fly_duration,4,chess.skill
 unsupported,attack@fly_end_duration,4,chess.skill
@@ -49,7 +44,6 @@ unsupported,option_count,3,item
 unsupported,sp_ratio,3,bond;chess.talent
 unsupported,undeadable_duration,3,item
 unsupported,weak[limit],3,bond;chess.skill
-unsupported,withdraw_cost_recover_ratio,3,chess.talent;chess.trait
 unsupported,0.,2,enemy.talent
 unsupported,0.cnt,2,enemy.talent
 unsupported,0.offset_bound,2,enemy.talent
@@ -160,7 +154,6 @@ unsupported,ex_add_count,2,chess.talent
 unsupported,ex_interval,2,item
 unsupported,ex_max_hp,2,item
 unsupported,extra_cnt,2,chess.skill
-unsupported,extra_cost,2,chess.talent
 unsupported,extra_skill_time,2,enemy.skill
 unsupported,fake.b,2,chess.skill
 unsupported,fake_cost,2,chess.skill
@@ -318,8 +311,6 @@ unsupported,Passive.magic_max_count,1,enemy.talent
 unsupported,Passive.phy_max_count,1,enemy.talent
 unsupported,Passive2.base_attack_time,1,enemy.talent
 unsupported,Passive2.invincible_time,1,enemy.talent
-unsupported,ProjectileBoomRange.attack@projectile_range,1,enemy.talent
-unsupported,ProjectileBoomRange.attack@value,1,enemy.talent
 unsupported,ProtectionTime.protection_duration,1,enemy.talent
 unsupported,ReturnToDust.life_value,1,enemy.talent
 unsupported,ReturnToDust.max_stack_cnt,1,enemy.talent
@@ -331,7 +322,6 @@ unsupported,Rush.mhboar_t[trigger].trig_cnt,1,enemy.talent
 unsupported,Rush.mhboar_t_predelay.predelay,1,enemy.talent
 unsupported,Shield.max_stack_cnt,1,enemy.talent
 unsupported,Shield.min_stack_cnt,1,enemy.talent
-unsupported,SkillTrigger.max_stack_cnt,1,enemy.talent
 unsupported,StateController.cnt,1,enemy.talent
 unsupported,StateController.delay,1,enemy.talent
 unsupported,Summon.attack@hit_times,1,enemy.talent
@@ -406,7 +396,6 @@ unsupported,maxhp,1,enemy.skill
 unsupported,maxweight,1,band
 unsupported,mingold,1,band
 unsupported,minweight,1,band
-unsupported,move_speed_add,1,enemy.skill
 unsupported,no_attack_duration,1,bond
 unsupported,pow.time,1,enemy.talent
 unsupported,prob_base,1,bond
@@ -435,6 +424,7 @@ partial,duration,89,chess.skill;chess.talent;chess.trait;enemy.skill;item
 partial,cnt,86,band;chess.skill;chess.talent;chess.trait;enemy.skill
 partial,hp_ratio,77,chess.skill;chess.talent;chess.trait;enemy.skill;item
 partial,count,55,band;bond;item
+partial,cost,54,chess.skill;chess.talent;chess.trait
 partial,max_stack_cnt,51,band;chess.skill;chess.talent;chess.trait;item
 partial,ep_damage_ratio,41,chess.skill;chess.talent;chess.trait;enemy.skill
 partial,sp,37,bond;chess.skill;chess.talent;chess.trait;enemy.skill;item
@@ -467,7 +457,6 @@ partial,aura.ep_damage_ratio,5,enemy.talent
 partial,coin,5,band
 partial,min,5,band;item
 partial,projectile_life_time,5,chess.skill;enemy.skill
-partial,Revive[Trigger].interval,4,enemy.talent
 partial,atk_scale_m,4,chess.trait
 partial,atk_scale_s1,4,chess.skill
 partial,atk_step,4,chess.skill;enemy.skill
@@ -747,7 +736,6 @@ partial,Passive.interval,1,enemy.talent
 partial,Passive.range_radius,1,enemy.talent
 partial,Passive.sp,1,enemy.talent
 partial,Poison.attack@duration,1,enemy.talent
-partial,ProjectileBoomRange.attack@projectile_life_time,1,enemy.talent
 partial,Reborn.hp_ratio,1,enemy.talent
 partial,ReturnToDust.range_radius,1,enemy.talent
 partial,RotateDamage.attack@range_radius,1,enemy.talent
@@ -756,7 +744,6 @@ partial,Rush.enemy_mmstck_t[trigger].interval,1,enemy.talent
 partial,Rush.mhboar_t[trigger].interval,1,enemy.talent
 partial,Shield.block_damage_cnt,1,enemy.talent
 partial,Shield.max_block_damage_cnt,1,enemy.talent
-partial,SkillTrigger.interval,1,enemy.talent
 partial,Stun.duration,1,enemy.talent
 partial,Summon.duration,1,enemy.talent
 partial,SwitchMode.interval,1,enemy.talent
@@ -770,7 +757,6 @@ partial,aoe.ep_damage_ratio,1,enemy.talent
 partial,atk_1,1,band
 partial,atk_2,1,band
 partial,atk_3,1,band
-partial,atk_add,1,enemy.skill
 partial,atk_per_cnt,1,band
 partial,atk_per_hammer,1,item
 partial,atk_scale_per_stack,1,bond

@@ -23,9 +23,13 @@ from .effects import (
     enemy_death_effects,
     enemy_normal_attack_profile,
     enemy_normal_element,
+    enemy_projectile_boom_effect,
+    enemy_revive_effect,
     enemy_skills,
+    enemy_stack_effect,
     enemy_talent_effects,
     kjerag_giant_spawn,
+    operator_cost_modifiers,
     sargon_bond_spec,
     select_skill,
     talent_effects,
@@ -155,6 +159,7 @@ def make_operator(
         else []
     )
     start_tokens = build_start_tokens(data.tokens, raw) if apply_effects else []
+    cost_delta, refund_ratio = operator_cost_modifiers(raw) if apply_effects else (0.0, 0.0)
     return SimOperator(
         operator_id=chess_id,
         char_id=char_id,
@@ -165,7 +170,8 @@ def make_operator(
         res=float(stats.get("res") or 0),
         block=int(stats.get("blockCnt") or 0),
         attack_interval=float(stats.get("bat") or 1),
-        deploy_cost=float(stats.get("cost") or 0),
+        deploy_cost=max(0.0, float(stats.get("cost") or 0) + cost_delta),
+        withdraw_refund_ratio=refund_ratio,
         redeploy_multiplier=1.0,
         sub_profession=sub_profession,
         target_priority=profile.target_priority,
@@ -408,6 +414,9 @@ def build_wave_scenario(
                 aura=enemy_aura_effect(raw),
                 token_only=bool(raw.get("tokenOnly")),
                 confinement=enemy_confinement_effect(raw),
+                revive=enemy_revive_effect(raw),
+                stack=enemy_stack_effect(raw),
+                projectile_boom_zone=enemy_projectile_boom_effect(raw),
                 death_explosion=death_explosion,
                 death_zone=death_zone,
                 death_spawns=death_spawns,
@@ -473,6 +482,9 @@ def build_wave_scenario(
                 aura=enemy_aura_effect(raw),
                 token_only=bool(raw.get("tokenOnly")),
                 confinement=enemy_confinement_effect(raw),
+                revive=enemy_revive_effect(raw),
+                stack=enemy_stack_effect(raw),
+                projectile_boom_zone=enemy_projectile_boom_effect(raw),
                 death_explosion=explosion,
                 death_zone=zone,
                 death_spawns=spawns,

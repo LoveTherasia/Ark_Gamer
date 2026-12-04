@@ -20,7 +20,9 @@ from .scenario import (
     SimEnemyDeathExplosion,
     SimEnemyDeathSpawn,
     SimEnemyDeathZone,
+    SimEnemyRevive,
     SimEnemySkill,
+    SimEnemyStack,
     SimSargonBond,
     SimSkill,
     SimTokenSpawn,
@@ -191,6 +193,11 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     sleep = _lookup(bb, "sleep", attack_first=True)
     fear = _lookup(bb, "fear", attack_first=True)
     slow = _lookup(bb, "sluggish", attack_first=True)
+    slow_mult = 0.2
+    move_speed_delta = float(bb.get("attack@move_speed") or 0.0)
+    if move_speed_delta < 0:
+        slow = max(slow or 0.0, 1.0)
+        slow_mult = max(0.01, min(1.0, 1.0 + move_speed_delta))
     cold = _lookup(bb, "cold", attack_first=True)
     levitate = _lookup(bb, "levitate", attack_first=True)
     silence = _lookup(bb, "silence", attack_first=True)
@@ -273,6 +280,7 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         float(bb.get("attack@projectile_turn_speed") or 0.0),
     )
     projectile_life_time = max(0.0, float(bb.get("projectile_life_time") or 0.0))
+    ability_range_radius = max(0.0, float(bb.get("ability_range_radius") or 0.0))
     enemy_projectile_scale = max(
         0.0,
         float(bb.get("projectile_move_scale") or 1.0),
@@ -396,6 +404,7 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         projectile_speed=projectile_speed,
         projectile_turn_speed=projectile_turn_speed,
         projectile_life_time=projectile_life_time,
+        ability_range_radius=ability_range_radius,
         enemy_projectile_scale=enemy_projectile_scale,
         element_heal_ratio=element_heal_ratio,
         element_heal_scale=element_heal_scale,
@@ -436,7 +445,7 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         sleep_duration=max(0.0, float(sleep or 0)),
         fear_duration=max(0.0, float(fear or 0)),
         slow_duration=max(0.0, float(slow or 0)),
-        slow_mult=0.2,
+        slow_mult=slow_mult,
         cold_duration=max(0.0, float(cold or 0)),
         levitate_duration=max(0.0, float(levitate or 0)),
         silence_duration=max(0.0, float(silence or 0)),
@@ -521,6 +530,29 @@ def talent_effects(chess_raw: dict[str, Any]) -> list[SimEffect]:
             )
         )
     return effects
+
+
+def operator_cost_modifiers(chess_raw: dict[str, Any]) -> tuple[float, float]:
+    """Return ``(deploy_cost_delta, withdraw_refund_ratio)`` from talents."""
+
+    delta = 0.0
+    refund = 0.0
+    for talent in chess_raw.get("talents") or []:
+        if not isinstance(talent, dict):
+            continue
+        bb = _numeric_bb(talent.get("bb"))
+        delta += float(bb.get("cost") or 0.0)
+        delta += float(bb.get("runtime_cost") or 0.0)
+        delta += float(bb.get("extra_cost") or 0.0)
+        refund = max(refund, float(bb.get("withdraw_cost_recover_ratio") or 0.0))
+    trait = chess_raw.get("trait")
+    if isinstance(trait, dict):
+        bb = _numeric_bb(trait.get("bb"))
+        delta += float(bb.get("cost") or 0.0)
+        delta += float(bb.get("runtime_cost") or 0.0)
+        delta += float(bb.get("extra_cost") or 0.0)
+        refund = max(refund, float(bb.get("withdraw_cost_recover_ratio") or 0.0))
+    return delta, min(1.0, max(0.0, refund))
 
 
 def equipment_effect(item_raw: dict[str, Any]) -> SimEffect | None:
@@ -856,6 +888,64 @@ def enemy_normal_attack_profile(enemy_raw: dict[str, Any]) -> tuple[float, int]:
         float(bb.get("Boom.attack@attack_cd") or 0.0),
     )
     return cycle, hits
+
+
+def enemy_stack_effect(enemy_raw: dict[str, Any]) -> SimEnemyStack | None:
+    """Parse ``SkillTrigger`` periodic self-stacking plus ``ForeverEnhance``."""
+
+    bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+    interval = max(0.0, float(bb.get("SkillTrigger.interval") or 0.0))
+    max_stacks = max(0, int(bb.get("SkillTrigger.max_stack_cnt") or 0))
+    if interval <= 0 or max_stacks <= 0:
+        return None
+    atk_add = 0.0
+    speed_add = 0.0
+    for skill in enemy_raw.get("skills") or []:
+        if not isinstance(skill, dict):
+            continue
+        if str(skill.get("prefabKey") or "") != "ForeverEnhance":
+            continue
+        skill_bb = _numeric_bb(skill.get("bb"))
+        atk_add = float(skill_bb.get("atk_add") or 0.0)
+        speed_add = float(skill_bb.get("move_speed_add") or 0.0)
+        break
+    return SimEnemyStack(
+        interval=interval,
+        max_stacks=max_stacks,
+        atk_add=atk_add,
+        speed_add=speed_add,
+    )
+
+
+def enemy_projectile_boom_effect(enemy_raw: dict[str, Any]) -> SimEnemyDeathZone | None:
+    """Parse ``ProjectileBoomRange`` as a lingering burn zone on hit."""
+
+    bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+    damage = max(0.0, float(bb.get("ProjectileBoomRange.attack@value") or 0.0))
+    if damage <= 0:
+        return None
+    return SimEnemyDeathZone(
+        radius=max(0.0, float(bb.get("ProjectileBoomRange.attack@projectile_range") or 1.0)),
+        duration=max(
+            0.0,
+            float(bb.get("ProjectileBoomRange.attack@projectile_life_time") or 0.0),
+        ),
+        interval=1.0,
+        damage_low=damage,
+        damage_high=damage,
+        damage_type="arts",
+    )
+
+
+def enemy_revive_effect(enemy_raw: dict[str, Any]) -> SimEnemyRevive | None:
+    """Parse ``Revive[Trigger]`` downed/revive state."""
+
+    bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+    hits = max(0, int(bb.get("Revive[Trigger].prop_max_hp") or 0))
+    delay = max(0.0, float(bb.get("Revive[Trigger].interval") or 0.0))
+    if hits == 0 and delay == 0:
+        return None
+    return SimEnemyRevive(hits=hits, delay=delay)
 
 
 def enemy_confinement_effect(enemy_raw: dict[str, Any]) -> SimEnemyConfinement | None:

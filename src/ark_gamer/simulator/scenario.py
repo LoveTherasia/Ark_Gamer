@@ -83,6 +83,7 @@ class SimSkill(SchemaModel):
     projectile_speed: float = Field(default=0.0, ge=0)
     projectile_turn_speed: float = Field(default=0.0, ge=0)
     projectile_life_time: float = Field(default=0.0, ge=0)
+    ability_range_radius: float = Field(default=0.0, ge=0)
     enemy_projectile_scale: float = Field(default=1.0, ge=0)
     element_heal_ratio: float = Field(default=0.0, ge=0)
     element_heal_scale: float = Field(default=1.0, ge=0)
@@ -462,6 +463,7 @@ class SimOperator(SchemaModel):
     block: int = Field(default=0, ge=0)
     attack_interval: float = Field(default=1.0, gt=0)
     deploy_cost: float = Field(default=0.0, ge=0)
+    withdraw_refund_ratio: float = Field(default=0.0, ge=0, le=1)
     redeploy_multiplier: float = Field(default=1.0, gt=0)
     taunt: int = Field(default=0, ge=0)
     aggro_seq: int = Field(default=0, ge=0)
@@ -606,6 +608,22 @@ class SimEnemyDeathZone(SchemaModel):
     damage_type: str = "true"
 
 
+class SimEnemyRevive(SchemaModel):
+    """Delayed self-revive with a temporary multi-hit downed state."""
+
+    hits: int = Field(default=0, ge=0)
+    delay: float = Field(default=0.0, ge=0)
+
+
+class SimEnemyStack(SchemaModel):
+    """Periodic self-stack (``SkillTrigger`` / ``ForeverEnhance``)."""
+
+    interval: float = Field(default=0.0, gt=0)
+    max_stacks: int = Field(default=1, ge=1)
+    atk_add: float = 0.0
+    speed_add: float = 0.0
+
+
 class SimEnemyConfinement(SchemaModel):
     """Initial confinement state that flips after N attacks.
 
@@ -683,6 +701,9 @@ class SimEnemy(SchemaModel):
     blocker_block_bonus_max: int = Field(default=0, ge=0)
     token_only: bool = False
     confinement: SimEnemyConfinement | None = None
+    revive: SimEnemyRevive | None = None
+    stack: SimEnemyStack | None = None
+    projectile_boom_zone: SimEnemyDeathZone | None = None
     normal_hits: int = Field(default=1, ge=1)
     unblockable: bool = False
     untargetable: bool = False

@@ -626,6 +626,119 @@ def test_skill_record_splits_percent_and_flat_stats() -> None:
     assert flat.hp_pct == 0.0
 
 
+def test_enemy_stack_effect() -> None:
+    from ark_gamer.simulator.effects import enemy_stack_effect
+
+    stack = enemy_stack_effect(
+        {
+            "talents": {
+                "bb": {
+                    "SkillTrigger.interval": 6,
+                    "SkillTrigger.max_stack_cnt": 10,
+                }
+            },
+            "skills": [
+                {
+                    "prefabKey": "ForeverEnhance",
+                    "bb": {"move_speed_add": 0.2, "atk_add": 0.2},
+                }
+            ],
+        }
+    )
+    assert stack is not None
+    assert stack.interval == 6
+    assert stack.max_stacks == 10
+    assert stack.atk_add == 0.2
+    assert stack.speed_add == 0.2
+    assert enemy_stack_effect({"talents": {"bb": {"atk": 1}}}) is None
+
+
+def test_skill_move_speed_slow() -> None:
+    from ark_gamer.simulator.effects import skill_from_record
+
+    skill = skill_from_record(
+        {
+            "skillId": "slow",
+            "name": "阻滞",
+            "skillType": "MANUAL",
+            "duration": 10,
+            "bb": {"attack@move_speed": -0.3},
+        }
+    )
+    assert skill.slow_duration == 1.0
+    assert abs(skill.slow_mult - 0.7) < 1e-9
+
+
+def test_projectile_boom_and_ability_range_parsing() -> None:
+    from ark_gamer.simulator.effects import (
+        enemy_projectile_boom_effect,
+        skill_from_record,
+    )
+
+    zone = enemy_projectile_boom_effect(
+        {
+            "talents": {
+                "bb": {
+                    "ProjectileBoomRange.attack@projectile_range": 1.5,
+                    "ProjectileBoomRange.attack@projectile_life_time": 3,
+                    "ProjectileBoomRange.attack@value": 150,
+                }
+            }
+        }
+    )
+    assert zone is not None
+    assert zone.radius == 1.5
+    assert zone.duration == 3
+    assert zone.damage_low == 150
+    assert zone.damage_type == "arts"
+
+    skill = skill_from_record(
+        {
+            "skillId": "skill",
+            "name": "test",
+            "skillType": "MANUAL",
+            "duration": 10,
+            "bb": {"ability_range_radius": 2},
+        }
+    )
+    assert skill.ability_range_radius == 2
+
+
+def test_enemy_revive_effect() -> None:
+    from ark_gamer.simulator.effects import enemy_revive_effect
+
+    revive = enemy_revive_effect(
+        {
+            "talents": {
+                "bb": {
+                    "Revive[Trigger].prop_max_hp": 5,
+                    "Revive[Trigger].interval": 10,
+                }
+            }
+        }
+    )
+    assert revive is not None
+    assert revive.hits == 5
+    assert revive.delay == 10
+    assert enemy_revive_effect({"talents": {"bb": {"atk": 1}}}) is None
+
+
+def test_operator_cost_modifiers() -> None:
+    from ark_gamer.simulator.effects import operator_cost_modifiers
+
+    delta, refund = operator_cost_modifiers(
+        {
+            "talents": [
+                {"bb": {"runtime_cost": -3, "cost": -1}},
+                {"bb": {"withdraw_cost_recover_ratio": 1}},
+            ],
+            "trait": {"bb": {"extra_cost": -2}},
+        }
+    )
+    assert delta == -6
+    assert refund == 1
+
+
 def test_boom_cycle_hits_and_death_heal() -> None:
     from ark_gamer.simulator.effects import (
         enemy_death_effects,

@@ -26,10 +26,14 @@ from .effects import (
     enemy_death_effects,
     enemy_normal_attack_profile,
     enemy_normal_element,
+    enemy_projectile_boom_effect,
+    enemy_revive_effect,
     enemy_skills,
+    enemy_stack_effect,
     enemy_talent_effects,
     equipment_effect,
     kjerag_giant_spawn,
+    operator_cost_modifiers,
     sargon_bond_spec,
     select_skill,
     talent_effects,
@@ -307,6 +311,9 @@ def build_scenario_from_observation(
             else []
         )
         start_tokens = build_start_tokens(tokens_data, chess_record) if apply_effects else []
+        cost_delta, refund_ratio = (
+            operator_cost_modifiers(chess_record) if apply_effects else (0.0, 0.0)
+        )
         operators.append(
             SimOperator(
                 uid=piece.get("uid"),
@@ -321,7 +328,11 @@ def build_scenario_from_observation(
                 element_res=float(piece.get("element_res") or stats.get("elementDmgRes") or 0),
                 block=int(piece.get("block") or stats.get("blockCnt") or 0),
                 attack_interval=float(stats.get("bat") or 1.0),
-                deploy_cost=float(piece.get("cost") or stats.get("cost") or 0),
+                deploy_cost=max(
+                    0.0,
+                    float(piece.get("cost") or stats.get("cost") or 0) + cost_delta,
+                ),
+                withdraw_refund_ratio=refund_ratio,
                 redeploy_multiplier=1.0,
                 aggro_seq=int(piece.get("aggro_seq") or piece.get("deploy_seq") or board_index),
                 sub_profession=sub_profession,
@@ -614,6 +625,9 @@ def build_scenario_from_observation(
                 aura=enemy_aura_effect(enemy_record),
                 token_only=bool(enemy_record.get("tokenOnly")),
                 confinement=enemy_confinement_effect(enemy_record),
+                revive=enemy_revive_effect(enemy_record),
+                stack=enemy_stack_effect(enemy_record),
+                projectile_boom_zone=enemy_projectile_boom_effect(enemy_record),
                 death_explosion=death_explosion,
                 death_zone=death_zone,
                 death_spawns=death_spawns,
@@ -676,6 +690,9 @@ def build_scenario_from_observation(
                 aura=enemy_aura_effect(record),
                 token_only=bool(record.get("tokenOnly")),
                 confinement=enemy_confinement_effect(record),
+                revive=enemy_revive_effect(record),
+                stack=enemy_stack_effect(record),
+                projectile_boom_zone=enemy_projectile_boom_effect(record),
                 death_explosion=explosion,
                 death_zone=zone,
                 death_spawns=spawns,

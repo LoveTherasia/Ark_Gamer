@@ -39,6 +39,7 @@ SUPPORTED_OPERATOR_KEYS = {
     "magic_resistance",
     "attack_speed",
     "base_attack_time",
+    "ability_range_radius",
     "block",
     "block_cnt",
     "damage_scale",
@@ -208,6 +209,8 @@ SUPPORTED_ENEMY_KEYS = {
     "headshot_sp",
     "bleeding_damage",
     "bleeding_duration",
+    "atk_add",
+    "move_speed_add",
 }
 
 PARTIAL_ENEMY_KEYS = {
@@ -314,10 +317,26 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 add("chess.skill", key, value, _classify_operator)
         for talent in chess.get("talents") or []:
             for key, value in _numeric_entries(talent.get("bb")):
-                add("chess.talent", key, value, _classify_operator)
+                if key in {
+                    "cost",
+                    "runtime_cost",
+                    "extra_cost",
+                    "withdraw_cost_recover_ratio",
+                }:
+                    add("chess.talent", key, value, _classify_operator, "supported")
+                else:
+                    add("chess.talent", key, value, _classify_operator)
         trait = chess.get("trait") or {}
         for key, value in _numeric_entries(trait.get("bb")):
-            add("chess.trait", key, value, _classify_operator)
+            if key in {
+                "cost",
+                "runtime_cost",
+                "extra_cost",
+                "withdraw_cost_recover_ratio",
+            }:
+                add("chess.trait", key, value, _classify_operator, "supported")
+            else:
+                add("chess.trait", key, value, _classify_operator)
 
     for item in data.items.values():
         if not isinstance(item, dict):
@@ -420,6 +439,13 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 "liberty.magic_resistance",
                 "liberty.hp_recovery_per_sec",
                 "liberty.def_penetrate",
+                "Revive[Trigger].prop_max_hp",
+                "Revive[Trigger].interval",
+                "SkillTrigger.interval",
+                "SkillTrigger.max_stack_cnt",
+                "ProjectileBoomRange.attack@projectile_range",
+                "ProjectileBoomRange.attack@projectile_life_time",
+                "ProjectileBoomRange.attack@value",
                 "Boom.heal_scale",
                 "Boom.projectile_range",
                 "Boom.attack@cooldown",
