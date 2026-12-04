@@ -57,8 +57,29 @@ _NOT_APPLICABLE = frozenset(
         # implemented as the enemy's block weight.
         "BlockMcreep.range_radius",
         "BlockMcreep.range_radius_add",
+        # WP11 display/animation/trigger-helper fields.  Each key is listed
+        # individually; ``trigger``/``show``/``fx`` prefixes are not blanket
+        # not-applicable because sibling keys in the same records are real
+        # mechanics (see the note below the set).
+        # The enemy ``Show`` prefab's presentation cadence, not a combat tick.
+        "ShowTrigger.interval",
+        # Client VFX anchor positions bound to the skill animation.
+        "pianst_s_2_fxbound_1",
+        "pianst_s_2_fxbound_2",
+        # Client readout of the AoE target cap; combat uses the sibling
+        # ``max_target`` value.
+        "show_max_target",
     }
 )
+
+# WP11 review note: the remaining keys from that work package are real
+# mechanics and intentionally stay unsupported/partial -- ``skill_max_trigger_time``,
+# ``max_trigger_cnt``, ``attack_trigger_cnt``, ``interval_projectile_trigger``,
+# ``mlyss_s_3[token_melee_trigger].interval``, ``trigger_damage_count``,
+# ``Rush.*[trigger].interval/trig_cnt``, ``RopeTriggerAbility.*`` and the
+# spawn-stat keys ``born_hp_ratio`` / ``atk_when_born`` /
+# ``base_max_atk_when_born`` / ``max_atk_when_born_per_stack``.  Never promote
+# them to not-applicable through a prefix rule.
 
 _PARTIAL = frozenset(
     {

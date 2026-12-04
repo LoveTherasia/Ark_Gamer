@@ -338,6 +338,128 @@ def test_presentation_and_duplicate_fields_are_triaged_explicitly(tmp_path: Path
     assert keys["fake_cost"]["status"] == "not_applicable"
 
 
+def test_wp11_display_keys_are_not_applicable(tmp_path: Path) -> None:
+    from ark_gamer.simulator.effect_triage import effect_triage
+
+    display_keys = (
+        "ShowTrigger.interval",
+        "pianst_s_2_fxbound_1",
+        "pianst_s_2_fxbound_2",
+        "show_max_target",
+    )
+    for key in display_keys:
+        assert effect_triage(key) == "not_applicable", key
+
+    data_dir = _minimal_data(tmp_path)
+    _write(
+        data_dir / "chess.json",
+        {
+            "chess_display": {
+                "skills": [
+                    {
+                        "bb": {
+                            "pianst_s_2_fxbound_1": 3,
+                            "pianst_s_2_fxbound_2": 7,
+                            "show_max_target": 3,
+                        }
+                    }
+                ]
+            }
+        },
+    )
+    _write(
+        data_dir / "enemies.json",
+        {
+            "enemy_display": {
+                "talents": {"bb": {"ShowTrigger.interval": 30}},
+                "skills": [],
+            }
+        },
+    )
+
+    report = effect_coverage(data_dir)
+    keys = {row["key"]: row for row in report["keys"]}
+    for key in display_keys:
+        assert keys[key]["status"] == "not_applicable", key
+
+
+def test_wp11_trigger_and_spawn_keys_are_not_display_only(tmp_path: Path) -> None:
+    from ark_gamer.simulator.effect_triage import effect_triage
+
+    mechanics = (
+        "skill_max_trigger_time",
+        "max_trigger_cnt",
+        "attack_trigger_cnt",
+        "interval_projectile_trigger",
+        "mlyss_s_3[token_melee_trigger].interval",
+        "trigger_damage_count",
+        "Rush.enemy_mmstck_t[trigger].interval",
+        "Rush.enemy_mmstck_t[trigger].trig_cnt",
+        "rush.dlancer_t[trigger].interval",
+        "rush.dlancer_t[trigger].trig_cnt",
+        "RopeTriggerAbility.stun_duration",
+        "RopeTriggerAbility.stun_cd",
+        "RopeTriggerAbility.aoe_scale",
+        "born_hp_ratio",
+        "atk_when_born",
+        "base_max_atk_when_born",
+        "max_atk_when_born_per_stack",
+    )
+    for key in mechanics:
+        assert effect_triage(key) is None, key
+
+    data_dir = _minimal_data(tmp_path)
+    _write(
+        data_dir / "chess.json",
+        {
+            "chess_mechanics": {
+                "skills": [
+                    {
+                        "bb": {
+                            "skill_max_trigger_time": 2,
+                            "max_trigger_cnt": 6,
+                            "attack_trigger_cnt": 9,
+                            "interval_projectile_trigger": 1.5,
+                        }
+                    }
+                ],
+                "talents": [{"bb": {"born_hp_ratio": 0.55}}],
+            }
+        },
+    )
+    _write(
+        data_dir / "enemies.json",
+        {
+            "enemy_mechanics": {
+                "talents": {
+                    "bb": {
+                        "Rush.enemy_mmstck_t[trigger].interval": 0.5,
+                        "Rush.enemy_mmstck_t[trigger].trig_cnt": 25,
+                        "RopeTriggerAbility.stun_duration": 10,
+                    }
+                },
+                "skills": [],
+            }
+        },
+    )
+
+    report = effect_coverage(data_dir)
+    keys = {row["key"]: row for row in report["keys"]}
+    for key in (
+        "skill_max_trigger_time",
+        "max_trigger_cnt",
+        "attack_trigger_cnt",
+        "interval_projectile_trigger",
+        "born_hp_ratio",
+        "Rush.enemy_mmstck_t[trigger].trig_cnt",
+        "RopeTriggerAbility.stun_duration",
+    ):
+        assert keys[key]["status"] == "unsupported", key
+    # A real trigger interval still falls back to the documented partial
+    # ``interval`` tail; it must not be swept up with the display fields.
+    assert keys["Rush.enemy_mmstck_t[trigger].interval"]["status"] == "partial"
+
+
 def test_executed_band_and_item_economy_keys_mark_their_fields_supported(
     tmp_path: Path,
 ) -> None:
