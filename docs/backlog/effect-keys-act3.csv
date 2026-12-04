@@ -6,7 +6,6 @@ unsupported,dist,7,chess.skill;chess.trait;enemy.skill
 unsupported,hit_duration,7,chess.skill;enemy.skill
 unsupported,cooldown,6,chess.skill;chess.talent;enemy.skill
 unsupported,skill_max_trigger_time,6,chess.skill
-unsupported,dot_duration,5,bond;chess.talent;enemy.skill
 unsupported,mode,5,chess.skill;enemy.skill
 unsupported,attack@chain.extra_value,4,chess.skill
 unsupported,attack@fly_duration,4,chess.skill
@@ -21,7 +20,6 @@ unsupported,chain_times,4,chess.skill
 unsupported,cost_period,4,chess.skill
 unsupported,dynamic_spd,4,chess.skill;chess.talent
 unsupported,hp_recovery_per_sec_ratio,4,chess.skill
-unsupported,layer_max,4,item
 unsupported,max_trigger_cnt,4,chess.skill
 unsupported,offset_bound,4,enemy.skill
 unsupported,select_count,4,band;item
@@ -31,7 +29,6 @@ unsupported,value2,4,chess.skill;chess.talent
 unsupported,1.regenerate_duration,3,enemy.talent
 unsupported,add_count,3,band;chess.talent
 unsupported,aura.enemy_talent_disabled,3,enemy.talent
-unsupported,disarmed_duration,3,item
 unsupported,hit_interval,3,enemy.skill
 unsupported,option_count,3,item
 unsupported,sp_ratio,3,bond;chess.talent
@@ -152,7 +149,6 @@ unsupported,heavy_hitrate,2,chess.talent
 unsupported,higher_effect_hp_ratio,2,chess.talent
 unsupported,hitrate,2,chess.talent
 unsupported,hp,2,item
-unsupported,hp_cell,2,item
 unsupported,hp_ratio_base,2,item
 unsupported,hp_recovery_per_sec_ratio_chr,2,chess.skill
 unsupported,init_max_hp,2,item
@@ -218,7 +214,6 @@ unsupported,show_max_target,2,chess.skill
 unsupported,skill_duration,2,chess.skill
 unsupported,skill_index,2,chess.talent
 unsupported,skill_target_chess,2,band
-unsupported,sp_cost_min,2,item
 unsupported,sp_each_person,2,item
 unsupported,sp_max,2,chess.talent
 unsupported,sp_min,2,chess.talent
@@ -319,7 +314,6 @@ unsupported,act3autochess_bond_eff_lethania[enemy].summon_prob_max,1,bond
 unsupported,act3autochess_bond_eff_lethania[enemy].summon_prob_per_stack,1,bond
 unsupported,atk_when_born,1,bond
 unsupported,attack@enable_third_attack,1,chess.trait
-unsupported,attract_duration,1,item
 unsupported,base_duration,1,bond
 unsupported,base_max_atk_when_born,1,bond
 unsupported,base_time,1,bond
@@ -422,6 +416,7 @@ partial,1.ep_damage_ratio,5,enemy.talent
 partial,1.hp_ratio,5,enemy.talent
 partial,aura.ep_damage_ratio,5,enemy.talent
 partial,coin,5,band
+partial,dot_duration,5,bond;chess.talent;enemy.skill
 partial,min,5,band;item
 partial,projectile_life_time,5,chess.skill;enemy.skill
 partial,atk_scale_m,4,chess.trait
@@ -445,7 +440,6 @@ partial,atkup.atk,3,enemy.talent
 partial,aura.range_radius,3,enemy.talent
 partial,combat.attack@ep_damage_ratio,3,enemy.talent
 partial,magic_resist_penetrate,3,item
-partial,palsy_prob,3,item
 partial,unbalanced_bleed.interval,3,enemy.talent
 partial,0.cnt,2,enemy.talent
 partial,0.hp_ratio,2,enemy.talent
@@ -487,7 +481,6 @@ partial,amiya3_s_2[debuff].duration,2,chess.skill
 partial,atkSpeedDown.attack_speed,2,enemy.talent
 partial,atk_addition,2,chess.talent
 partial,atk_buff_cnt,2,item
-partial,atk_cell,2,item
 partial,atk_ladder,2,enemy.skill
 partial,atk_per_interval,2,chess.skill
 partial,atk_scale_1,2,chess.skill
@@ -552,7 +545,6 @@ partial,attack@water_element,2,chess.skill
 partial,bird_atk_scale,2,chess.skill
 partial,blkkgt_s_2[blocked].trig_cnt,2,chess.skill
 partial,blkkgt_s_2[not_blocked].trig_cnt,2,chess.skill
-partial,block_cnt_cell,2,item
 partial,bonus_atk_dec_per_sec,2,chess.skill
 partial,bonus_init_atk,2,chess.skill
 partial,buildr_s_2[b].duration,2,chess.skill
@@ -570,7 +562,6 @@ partial,damage_scale_m,2,chess.talent
 partial,damage_scale_minus,2,item
 partial,damage_seamonster,2,chess.talent
 partial,damage_value_per_stack,2,bond
-partial,def_cell,2,item
 partial,def_per_interval,2,chess.skill
 partial,def_reduce.change1_stack_cnt,2,enemy.talent
 partial,def_reduce.change2_stack_cnt,2,enemy.talent
@@ -642,7 +633,6 @@ partial,shield_atk_scale,2,chess.skill
 partial,shield_scale,2,chess.skill
 partial,shield_scale_skill,2,chess.skill
 partial,shotbuff.attack@headshot_trapdamage,2,enemy.talent
-partial,sp_cost_scale,2,item
 partial,special_stun_duration,2,enemy.skill
 partial,splash_atk_scale_bonus,2,chess.skill
 partial,status_resistance[limit],2,chess.talent
@@ -781,9 +771,6 @@ partial,block_free_time,1,enemy.skill
 partial,blockee_atk_scale,1,enemy.skill
 partial,check_block.hit,1,enemy.talent
 partial,combat_atk_scale,1,enemy.skill
-partial,damage_one_minus_base,1,bond
-partial,damage_one_minus_max,1,bond
-partial,damage_one_minus_per_stack,1,bond
 partial,damage_scale_extra,1,bond
 partial,damage_scale_normal,1,bond
 partial,damage_value,1,bond
@@ -791,8 +778,6 @@ partial,damage_value_base,1,bond
 partial,dekght_2[aoe].interval,1,enemy.skill
 partial,dot.duration,1,enemy.talent
 partial,dot.interval,1,enemy.talent
-partial,dot_atk_scale_base,1,bond
-partial,dot_atk_scale_per_stack,1,bond
 partial,empty.attack@ep_damage_ratio,1,enemy.talent
 partial,enemy_cnvsax[cd].duration,1,enemy.skill
 partial,enemy_cnvsax[cd].interval,1,enemy.skill
