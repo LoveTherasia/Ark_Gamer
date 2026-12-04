@@ -194,8 +194,6 @@ unsupported,paper_duration,2,chess.skill
 unsupported,per_active,2,chess.skill
 unsupported,per_kill_reduce,2,chess.skill
 unsupported,phatm2_s_3[token_cooldown].interval,2,chess.skill
-unsupported,pianst_s_2_fxbound_1,2,chess.skill
-unsupported,pianst_s_2_fxbound_2,2,chess.skill
 unsupported,polluted_damage_high,2,enemy.skill
 unsupported,polluted_damage_low,2,enemy.skill
 unsupported,prob_normal,2,chess.talent
@@ -209,7 +207,6 @@ unsupported,remaining_time,2,chess.skill
 unsupported,shelter_hold_duration,2,chess.skill
 unsupported,shield_cnt,2,chess.skill
 unsupported,shield_time,2,chess.skill
-unsupported,show_max_target,2,chess.skill
 unsupported,skill_duration,2,chess.skill
 unsupported,skill_index,2,chess.talent
 unsupported,skill_target_chess,2,band
@@ -464,7 +461,6 @@ partial,Passive.attack@atk_scale,2,enemy.talent
 partial,Passive.attack@ep_damage_ratio,2,enemy.talent
 partial,Passive.attack_speed,2,enemy.talent
 partial,Passive.def,2,enemy.talent
-partial,ShowTrigger.interval,2,enemy.talent
 partial,amiya3_s_2[debuff].duration,2,chess.skill
 partial,atk_addition,2,chess.talent
 partial,atk_buff_cnt,2,item
@@ -814,6 +810,7 @@ not_applicable,talent_override_rangeid_flag,4,chess.talent;chess.trait
 not_applicable,BlockMcreep.range_radius,3,enemy.talent
 not_applicable,BlockMcreep.range_radius_add,3,enemy.talent
 not_applicable,0.,2,enemy.talent
+not_applicable,ShowTrigger.interval,2,enemy.talent
 not_applicable,audio_trigger_cnt,2,chess.skill
 not_applicable,block_cnt_display,2,chess.skill
 not_applicable,cost_scale_display,2,chess.skill
@@ -823,6 +820,9 @@ not_applicable,fake.b,2,chess.skill
 not_applicable,fake_cost,2,chess.skill
 not_applicable,fake_interval,2,chess.skill
 not_applicable,mitm_s_2[cost].display,2,chess.skill
+not_applicable,pianst_s_2_fxbound_1,2,chess.skill
+not_applicable,pianst_s_2_fxbound_2,2,chess.skill
+not_applicable,show_max_target,2,chess.skill
 not_applicable,AttributeStorage.atk,1,enemy.talent
 not_applicable,AttributeStorage.move_speed,1,enemy.talent
 not_applicable,FillWater.dynamic,1,enemy.talent

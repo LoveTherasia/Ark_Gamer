@@ -1143,13 +1143,13 @@
     {
       "id": "DATA-01",
       "area": "data",
-      "title": "剩余 blackboard 长尾（371 unsupported / 700 条）",
+      "title": "剩余 blackboard 长尾（367 unsupported / 692 条）",
       "status": "partial",
       "priority": "P0",
       "size": "XL",
       "deps": [],
       "upstream": "effect-coverage-act3.json；DATA.md",
-      "current": "supported 475 键/2999 条；partial 443 键/1771 条；unsupported 371 键/700 条；not_applicable 20 键/47 条。本轮新增：敌人光环、条件/周期属性、wave devices/branches/overrides、dslily 触手、blower/waterPlatform。damage 域 unsupported=0，element 域 unsupported=0。剩余通用族约 388 键/1496 条，专属族约 426 键/975 条（启发式口径）。",
+      "current": "supported 479 键/3007 条；partial 439 键/1763 条；unsupported 367 键/692 条；not_applicable 24 键/55 条。本轮新增：WP03 召唤/延迟/连锁参数、WP11 展示键 triage、WP04 死亡爆炸寒冷、WP06 流血 DoT。damage/element unsupported=0。剩余通用族约 383 键/1486 条，专属族约 423 键/969 条。",
       "acceptance": [
         "按领域分批清零/降级为 partial",
         "每个批次更新 coverage 报告",

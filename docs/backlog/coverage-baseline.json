@@ -2,11 +2,11 @@
   "keys": 1309,
   "entries": 5517,
   "supported_keys": 479,
-  "partial_keys": 440,
-  "unsupported_keys": 370,
-  "not_applicable_keys": 20,
+  "partial_keys": 439,
+  "unsupported_keys": 367,
+  "not_applicable_keys": 24,
   "supported_entries": 3007,
-  "partial_entries": 1765,
-  "unsupported_entries": 698,
-  "not_applicable_entries": 47
+  "partial_entries": 1763,
+  "unsupported_entries": 692,
+  "not_applicable_entries": 55
 }

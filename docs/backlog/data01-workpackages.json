@@ -1,18 +1,17 @@
 {
   "generated_from": ".external\\coverage.json",
   "summary": {
-    "keys": 814,
-    "entries": 2471,
-    "unsupported_keys": 371,
-    "partial_keys": 443,
+    "keys": 806,
+    "entries": 2455,
+    "unsupported_keys": 367,
+    "partial_keys": 439,
     "work_packages": 14,
     "actionability": {
-      "implementable_generic": 373,
+      "implementable_generic": 369,
       "context_specific": 2,
       "specific_enemy_kit": 158,
       "specific_operator_kit": 234,
-      "specific_state_machine": 43,
-      "display_not_applicable": 4
+      "specific_state_machine": 43
     }
   },
   "work_packages": [
@@ -120,21 +119,19 @@
     },
     {
       "id": "WP04_death_explosion_zone",
-      "keys": 2,
-      "entries": 4,
+      "keys": 1,
+      "entries": 2,
       "status": {
-        "partial": 1,
-        "unsupported": 1
+        "partial": 1
       },
       "actionability": {
-        "implementable_generic": 2
+        "implementable_generic": 1
       },
       "domains": {
-        "enemy-ai": 2
+        "enemy-ai": 1
       },
       "examples": [
-        "DeadBoom.interval",
-        "boom.cold"
+        "DeadBoom.interval"
       ],
       "owner_paths": [
         "src/ark_gamer/simulator/"
@@ -177,22 +174,18 @@
     },
     {
       "id": "WP06_enemy_on_hit",
-      "keys": 4,
-      "entries": 8,
+      "keys": 1,
+      "entries": 2,
       "status": {
-        "partial": 4
+        "partial": 1
       },
       "actionability": {
-        "implementable_generic": 4
+        "implementable_generic": 1
       },
       "domains": {
-        "other": 3,
         "damage": 1
       },
       "examples": [
-        "Bleeding.attack@duration",
-        "Bleeding.hp_ratio",
-        "Bleeding.interval",
         "shotbuff.attack@headshot_trapdamage"
       ],
       "owner_paths": [
@@ -333,32 +326,31 @@
     },
     {
       "id": "WP11_animation_display",
-      "keys": 23,
-      "entries": 40,
+      "keys": 19,
+      "entries": 32,
       "status": {
-        "unsupported": 19,
-        "partial": 4
+        "unsupported": 16,
+        "partial": 3
       },
       "actionability": {
         "specific_operator_kit": 4,
         "implementable_generic": 10,
-        "display_not_applicable": 4,
         "specific_enemy_kit": 5
       },
       "domains": {
-        "animation": 23
+        "animation": 19
       },
       "examples": [
         "skill_max_trigger_time",
         "max_trigger_cnt",
-        "ShowTrigger.interval",
         "attack_trigger_cnt",
         "born_hp_ratio",
         "interval_projectile_trigger",
         "mlyss_s_3[token_melee_trigger].interval",
-        "pianst_s_2_fxbound_1",
-        "pianst_s_2_fxbound_2",
-        "show_max_target"
+        "trigger_damage_count",
+        "RopeTriggerAbility.aoe_scale",
+        "RopeTriggerAbility.stun_cd",
+        "RopeTriggerAbility.stun_duration"
       ],
       "owner_paths": [
         "src/ark_gamer/simulator/"
@@ -2485,54 +2477,6 @@
       ]
     },
     {
-      "id": "DATA01-K0247",
-      "key": "Bleeding.attack@duration",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP06_enemy_on_hit",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0248",
-      "key": "Bleeding.hp_ratio",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP06_enemy_on_hit",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0249",
-      "key": "Bleeding.interval",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP06_enemy_on_hit",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0259",
       "key": "DeadBoom.interval",
       "status": "partial",
@@ -2799,22 +2743,6 @@
       "domain": "other",
       "work_package": "WP02_conditional_enemy_stats",
       "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0289",
-      "key": "ShowTrigger.interval",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "animation",
-      "work_package": "WP11_animation_display",
-      "actionability": "display_not_applicable",
       "generic": true,
       "owner_paths": [
         "src/ark_gamer/simulator/"
@@ -4770,22 +4698,6 @@
       "work_package": "WP13_operator_kits",
       "actionability": "specific_operator_kit",
       "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0476",
-      "key": "boom.cold",
-      "status": "unsupported",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "enemy-ai",
-      "work_package": "WP04_death_explosion_zone",
-      "actionability": "implementable_generic",
-      "generic": true,
       "owner_paths": [
         "src/ark_gamer/simulator/"
       ]
@@ -7594,38 +7506,6 @@
       ]
     },
     {
-      "id": "DATA01-K0706",
-      "key": "pianst_s_2_fxbound_1",
-      "status": "unsupported",
-      "entries": 2,
-      "sources": [
-        "chess.skill"
-      ],
-      "domain": "animation",
-      "work_package": "WP11_animation_display",
-      "actionability": "display_not_applicable",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0707",
-      "key": "pianst_s_2_fxbound_2",
-      "status": "unsupported",
-      "entries": 2,
-      "sources": [
-        "chess.skill"
-      ],
-      "domain": "animation",
-      "work_package": "WP11_animation_display",
-      "actionability": "display_not_applicable",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0709",
       "key": "polluted_damage_high",
       "status": "unsupported",
@@ -8022,22 +7902,6 @@
       "work_package": "WP06_enemy_on_hit",
       "actionability": "implementable_generic",
       "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0741",
-      "key": "show_max_target",
-      "status": "unsupported",
-      "entries": 2,
-      "sources": [
-        "chess.skill"
-      ],
-      "domain": "animation",
-      "work_package": "WP11_animation_display",
-      "actionability": "display_not_applicable",
-      "generic": false,
       "owner_paths": [
         "src/ark_gamer/simulator/"
       ]
