@@ -16,19 +16,19 @@
 ## 2. 当前分布
 
 ```text
-unsupported: 403 键 / 756 条
+unsupported: 397 键 / 750 条
   ├─ 通用约 150 键 / 277 条
-  └─ 专属约 253 键 / 479 条
+  └─ 专属约 247 键 / 473 条
 
-partial: 395 键 / 1690 条
-  ├─ 通用约 230 键 / 1210 条
-  └─ 专属约 165 键 / 480 条
+partial: 419 键 / 1740 条
+  ├─ 通用约 240 键 / 1223 条
+  └─ 专属约 179 键 / 517 条
 ```
 
 因此剩余内容中：
 
-- **通用族约 380 键 / 1487 条**
-- **专属族约 418 键 / 959 条**
+- **通用族约 390 键 / 1500 条**
+- **专属族约 426 键 / 990 条**
 
 `partial` 里通用参数占比很高，主要是 `prob` / `interval` / `duration` /
 `cnt` / `hp_ratio` / `sp` / `range_radius` / `max_stack_cnt` 等被多个来源
@@ -85,6 +85,14 @@ partial: 395 键 / 1690 条
 - **敌人周期叠层**
   - `SkillTrigger.interval` / `max_stack_cnt`
   - `ForeverEnhance.atk_add` / `move_speed_add`
+- **敌人一次性 AoE/投射物**
+  - `DriftSand` / `C4` / `CrossBomb` / `Bomb`
+- **覆盖率口径校正**
+  - 条件前缀 `refracting.*` / `stone.*` / `def_reduce.*` / `atkup.*` 降为 partial
+  - `probk` / `filter_autochess_golden` / band 裸 `value` -> not_applicable
+- **第三批经济钩子**
+  - `equip_destory_gain_coin` / `equip_use_main_bond` / `use_equip_reward_same_tier`
+  - `buy_bond_char_cnt_gain_equip` / `skill_sell_char_bond_layer`
 - **敌人技能多目标**
   - `max_targets` / `batch_max_target` fan-out
 - **元素 token 推断**
@@ -135,7 +143,7 @@ partial: 395 键 / 1690 条
 ## 5. 验证
 
 ```text
-pytest: 510 passed
+pytest: 526 passed
 ruff check: All checks passed
 ruff format --check: 210 files already formatted
 ```

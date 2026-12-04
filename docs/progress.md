@@ -72,7 +72,7 @@
 - 🟡 4 干员（16/32）优于 2 干员 lower（9/32），但与 split（14/32）接近；lower/upper 仍未解决，不能作为真实通关结论。
 - ✅ 数据已实际进入引擎：雷蛇「反击电弧」、战术防御、装备/盟约数值、敌人技能与眩晕状态均有 `applied_effects` 记录。
 - ✅ 效果覆盖记录（0.3.3）：924 个键/4422 条；supported 227 键/1996 条，partial 117/761，unsupported 580/1665。
-- ✅ 效果覆盖记录（当前规程）：1309 个键/5517 条；supported 504 键/3046 条，partial 395/1690，unsupported 403/756，not_applicable 7/25；band 经济钩子、元素损伤附着、敌人死亡分裂/爆炸、盟约休整期/上阶/沙地/巨像/临时层/医护已接入；通用技能 blackboard 别名、穿透、护盾、自伤/自疗、推拉、充能、额外命中/溅射/反击、再部署与敌人穿透/抵抗也已接入；bond、damage、element 域均无 unsupported 键。详见 [`verification/2026-12-03-element-domain.md`](verification/2026-12-03-element-domain.md)。
+- ✅ 效果覆盖记录（当前规程）：1309 个键/5517 条；supported 484 键/3000 条，partial 419/1740，unsupported 397/750，not_applicable 9/27；band 经济钩子、元素损伤附着、敌人死亡分裂/爆炸、盟约休整期/上阶/沙地/巨像/临时层/医护已接入；通用技能 blackboard 别名、穿透、护盾、自伤/自疗、推拉、充能、额外命中/溅射/反击、再部署与敌人穿透/抵抗也已接入；bond、damage、element 域均无 unsupported 键。详见 [`verification/2026-12-03-element-domain.md`](verification/2026-12-03-element-domain.md)。
 - 🟡 召唤、元素 gauge、地图装置、弹道和多段伤判链已接入；持续地形（blower/mire/coldWind）与 turret 攻击仍是长尾。
 - ❌ 没有可用 `train=True` 秒算训练房；真实训练用普通 solo 房间，每回合约 30–60 秒。
 
@@ -112,7 +112,7 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 510 passed（安装上游 0.4.0 数据后；未安装时 371 passed / 139 skipped）
+pytest: 526 passed（安装上游 0.4.0 数据后；未安装时 387 passed / 139 skipped）
 ruff check: All checks passed
 ruff format --check: 210 files already formatted
 mypy (simulator/data/meta modules): Success

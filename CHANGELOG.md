@@ -120,6 +120,9 @@
 - 操作员减益方向：`AtkDesWeaken` / `Roar` / `SandStorm` / `FearCage` / `AcidRain` 不再错误作用于敌人自身。
 - 复活/护盾适配器：`Reborn.*` / `reborn.*`、`M0Shield.init_shield_hp_ratio`、`Shield.block_damage_cnt`、`shield.dynamic`。
 - DeathRattle 大小写归一化，修复 `DeathRattle.enemy_key` 被丢弃。
+- 敌人一次性 AoE/投射物：`DriftSand`、`C4`、`CrossBomb`、`Bomb` 接入共享 blast 队列。
+- 第三批道具/策略经济：存折累积、主盟约刷新、同阶奖励、盟约购买赠装备、出售换层数。
+- 覆盖率口径校正：条件前缀不再因尾部通用键被误标 supported，`probk`/`filter_autochess_golden` 等登记 not_applicable。
 - 新增 `ark-gamer task` 持久化任务清单：`init/next/done/block/status --require-complete`，配合 `AGENTS.md` 作为多步骤工作的闭环。
 - 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
 
@@ -129,7 +132,7 @@
 - 技能/天赋矩阵 5/5 在容差内，3/5 伤害完全一致；总绝对伤害误差 1114.0。
 - 装备/盟约矩阵 7/7 在容差内，4/7 伤害完全一致；总绝对伤害误差 3460.4。
 - 敌人特殊技能首轮：`BornBugs` 召唤与枯朽之种自爆、`stuncombat` 第 N 次普攻眩晕、眩晕后补攻击修复、`CrossAttack`、`boomb`、远程停步、元素附着、`DeathEye`、`Cannon`、`PollutedRangedAtk` 已接入；整体攻击序列仍有差距。
-- 测试增至 510 项（安装上游数据后）。
+- 测试增至 526 项（安装上游数据后）。
 
 ## [0.3.1] - 2026-11-22
 

@@ -263,11 +263,11 @@ python scripts/backlog.py render
     - [ ] replacedCount float32/banker rounding
     - [ ] timing 重算并保持窗口
 
-- [ ] **DATA-01 — 剩余 blackboard 长尾（403 unsupported / 756 条）**
+- [ ] **DATA-01 — 剩余 blackboard 长尾（397 unsupported / 750 条）**
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：supported 504 键/3046 条；partial 395 键/1690 条；unsupported 403 键/756 条；not_applicable 7 键/25 条。本轮新增：敌人技能多目标、元素 token 推断、敌人技能 zone、操作员减益方向修复、复活/护盾适配器、DeathRattle 大小写、item/band 第二批经济钩子。damage 与 element 仍为 unsupported=0。剩余通用族约 380 键/1487 条，专属族约 418 键/959 条（启发式口径）。
+  - 当前状态：supported 484 键/3000 条；partial 419 键/1740 条；unsupported 397 键/750 条；not_applicable 9 键/27 条。本轮新增：敌人一次性 AoE/投射物、第三批道具与策略经济、覆盖率口径校正（条件前缀降为 partial）。damage 域 unsupported=0，element 域 unsupported=0。剩余通用族约 390 键/1500 条，专属族约 426 键/990 条（启发式口径）。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告

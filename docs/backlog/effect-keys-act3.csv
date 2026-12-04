@@ -345,7 +345,6 @@ unsupported,cd_duration,1,bond
 unsupported,checker.delay,1,enemy.talent
 unsupported,choice_cnt,1,item
 unsupported,cond.cost,1,chess.talent
-unsupported,count2,1,band
 unsupported,dog_duration,1,enemy.skill
 unsupported,duration_bleed,1,enemy.skill
 unsupported,duration_per_stack,1,bond
@@ -357,12 +356,8 @@ unsupported,enhance.base_attack_time,1,enemy.talent
 unsupported,enhance.max_stack_cnt,1,enemy.talent
 unsupported,ex_char_cnt,1,bond
 unsupported,extra_add,1,chess.trait
-unsupported,filter_autochess_golden,1,band
 unsupported,fixed_duration,1,enemy.skill
-unsupported,heal_base,1,bond
-unsupported,heal_per_stack,1,bond
 unsupported,hitWall.value,1,enemy.talent
-unsupported,hp_per_stack,1,bond
 unsupported,hp_ratio_offset,1,enemy.skill
 unsupported,inside.ability_range_forward_extend,1,enemy.talent
 unsupported,killed.value,1,enemy.talent
@@ -383,7 +378,6 @@ unsupported,minweight,1,band
 unsupported,no_attack_duration,1,bond
 unsupported,pow.time,1,enemy.talent
 unsupported,prob_base,1,bond
-unsupported,probk,1,bond
 unsupported,refresh_cnt,1,item
 unsupported,rush.dlancer_t[trigger].trig_cnt,1,enemy.talent
 unsupported,selector.extra_per_stack,1,enemy.skill
@@ -420,6 +414,7 @@ partial,projectile_delay_time,26,chess.skill;enemy.skill
 partial,projectile_range,26,chess.skill;chess.talent;enemy.skill
 partial,talent_scale,20,chess.skill
 partial,attack@sluggish,18,chess.skill;chess.talent;chess.trait
+partial,refracting.magic_resistance,16,enemy.talent
 partial,cold,14,chess.skill;chess.talent;item
 partial,attack@cnt,12,chess.skill;chess.talent
 partial,atk_scale_2,10,chess.skill;chess.talent
@@ -459,6 +454,7 @@ partial,1.interval,3,enemy.talent
 partial,Driver.sp,3,enemy.talent
 partial,SelfFear.speed_duration,3,enemy.talent
 partial,atk_scale_base,3,bond;chess.talent
+partial,atkup.atk,3,enemy.talent
 partial,aura.range_radius,3,enemy.talent
 partial,combat.attack@ep_damage_ratio,3,enemy.talent
 partial,magic_resist_penetrate,3,item
@@ -506,6 +502,7 @@ partial,atk_scale_s2_extra,2,chess.skill
 partial,atk_scale_up,2,chess.talent
 partial,atkboostCore.attack@stun_duration,2,enemy.talent
 partial,atkboostCore.max_stack_count,2,enemy.talent
+partial,atkup.atk_scale,2,enemy.talent
 partial,atkup.hp_ratio,2,enemy.talent
 partial,attack@aoe_atk_scale,2,chess.skill
 partial,attack@atk_scale_base,2,chess.skill
@@ -579,6 +576,8 @@ partial,def_cell,2,item
 partial,def_per_interval,2,chess.skill
 partial,def_reduce.change1_stack_cnt,2,enemy.talent
 partial,def_reduce.change2_stack_cnt,2,enemy.talent
+partial,def_reduce.def,2,enemy.talent
+partial,def_reduce.magic_resistance,2,enemy.talent
 partial,def_reduce.max_stack_cnt,2,enemy.talent
 partial,default_atk_scale,2,chess.skill
 partial,defup.range_radius,2,enemy.talent
@@ -590,6 +589,7 @@ partial,e_atk,2,chess.skill
 partial,e_atk_scale_end,2,chess.skill
 partial,e_force,2,chess.skill
 partial,enemy_dmech_charge[sp_reduce].sp,2,enemy.skill
+partial,enhance.atk,2,enemy.talent
 partial,ep_damage_ratio_m,2,chess.talent
 partial,ep_damage_ratio_token,2,chess.skill
 partial,etlchi_t_2[heal].hp_ratio,2,chess.talent
@@ -647,7 +647,9 @@ partial,sp_cost_scale,2,item
 partial,special_stun_duration,2,enemy.skill
 partial,splash_atk_scale_bonus,2,chess.skill
 partial,status_resistance[limit],2,chess.talent
+partial,stone.def,2,enemy.talent
 partial,stone.duration,2,enemy.talent
+partial,stone.magic_resistance,2,enemy.talent
 partial,super_scale,2,chess.talent
 partial,sword_begin_atk_scale,2,chess.skill
 partial,sword_end_atk_scale,2,chess.skill
@@ -659,6 +661,9 @@ partial,talent_magic_scale,2,chess.talent
 partial,talent_scale_multiplier,2,chess.skill
 partial,thorns_s_3[b].duration,2,chess.skill
 partial,traitAbility.range_radius,2,enemy.talent
+partial,triggerrage.atk,2,enemy.talent
+partial,triggerrage.attack_speed,2,enemy.talent
+partial,triggerrage.move_speed,2,enemy.talent
 partial,turdus_s2[self_damage].hp_ratio,2,chess.skill
 partial,ulpia_t_1[abyssal].max_stack_cnt,2,chess.talent
 partial,vigil_wolf_s_2.hp_ratio,2,chess.skill
@@ -692,7 +697,9 @@ partial,Bundling.hp_ratio,1,enemy.talent
 partial,ClearSp.duration,1,enemy.talent
 partial,ClearSp.hp_ratio,1,enemy.talent
 partial,ClearSp.range_radius,1,enemy.talent
+partial,ColdShield.def,1,enemy.talent
 partial,ColdShield.interval,1,enemy.talent
+partial,ColdShield.magic_resistance,1,enemy.talent
 partial,ColdShield.max_stack_cnt,1,enemy.talent
 partial,CollideChar.atk_scale_collide,1,enemy.talent
 partial,CriticalHit.duration,1,enemy.talent
@@ -705,6 +712,8 @@ partial,Expose.range_radius,1,enemy.talent
 partial,FillWater.dynamic,1,enemy.talent
 partial,Init.damage_threshold,1,enemy.talent
 partial,LevelUp.interval,1,enemy.talent
+partial,M0Shield.attack_speed,1,enemy.talent
+partial,M0Shield.damage_resistance,1,enemy.talent
 partial,M0SpeedUp.duration,1,enemy.talent
 partial,M1SpeedUp.duration,1,enemy.talent
 partial,MeltShield.interval,1,enemy.talent
@@ -738,7 +747,10 @@ partial,atk_per_cnt,1,band
 partial,atk_per_hammer,1,item
 partial,atk_scale_per_stack,1,bond
 partial,atk_scale_pure,1,enemy.skill
+partial,atkup.attack_speed,1,enemy.talent
 partial,atkup.max_stack_cnt,1,enemy.talent
+partial,atkup1.atk,1,enemy.talent
+partial,atkup2.atk,1,enemy.talent
 partial,base_damage_value,1,bond
 partial,base_ex_damage_scale,1,bond
 partial,block.ep_damage_ratio,1,enemy.talent
@@ -749,8 +761,6 @@ partial,combat_atk_scale,1,enemy.skill
 partial,damage_one_minus_base,1,bond
 partial,damage_one_minus_max,1,bond
 partial,damage_one_minus_per_stack,1,bond
-partial,damage_res_base,1,bond
-partial,damage_res_per_stack,1,bond
 partial,damage_scale_extra,1,bond
 partial,damage_scale_normal,1,bond
 partial,damage_value,1,bond
@@ -765,10 +775,13 @@ partial,enemy_cnvsax[cd].duration,1,enemy.skill
 partial,enemy_cnvsax[cd].interval,1,enemy.skill
 partial,enemy_dyjsww_blink_buff[ally].duration,1,enemy.skill
 partial,enemy_dyjsww_blink_buff[enemy].duration,1,enemy.skill
+partial,enhance.attack_speed,1,enemy.talent
+partial,enhance.def,1,enemy.talent
+partial,enhance.magic_resistance,1,enemy.talent
+partial,enhance.move_speed,1,enemy.talent
 partial,enrage.hp_ratio,1,enemy.talent
 partial,ep.ep_damage_ratio,1,enemy.talent
 partial,ex_damage_duration,1,bond
-partial,ex_damage_scale_per_stack,1,bond
 partial,growup1.hp_ratio,1,enemy.talent
 partial,growup1.interval,1,enemy.talent
 partial,growup2.hp_ratio,1,enemy.talent
@@ -783,15 +796,20 @@ partial,magic_res_max_base,1,bond
 partial,magic_res_max_min,1,bond
 partial,magic_res_max_per_stack,1,bond
 partial,max_free_respawn_cnt,1,bond
+partial,periodic_damage.damage,1,enemy.talent
 partial,pow.add_max_atk,1,enemy.talent
 partial,pow.attack@ep_damage_ratio,1,enemy.talent
 partial,range.attack@atk_scale_range,1,enemy.talent
 partial,rangedamage.interval,1,enemy.talent
 partial,reborn.sp,1,enemy.talent
+partial,refracting.acrefd[magic-resistance].magic_resistance,1,enemy.talent
+partial,refracting.attack_speed,1,enemy.talent
 partial,refracting.duration,1,enemy.talent
 partial,refracting.range_radius,1,enemy.talent
 partial,rush.dlancer_t[trigger].interval,1,enemy.talent
 partial,selfbuff.hp_ratio,1,enemy.talent
+partial,shield.attack_speed,1,enemy.talent
+partial,shield.max_hp,1,enemy.talent
 partial,skill@sluggish,1,chess.trait
 partial,summon.hp_ratio,1,enemy.skill
 partial,takeDmg.range_radius,1,enemy.talent
@@ -804,3 +822,5 @@ not_applicable,block_cnt_display,2,chess.skill
 not_applicable,cost_scale_display,2,chess.skill
 not_applicable,damage_reduce_scale_display,2,chess.skill
 not_applicable,damage_scale_display,2,chess.skill
+not_applicable,filter_autochess_golden,1,band
+not_applicable,probk,1,bond
