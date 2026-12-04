@@ -22,7 +22,6 @@ unsupported,dynamic_spd,4,chess.skill;chess.talent
 unsupported,hp_recovery_per_sec_ratio,4,chess.skill
 unsupported,max_trigger_cnt,4,chess.skill
 unsupported,offset_bound,4,enemy.skill
-unsupported,select_count,4,band;item
 unsupported,token_cost_modify,4,chess.skill
 unsupported,trig_cnt,4,chess.skill;chess.talent
 unsupported,value2,4,chess.skill;chess.talent
@@ -30,7 +29,6 @@ unsupported,1.regenerate_duration,3,enemy.talent
 unsupported,add_count,3,band;chess.talent
 unsupported,aura.enemy_talent_disabled,3,enemy.talent
 unsupported,hit_interval,3,enemy.skill
-unsupported,option_count,3,item
 unsupported,sp_ratio,3,bond;chess.talent
 unsupported,undeadable_duration,3,item
 unsupported,weak[limit],3,bond;chess.skill
@@ -316,7 +314,6 @@ unsupported,bus.half_cnt,1,enemy.talent
 unsupported,bus.max_cnt,1,enemy.talent
 unsupported,cd_duration,1,bond
 unsupported,checker.delay,1,enemy.talent
-unsupported,choice_cnt,1,item
 unsupported,cond.cost,1,chess.talent
 unsupported,dog_duration,1,enemy.skill
 unsupported,duration_bleed,1,enemy.skill
@@ -349,7 +346,6 @@ unsupported,minweight,1,band
 unsupported,no_attack_duration,1,bond
 unsupported,pow.time,1,enemy.talent
 unsupported,prob_base,1,bond
-unsupported,refresh_cnt,1,item
 unsupported,rush.dlancer_t[trigger].trig_cnt,1,enemy.talent
 unsupported,selector.extra_per_stack,1,enemy.skill
 unsupported,selector.stack_per_extra,1,enemy.skill
@@ -419,6 +415,7 @@ partial,delta,4,band;item
 partial,max_count,4,band;chess.talent
 partial,n,4,band;item
 partial,scale,4,chess.talent;chess.trait
+partial,select_count,4,band;item
 partial,trait_scale,4,chess.skill
 partial,1.dynamic,3,enemy.talent
 partial,1.interval,3,enemy.talent

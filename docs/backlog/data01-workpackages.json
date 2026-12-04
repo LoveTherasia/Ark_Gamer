@@ -1,15 +1,15 @@
 {
   "generated_from": ".external\\coverage.json",
   "summary": {
-    "keys": 806,
-    "entries": 2455,
-    "unsupported_keys": 367,
-    "partial_keys": 439,
+    "keys": 803,
+    "entries": 2450,
+    "unsupported_keys": 363,
+    "partial_keys": 440,
     "work_packages": 14,
     "actionability": {
-      "implementable_generic": 369,
+      "implementable_generic": 367,
       "context_specific": 2,
-      "specific_enemy_kit": 158,
+      "specific_enemy_kit": 157,
       "specific_operator_kit": 234,
       "specific_state_machine": 43
     }
@@ -223,22 +223,21 @@
     },
     {
       "id": "WP08_item_mechanics",
-      "keys": 44,
-      "entries": 685,
+      "keys": 41,
+      "entries": 680,
       "status": {
-        "partial": 22,
-        "unsupported": 22
+        "partial": 23,
+        "unsupported": 18
       },
       "actionability": {
-        "implementable_generic": 22,
+        "implementable_generic": 20,
         "context_specific": 1,
-        "specific_enemy_kit": 21
+        "specific_enemy_kit": 20
       },
       "domains": {
-        "other": 30,
+        "other": 28,
         "damage": 9,
-        "item": 4,
-        "band": 1
+        "item": 4
       },
       "examples": [
         "prob",
@@ -1779,7 +1778,7 @@
     {
       "id": "DATA01-K0174",
       "key": "select_count",
-      "status": "unsupported",
+      "status": "partial",
       "entries": 4,
       "sources": [
         "band",
@@ -2064,23 +2063,6 @@
         "item"
       ],
       "domain": "damage",
-      "work_package": "WP08_item_mechanics",
-      "actionability": "specific_enemy_kit",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/meta/",
-        "src/ark_gamer/data/"
-      ]
-    },
-    {
-      "id": "DATA01-K0207",
-      "key": "option_count",
-      "status": "unsupported",
-      "entries": 3,
-      "sources": [
-        "item"
-      ],
-      "domain": "other",
       "work_package": "WP08_item_mechanics",
       "actionability": "specific_enemy_kit",
       "generic": false,
@@ -11844,23 +11826,6 @@
       ]
     },
     {
-      "id": "DATA01-K1138",
-      "key": "choice_cnt",
-      "status": "unsupported",
-      "entries": 1,
-      "sources": [
-        "item"
-      ],
-      "domain": "other",
-      "work_package": "WP08_item_mechanics",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/meta/",
-        "src/ark_gamer/data/"
-      ]
-    },
-    {
       "id": "DATA01-K1140",
       "key": "combat_atk_scale",
       "status": "partial",
@@ -13099,23 +13064,6 @@
       "generic": true,
       "owner_paths": [
         "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1270",
-      "key": "refresh_cnt",
-      "status": "unsupported",
-      "entries": 1,
-      "sources": [
-        "item"
-      ],
-      "domain": "band",
-      "work_package": "WP08_item_mechanics",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/meta/",
-        "src/ark_gamer/data/"
       ]
     },
     {

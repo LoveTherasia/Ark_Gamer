@@ -3,10 +3,10 @@
 ## 1. 当前基线
 
 ```text
-supported      475 键 / 2999 条
-partial        443 键 / 1771 条
-unsupported    371 键 / 700 条
-not_applicable   6 键 / 14 条
+supported      482 键 / 3012 条
+partial        440 键 / 1767 条
+unsupported    363 键 / 683 条
+not_applicable  24 键 / 55 条
 ```
 
 ## 2. 剩余 unsupported 的主要簇

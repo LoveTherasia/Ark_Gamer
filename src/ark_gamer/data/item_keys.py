@@ -13,6 +13,7 @@ SUPPORTED_ITEM_BUFF_KEYS = frozenset(
         "equip_destory_first_bond_char",
         "equip_destory_gain_coin",
         "equip_destory_gain_random_coin",
+        "equip_tier_recr_gift",
         "equip_use_deploy",
         "equip_use_main_bond",
         "gain_coin_when_round_start",
@@ -20,6 +21,8 @@ SUPPORTED_ITEM_BUFF_KEYS = frozenset(
         "use_equip_bond_layer",
         "use_equip_next_gold",
         "use_equip_reward_same_tier",
+        "use_equip_spe_goods_equip",
+        "use_equip_spe_goods_first_bond",
         "use_equip_take_shop",
     }
 )

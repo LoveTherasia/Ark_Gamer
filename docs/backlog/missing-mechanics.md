@@ -263,11 +263,11 @@ python scripts/backlog.py render
     - [ ] replacedCount float32/banker rounding
     - [ ] timing 重算并保持窗口
 
-- [ ] **DATA-01 — 剩余 blackboard 长尾（367 unsupported / 692 条）**
+- [ ] **DATA-01 — 剩余 blackboard 长尾（363 unsupported / 683 条）**
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：supported 479 键/3007 条；partial 439 键/1763 条；unsupported 367 键/692 条；not_applicable 24 键/55 条。本轮新增：WP03 召唤/延迟/连锁参数、WP11 展示键 triage、WP04 死亡爆炸寒冷、WP06 流血 DoT。damage/element unsupported=0。剩余通用族约 383 键/1486 条，专属族约 423 键/969 条。
+  - 当前状态：supported 482 键/3012 条；partial 440 键/1767 条；unsupported 363 键/683 条；not_applicable 24 键/55 条。本轮新增：WP04 死亡爆炸寒冷、WP06 流血 DoT、WP03 召唤/延迟/连锁、WP07 bond 参数投影、WP08 装备特殊商店、WP09 band 装备奖励、WP11 展示键 triage。damage/element unsupported=0。剩余通用族约 381 键/1484 条，专属族约 422 键/966 条。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告

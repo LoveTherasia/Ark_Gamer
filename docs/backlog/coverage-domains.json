@@ -2,13 +2,13 @@
   "summary": {
     "keys": 1309,
     "entries": 5517,
-    "supported_keys": 479,
-    "partial_keys": 439,
-    "unsupported_keys": 367,
+    "supported_keys": 482,
+    "partial_keys": 440,
+    "unsupported_keys": 363,
     "not_applicable_keys": 24,
-    "supported_entries": 3007,
-    "partial_entries": 1763,
-    "unsupported_entries": 692,
+    "supported_entries": 3012,
+    "partial_entries": 1767,
+    "unsupported_entries": 683,
     "not_applicable_entries": 55
   },
   "domains": {
@@ -17,8 +17,7 @@
       "partial": 11
     },
     "band": {
-      "partial": 35,
-      "unsupported": 1
+      "partial": 35
     },
     "damage": {
       "partial": 495
@@ -34,8 +33,8 @@
       "unsupported": 6
     },
     "other": {
-      "partial": 1036,
-      "unsupported": 600
+      "partial": 1040,
+      "unsupported": 592
     },
     "terrain": {
       "partial": 80,

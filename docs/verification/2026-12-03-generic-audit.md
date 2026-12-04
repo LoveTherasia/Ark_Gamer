@@ -16,19 +16,19 @@
 ## 2. 当前分布
 
 ```text
-unsupported: 367 键 / 692 条
-  ├─ 通用约 141 键 / 258 条
-  └─ 专属约 226 键 / 434 条
+unsupported: 363 键 / 683 条
+  ├─ 通用约 139 键 / 256 条
+  └─ 专属约 224 键 / 427 条
 
-partial: 439 键 / 1763 条
+partial: 440 键 / 1767 条
   ├─ 通用约 242 键 / 1228 条
-  └─ 专属约 197 键 / 535 条
+  └─ 专属约 198 键 / 539 条
 ```
 
 因此剩余内容中：
 
-- **通用族约 383 键 / 1486 条**
-- **专属族约 423 键 / 969 条**
+- **通用族约 381 键 / 1484 条**
+- **专属族约 422 键 / 966 条**
 
 `partial` 里通用参数占比很高，主要是 `prob` / `interval` / `duration` /
 `cnt` / `hp_ratio` / `sp` / `range_radius` / `max_stack_cnt` 等被多个来源
@@ -143,7 +143,7 @@ partial: 439 键 / 1763 条
 ## 5. 验证
 
 ```text
-pytest: 596 passed
+pytest: 607 passed
 ruff check: All checks passed
 ruff format --check: 210 files already formatted
 ```
