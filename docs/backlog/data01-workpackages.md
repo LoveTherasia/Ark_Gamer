@@ -5,10 +5,10 @@
 ## 汇总
 
 ```text
-keys: 752
-entries: 2346
+keys: 726
+entries: 2312
 unsupported: 355
-partial: 397
+partial: 371
 work packages: 14
 ```
 
@@ -16,7 +16,7 @@ work packages: 14
 
 | 工作包 | keys | entries | 状态 | 可执行性 | 示例 |
 |---|---:|---:|---|---|---|
-| `WP01_boss_phase_machines` | 23 | 23 | partial=20, unsupported=3 | specific_state_machine=23 | `Mode_Fuchou_Anger.atk`, `Mode_Fuchou_Passive.atk`, `Mode_Fuchou_Passive.base_attack_time`, `Mode_Fuchou_Passive.def`, `Mode_Fuchou_Passive.magic_resistance` |
+| `WP01_boss_phase_machines` | 5 | 5 | partial=2, unsupported=3 | specific_state_machine=5 | `Mode_Fuchou_Anger.atk`, `Mode_Fuchou_Passive.mass_level`, `Mode_Shushi_Passive.mass_level`, `Mode_Youling_Passive.mass_level`, `SwitchMode.interval` |
 | `WP02_conditional_enemy_stats` | 10 | 16 | partial=5, unsupported=5 | implementable_generic=10 | `Passive.atk`, `Passive.attack@atk_scale`, `Passive.attack_speed`, `Passive.def`, `Passive.max_stack_cnt` |
 | `WP03_summon_death_branch` | 27 | 35 | unsupported=13, partial=14 | specific_enemy_kit=13, implementable_generic=14 | `offset_bound`, `0.offset_bound`, `Attack.attack@projectile_delay_time`, `Attack.attack@projectile_radius`, `Attack.attack@projectile_range` |
 | `WP04_death_explosion_zone` | 1 | 2 | partial=1 | implementable_generic=1 | `DeadBoom.interval` |
@@ -28,8 +28,8 @@ work packages: 14
 | `WP10_terrain_devices` | 18 | 90 | partial=9, unsupported=9 | implementable_generic=11, specific_operator_kit=5, specific_enemy_kit=2 | `projectile_delay_time`, `projectile_range`, `attack@projectile_range`, `projectile_life_time`, `attack@projectile_delay_time` |
 | `WP11_animation_display` | 19 | 32 | unsupported=16, partial=3 | specific_operator_kit=4, implementable_generic=10, specific_enemy_kit=5 | `skill_max_trigger_time`, `max_trigger_cnt`, `attack_trigger_cnt`, `born_hp_ratio`, `interval_projectile_trigger` |
 | `WP12_enemy_ai_long_tail` | 14 | 18 | unsupported=7, partial=7 | specific_operator_kit=2, implementable_generic=9, specific_enemy_kit=3 | `attack_speed_enemy`, `attack_speed_enemy_extra`, `enemy_dmech_charge[sp_reduce].sp`, `yu_t_1[enemy].interval`, `AtkUp.enemy_blkswb_t_1.atk` |
-| `WP13_operator_kits` | 346 | 945 | partial=163, unsupported=183 | context_specific=1, implementable_generic=127, specific_operator_kit=218 | `cost`, `sluggish`, `talent_scale`, `attack@sluggish`, `attack@cnt` |
-| `WP14_generic_long_tail` | 207 | 275 | partial=134, unsupported=73 | implementable_generic=127, specific_enemy_kit=80 | `1.hp_ratio`, `batch_max_target`, `1.dynamic`, `1.interval`, `1.regenerate_duration` |
+| `WP13_operator_kits` | 345 | 943 | partial=162, unsupported=183 | context_specific=1, implementable_generic=126, specific_operator_kit=218 | `cost`, `sluggish`, `talent_scale`, `attack@sluggish`, `attack@cnt` |
+| `WP14_generic_long_tail` | 200 | 261 | partial=127, unsupported=73 | implementable_generic=125, specific_enemy_kit=75 | `1.hp_ratio`, `batch_max_target`, `1.dynamic`, `1.interval`, `1.regenerate_duration` |
 
 ## 说明
 

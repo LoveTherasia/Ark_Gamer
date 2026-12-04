@@ -1,46 +1,41 @@
 {
   "generated_from": ".external\\coverage.json",
   "summary": {
-    "keys": 752,
-    "entries": 2346,
+    "keys": 726,
+    "entries": 2312,
     "unsupported_keys": 355,
-    "partial_keys": 397,
+    "partial_keys": 371,
     "work_packages": 14,
     "actionability": {
-      "implementable_generic": 341,
+      "implementable_generic": 338,
       "context_specific": 2,
-      "specific_enemy_kit": 152,
+      "specific_enemy_kit": 147,
       "specific_operator_kit": 234,
-      "specific_state_machine": 23
+      "specific_state_machine": 5
     }
   },
   "work_packages": [
     {
       "id": "WP01_boss_phase_machines",
-      "keys": 23,
-      "entries": 23,
+      "keys": 5,
+      "entries": 5,
       "status": {
-        "partial": 20,
+        "partial": 2,
         "unsupported": 3
       },
       "actionability": {
-        "specific_state_machine": 23
+        "specific_state_machine": 5
       },
       "domains": {
-        "damage": 10,
-        "other": 13
+        "damage": 1,
+        "other": 4
       },
       "examples": [
         "Mode_Fuchou_Anger.atk",
-        "Mode_Fuchou_Passive.atk",
-        "Mode_Fuchou_Passive.base_attack_time",
-        "Mode_Fuchou_Passive.def",
-        "Mode_Fuchou_Passive.magic_resistance",
         "Mode_Fuchou_Passive.mass_level",
-        "Mode_Fuchou_Passive.max_hp",
-        "Mode_Fuchou_Passive.move_speed",
-        "Mode_Shushi_Passive.atk",
-        "Mode_Shushi_Passive.base_attack_time"
+        "Mode_Shushi_Passive.mass_level",
+        "Mode_Youling_Passive.mass_level",
+        "SwitchMode.interval"
       ],
       "owner_paths": [
         "src/ark_gamer/simulator/"
@@ -379,20 +374,20 @@
     },
     {
       "id": "WP13_operator_kits",
-      "keys": 346,
-      "entries": 945,
+      "keys": 345,
+      "entries": 943,
       "status": {
-        "partial": 163,
+        "partial": 162,
         "unsupported": 183
       },
       "actionability": {
         "context_specific": 1,
-        "implementable_generic": 127,
+        "implementable_generic": 126,
         "specific_operator_kit": 218
       },
       "domains": {
         "other": 214,
-        "damage": 132
+        "damage": 131
       },
       "examples": [
         "cost",
@@ -412,19 +407,19 @@
     },
     {
       "id": "WP14_generic_long_tail",
-      "keys": 207,
-      "entries": 275,
+      "keys": 200,
+      "entries": 261,
       "status": {
-        "partial": 134,
+        "partial": 127,
         "unsupported": 73
       },
       "actionability": {
-        "implementable_generic": 127,
-        "specific_enemy_kit": 80
+        "implementable_generic": 125,
+        "specific_enemy_kit": 75
       },
       "domains": {
         "other": 136,
-        "damage": 71
+        "damage": 64
       },
       "examples": [
         "1.hp_ratio",
@@ -434,9 +429,9 @@
         "1.regenerate_duration",
         "Driver.sp",
         "SelfFear.speed_duration",
-        "atkup.atk",
         "hit_interval",
-        "unbalanced_bleed.interval"
+        "unbalanced_bleed.interval",
+        "0.cnt"
       ],
       "owner_paths": [
         "src/ark_gamer/simulator/"
@@ -1885,22 +1880,6 @@
       ]
     },
     {
-      "id": "DATA01-K0197",
-      "key": "atkup.atk",
-      "status": "partial",
-      "entries": 3,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP14_generic_long_tail",
-      "actionability": "specific_enemy_kit",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0199",
       "key": "aura.enemy_talent_disabled",
       "status": "unsupported",
@@ -2268,22 +2247,6 @@
       "work_package": "WP14_generic_long_tail",
       "actionability": "implementable_generic",
       "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0240",
-      "key": "AtkUp.atk",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP14_generic_long_tail",
-      "actionability": "specific_enemy_kit",
-      "generic": false,
       "owner_paths": [
         "src/ark_gamer/simulator/"
       ]
@@ -2947,22 +2910,6 @@
       ]
     },
     {
-      "id": "DATA01-K0333",
-      "key": "atkup.hp_ratio",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP14_generic_long_tail",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0335",
       "key": "attack@aim_duration",
       "status": "unsupported",
@@ -2987,22 +2934,6 @@
         "chess.skill"
       ],
       "domain": "other",
-      "work_package": "WP13_operator_kits",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0337",
-      "key": "attack@aoe_atk_scale",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "chess.skill"
-      ],
-      "domain": "damage",
       "work_package": "WP13_operator_kits",
       "actionability": "implementable_generic",
       "generic": true,
@@ -5280,54 +5211,6 @@
     {
       "id": "DATA01-K0535",
       "key": "def_reduce.change2_stack_cnt",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP14_generic_long_tail",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0536",
-      "key": "def_reduce.def",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP14_generic_long_tail",
-      "actionability": "specific_enemy_kit",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0537",
-      "key": "def_reduce.magic_resistance",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP14_generic_long_tail",
-      "actionability": "specific_enemy_kit",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0538",
-      "key": "def_reduce.max_stack_cnt",
       "status": "partial",
       "entries": 2,
       "sources": [
@@ -8843,22 +8726,6 @@
       ]
     },
     {
-      "id": "DATA01-K0862",
-      "key": "Atkup.atk",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP14_generic_long_tail",
-      "actionability": "specific_enemy_kit",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0863",
       "key": "Attack.attack@chain.atk_scale",
       "status": "partial",
@@ -9611,70 +9478,6 @@
       ]
     },
     {
-      "id": "DATA01-K0954",
-      "key": "Mode_Fuchou_Passive.atk",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0955",
-      "key": "Mode_Fuchou_Passive.base_attack_time",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0956",
-      "key": "Mode_Fuchou_Passive.def",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0957",
-      "key": "Mode_Fuchou_Passive.magic_resistance",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0958",
       "key": "Mode_Fuchou_Passive.mass_level",
       "status": "unsupported",
@@ -9683,102 +9486,6 @@
         "enemy.talent"
       ],
       "domain": "other",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0959",
-      "key": "Mode_Fuchou_Passive.max_hp",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0960",
-      "key": "Mode_Fuchou_Passive.move_speed",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0961",
-      "key": "Mode_Shushi_Passive.atk",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0962",
-      "key": "Mode_Shushi_Passive.base_attack_time",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0963",
-      "key": "Mode_Shushi_Passive.def",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0964",
-      "key": "Mode_Shushi_Passive.magic_resistance",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
       "work_package": "WP01_boss_phase_machines",
       "actionability": "specific_state_machine",
       "generic": false,
@@ -9803,102 +9510,6 @@
       ]
     },
     {
-      "id": "DATA01-K0966",
-      "key": "Mode_Shushi_Passive.max_hp",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0967",
-      "key": "Mode_Shushi_Passive.move_speed",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0968",
-      "key": "Mode_Youling_Passive.atk",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0969",
-      "key": "Mode_Youling_Passive.base_attack_time",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0970",
-      "key": "Mode_Youling_Passive.def",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0971",
-      "key": "Mode_Youling_Passive.magic_resistance",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "damage",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0972",
       "key": "Mode_Youling_Passive.mass_level",
       "status": "unsupported",
@@ -9910,38 +9521,6 @@
       "work_package": "WP01_boss_phase_machines",
       "actionability": "specific_state_machine",
       "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0973",
-      "key": "Mode_Youling_Passive.max_hp",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0974",
-      "key": "Mode_Youling_Passive.move_speed",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "other",
-      "work_package": "WP01_boss_phase_machines",
-      "actionability": "specific_state_machine",
-      "generic": true,
       "owner_paths": [
         "src/ark_gamer/simulator/"
       ]

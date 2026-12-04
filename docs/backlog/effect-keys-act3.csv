@@ -409,7 +409,6 @@ partial,1.interval,3,enemy.talent
 partial,Driver.sp,3,enemy.talent
 partial,SelfFear.speed_duration,3,enemy.talent
 partial,atk_scale_base,3,bond;chess.talent
-partial,atkup.atk,3,enemy.talent
 partial,aura.range_radius,3,enemy.talent
 partial,magic_resist_penetrate,3,item
 partial,unbalanced_bleed.interval,3,enemy.talent
@@ -426,7 +425,6 @@ partial,1.range_radius,2,enemy.talent
 partial,3.duration,2,enemy.talent
 partial,3.hp_ratio,2,enemy.talent
 partial,3.range_radius,2,enemy.talent
-partial,AtkUp.atk,2,enemy.talent
 partial,Attack.attack@projectile_delay_time,2,enemy.talent
 partial,Attack.attack@projectile_radius,2,enemy.talent
 partial,Attack.attack@projectile_range,2,enemy.talent
@@ -458,8 +456,6 @@ partial,atk_scale_up,2,chess.talent
 partial,atkboostCore.attack@stun_duration,2,enemy.talent
 partial,atkboostCore.max_stack_count,2,enemy.talent
 partial,atkup.atk_scale,2,enemy.talent
-partial,atkup.hp_ratio,2,enemy.talent
-partial,attack@aoe_atk_scale,2,chess.skill
 partial,attack@atk_scale_base,2,chess.skill
 partial,attack@atk_scale_delta,2,chess.skill
 partial,attack@atk_scale_ex,2,chess.skill
@@ -529,9 +525,6 @@ partial,damage_value_per_stack,2,bond
 partial,def_per_interval,2,chess.skill
 partial,def_reduce.change1_stack_cnt,2,enemy.talent
 partial,def_reduce.change2_stack_cnt,2,enemy.talent
-partial,def_reduce.def,2,enemy.talent
-partial,def_reduce.magic_resistance,2,enemy.talent
-partial,def_reduce.max_stack_cnt,2,enemy.talent
 partial,default_atk_scale,2,chess.skill
 partial,dot_damage,2,enemy.skill
 partial,dot_scale,2,chess.skill
@@ -625,7 +618,6 @@ partial,Armor.hp_ratio,1,enemy.talent
 partial,AtkUp.damage_resistance,1,enemy.talent
 partial,AtkUp.enemy_blkswb_t_1.atk,1,enemy.talent
 partial,AtkUp.enemy_blkswb_t_1[reborn].atk,1,enemy.talent
-partial,Atkup.atk,1,enemy.talent
 partial,Attack.attack@chain.atk_scale,1,enemy.talent
 partial,Attack.attack@chain.max_target,1,enemy.talent
 partial,Attack.attack@freeze,1,enemy.talent
@@ -660,24 +652,6 @@ partial,M1SpeedUp.duration,1,enemy.talent
 partial,Madness.enemy_smdeer_mad[skill].max_target,1,enemy.talent
 partial,MeltShield.interval,1,enemy.talent
 partial,Mode_Fuchou_Anger.atk,1,enemy.talent
-partial,Mode_Fuchou_Passive.atk,1,enemy.talent
-partial,Mode_Fuchou_Passive.base_attack_time,1,enemy.talent
-partial,Mode_Fuchou_Passive.def,1,enemy.talent
-partial,Mode_Fuchou_Passive.magic_resistance,1,enemy.talent
-partial,Mode_Fuchou_Passive.max_hp,1,enemy.talent
-partial,Mode_Fuchou_Passive.move_speed,1,enemy.talent
-partial,Mode_Shushi_Passive.atk,1,enemy.talent
-partial,Mode_Shushi_Passive.base_attack_time,1,enemy.talent
-partial,Mode_Shushi_Passive.def,1,enemy.talent
-partial,Mode_Shushi_Passive.magic_resistance,1,enemy.talent
-partial,Mode_Shushi_Passive.max_hp,1,enemy.talent
-partial,Mode_Shushi_Passive.move_speed,1,enemy.talent
-partial,Mode_Youling_Passive.atk,1,enemy.talent
-partial,Mode_Youling_Passive.base_attack_time,1,enemy.talent
-partial,Mode_Youling_Passive.def,1,enemy.talent
-partial,Mode_Youling_Passive.magic_resistance,1,enemy.talent
-partial,Mode_Youling_Passive.max_hp,1,enemy.talent
-partial,Mode_Youling_Passive.move_speed,1,enemy.talent
 partial,Overload.block_volume,1,enemy.talent
 partial,Passive.sp,1,enemy.talent
 partial,Poison.attack@duration,1,enemy.talent
