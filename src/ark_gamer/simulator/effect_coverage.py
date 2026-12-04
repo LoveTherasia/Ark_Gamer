@@ -252,6 +252,36 @@ SUPPORTED_BOND_LAYER_KEYS = frozenset(
         "damage_res_base",
         "damage_res_per_stack",
         "ex_damage_scale_per_stack",
+        # Generic ``<stem>_base`` + ``<stem>_per_stack`` (+ ``_max``) expansion
+        # in ``deterministic._bb_with_layers``.
+        "damage_one_minus_base",
+        "damage_one_minus_per_stack",
+        "damage_one_minus_max",
+        "dot_atk_scale_base",
+        "dot_atk_scale_per_stack",
+        "dot_duration",
+        "magic_resistance_base",
+        "magic_resistance_per_stack",
+        "magic_res_base",
+        "magic_res_per_stack",
+        "ex_damage_scale_base",
+    }
+)
+
+# Equipment blackboard fields the combat engine reads directly.  Kept separate
+# from the generic stat list because several are item-only mechanics.
+SUPPORTED_EQUIPMENT_KEYS = frozenset(
+    {
+        "hp_cell",
+        "def_cell",
+        "atk_cell",
+        "block_cnt_cell",
+        "layer_max",
+        "palsy_prob",
+        "disarmed_duration",
+        "attract_duration",
+        "sp_cost_scale",
+        "sp_cost_min",
     }
 )
 
@@ -379,6 +409,11 @@ def _item_key_status(buff: dict[str, Any], key: str) -> CoverageStatus | None:
     strings = buff.get("bbStr")
     if isinstance(strings, dict) and strings.get("key") == "periodic_damage" and key == "damage":
         # ``effects.equipment_effect`` renames this to self_damage_per_sec.
+        return "supported"
+    if key in SUPPORTED_EQUIPMENT_KEYS:
+        return "supported"
+    if key == "cold" and "prob" in (buff.get("bb") or {}):
+        # 谢拉格不融冰: prob + cold is applied by the equipment on-hit path.
         return "supported"
     return None
 

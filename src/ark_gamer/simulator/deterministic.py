@@ -96,6 +96,10 @@ OPERATOR_PROJECTILE_SPEEDS: dict[str, float] = {
     "boomerang": 15.0,
 }
 BOOMERANG_RETURN_SPEED = 3.75
+# Equipment ``palsy_prob`` carries no duration in the item blackboard.  Use the
+# neural-burst palsy duration the engine already executes (15 s) instead of
+# inventing a new number.
+EQUIPMENT_PALSY_DURATION = 15.0
 
 
 @dataclass
@@ -107,6 +111,10 @@ class _SkillSnapshot:
     taunt: int
     block: int
     damage_taken_mult: float
+    cell_hp_mult: float = 1.0
+    cell_def_mult: float = 1.0
+    cell_atk_mult: float = 1.0
+    cell_block_applied: int = 0
 
 
 @dataclass
@@ -257,6 +265,34 @@ class _OperatorState:
     # min_hp_ratio).  Kit Talent.hp_aspd_* overrides these when present.
     hp_aspd_max: float = 0.0
     hp_aspd_threshold: float = 0.0
+    # Equipment ``*_cell`` stats.  HP/DEF scale with the number of currently
+    # blocked enemies; ATK/block scale with the deploy layer (1 + redeploys,
+    # capped by ``layer_max``).  The applied trackers let a later sync compose
+    # with skill/other-aura stat changes instead of overwriting them.
+    cell_hp: float = 0.0
+    cell_def: float = 0.0
+    cell_atk: float = 0.0
+    cell_block: int = 0
+    cell_layer_max: int = 0
+    cell_hp_mult: float = 1.0
+    cell_def_mult: float = 1.0
+    cell_atk_mult: float = 1.0
+    cell_block_applied: int = 0
+    cell_syncing: bool = False
+    redeploy_count: int = 0
+    # Equipment on-hit statuses / skill-start attract.
+    equip_cold_prob: float = 0.0
+    equip_cold_duration: float = 0.0
+    equip_palsy_prob: float = 0.0
+    equip_disarm_prob: float = 0.0
+    equip_disarm_duration: float = 0.0
+    equip_attract_duration: float = 0.0
+    equip_attract_radius: float = 0.0
+    # Equipment skill-cost scaling and generic bond DoT.
+    sp_cost_scale: float = 1.0
+    sp_cost_min: float = 0.0
+    bond_dot_scale: float = 0.0
+    bond_dot_duration: float = 0.0
     first_damage_targets: set[int] = field(default_factory=set)
     stack_timer: float = 0.0
     stack_count: int = 0
@@ -418,6 +454,7 @@ class _EnemyState:
     dot_next: float = 0.0
     dot_interval: float = 1.0
     dot_source: _OperatorState | None = None
+    bond_dot_stacks: int = 0
     arts_fragile_value: float = 0.0
     arts_fragile_until: float = -1.0
     rupture_until: float = -1.0
@@ -1269,18 +1306,61 @@ def _bb_with_layers(effect: SimEffect) -> dict[str, float]:
 
     bb = dict(effect.bb)
     layers = max(0.0, float(effect.layers))
-    for base_key, stack_key, target_key in (
-        ("base_atk", "atk_per_stack", "atk"),
-        ("atk_base", "atk_per_stack", "atk"),
-        ("base_max_hp", "max_hp_per_stack", "max_hp"),
-        ("hp_base", "hp_per_stack", "max_hp"),
-        ("base_def", "def_per_stack", "def"),
-        ("base_attack_speed", "attack_speed_per_stack", "attack_speed"),
-        ("base_damage_scale", "damage_scale_per_stack", "damage_scale"),
-        ("base_ex_damage_scale", "ex_damage_scale_per_stack", "damage_scale"),
+    # The data spells layer-scaled bond stats as ``<stem>_base`` +
+    # ``<stem>_per_stack`` (+ optional ``<stem>_max``).  A few families also
+    # prefix the whole stat (``base_max_hp`` / ``base_atk``), so both forms are
+    # accepted; only the first matching base spelling is used so aliases never
+    # overwrite each other.  ``_per_stack`` alone means "base 0", which is how
+    # several bonds (preciShip/raidShip/deputShip/victoriaShip) store a value.
+    for target_key, base_keys, stack_key in (
+        ("atk", ("base_atk", "atk_base"), "atk_per_stack"),
+        ("max_hp", ("base_max_hp", "hp_base"), "max_hp_per_stack"),
+        ("def", ("base_def", "def_base"), "def_per_stack"),
+        ("attack_speed", ("base_attack_speed", "attack_speed_base"), "attack_speed_per_stack"),
+        (
+            "damage_scale",
+            (
+                "base_damage_scale",
+                "damage_scale_base",
+                "base_ex_damage_scale",
+                "ex_damage_scale_base",
+            ),
+            "damage_scale_per_stack",
+        ),
+        (
+            "magic_resistance",
+            ("magic_resistance_base", "magic_res_base"),
+            "magic_resistance_per_stack",
+        ),
+        ("dot_atk_scale", ("dot_atk_scale_base",), "dot_atk_scale_per_stack"),
     ):
-        if base_key in bb:
-            bb[target_key] = float(bb[base_key]) + float(bb.get(stack_key, 0.0)) * layers
+        if target_key == "damage_scale":
+            stack_key = (
+                "ex_damage_scale_per_stack"
+                if "ex_damage_scale_per_stack" in bb and "damage_scale_per_stack" not in bb
+                else stack_key
+            )
+        elif target_key == "magic_resistance":
+            stack_key = (
+                "magic_res_per_stack" if "magic_res_base" in bb else "magic_resistance_per_stack"
+            )
+        base_key = next((name for name in base_keys if name in bb), None)
+        if base_key is not None or stack_key in bb:
+            bb[target_key] = (
+                float(bb.get(base_key, 0.0) if base_key else 0.0)
+                + float(bb.get(stack_key, 0.0)) * layers
+            )
+    if "damage_one_minus_base" in bb or "damage_one_minus_per_stack" in bb:
+        # UruSus upper tier converts part of incoming damage into a 10 s HP
+        # drain; the lane engine approximates it as a damage-taken cut.
+        value = (
+            float(bb.get("damage_one_minus_base", 0.0))
+            + float(bb.get("damage_one_minus_per_stack", 0.0)) * layers
+        )
+        cap = bb.get("damage_one_minus_max")
+        if cap is not None:
+            value = min(value, float(cap))
+        bb["damage_one_minus"] = max(0.0, value)
     return bb
 
 
@@ -1346,6 +1426,22 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     damage_scale_freeze = 1.0
     hp_aspd_max = 0.0
     hp_aspd_threshold = 0.0
+    cell_hp = 0.0
+    cell_def = 0.0
+    cell_atk = 0.0
+    cell_block = 0
+    cell_layer_max = 0
+    equip_cold_prob = 0.0
+    equip_cold_duration = 0.0
+    equip_palsy_prob = 0.0
+    equip_disarm_prob = 0.0
+    equip_disarm_duration = 0.0
+    equip_attract_duration = 0.0
+    equip_attract_radius = 0.0
+    sp_cost_scale = 1.0
+    sp_cost_min = 0.0
+    bond_dot_scale = 0.0
+    bond_dot_duration = 0.0
 
     def _pct_or_flat(value: float) -> tuple[float, float]:
         if abs(value) > 5:
@@ -1520,11 +1616,65 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
             elif key == "damage_resistance":
                 damage_taken_mult *= max(0.0, 1.0 - value)
                 applied = True
+            elif key == "damage_one_minus" and effect.kind == "bond":
+                damage_taken_mult *= max(0.0, 1.0 - min(1.0, max(0.0, value)))
+                applied = True
+            elif key == "dot_atk_scale" and effect.kind == "bond":
+                if value > 0:
+                    bond_dot_scale = max(bond_dot_scale, value)
+                    bond_dot_duration = max(
+                        bond_dot_duration,
+                        max(0.0, float(bb.get("dot_duration", 10.0) or 10.0)),
+                    )
+                    applied = True
             elif key == "hp_recovery_per_sec":
                 hp_regen += max(0.0, value)
                 applied = True
             elif key == "hp_recovery_per_sec_by_max_hp_ratio":
                 hp_regen_ratio += max(0.0, value)
+                applied = True
+            elif key == "hp_cell" and effect.kind == "equipment":
+                cell_hp = max(cell_hp, max(0.0, value))
+                applied = True
+            elif key == "def_cell" and effect.kind == "equipment":
+                cell_def = max(cell_def, max(0.0, value))
+                applied = True
+            elif key == "atk_cell" and effect.kind == "equipment":
+                cell_atk = max(cell_atk, max(0.0, value))
+                applied = True
+            elif key == "block_cnt_cell" and effect.kind == "equipment":
+                cell_block += max(0, int(value))
+                applied = True
+            elif key == "layer_max" and effect.kind == "equipment":
+                cell_layer_max = max(cell_layer_max, max(0, int(value)))
+                applied = True
+            elif key == "cold" and effect.kind == "equipment" and "prob" in bb:
+                chance = max(0.0, float(bb["prob"]))
+                if chance > equip_cold_prob:
+                    equip_cold_prob = chance
+                    equip_cold_duration = max(0.0, value)
+                applied = True
+            elif key == "disarmed_duration" and effect.kind == "equipment":
+                chance = max(0.0, float(bb.get("prob", 0.0)))
+                if chance > equip_disarm_prob:
+                    equip_disarm_prob = chance
+                    equip_disarm_duration = max(0.0, value)
+                applied = True
+            elif key == "palsy_prob" and effect.kind == "equipment":
+                equip_palsy_prob = max(equip_palsy_prob, max(0.0, value))
+                applied = True
+            elif key == "attract_duration" and effect.kind == "equipment":
+                equip_attract_duration = max(equip_attract_duration, max(0.0, value))
+                equip_attract_radius = max(
+                    equip_attract_radius,
+                    max(0.0, float(bb.get("range_radius", 1.0) or 1.0)),
+                )
+                applied = True
+            elif key == "sp_cost_scale" and effect.kind == "equipment":
+                sp_cost_scale *= max(0.0, value)
+                applied = True
+            elif key == "sp_cost_min" and effect.kind == "equipment":
+                sp_cost_min = max(sp_cost_min, max(0.0, value))
                 applied = True
             elif key == "base_prob" and effect.kind == "bond":
                 if effect.source_id == "swiftShip":
@@ -1639,6 +1789,23 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
         # prefers the kit value so the two paths never stack.
         state.hp_aspd_max = max(state.hp_aspd_max, hp_aspd_max)
         state.hp_aspd_threshold = hp_aspd_threshold
+    state.cell_hp += cell_hp
+    state.cell_def += cell_def
+    state.cell_atk += cell_atk
+    state.cell_block += cell_block
+    state.cell_layer_max = max(state.cell_layer_max, cell_layer_max)
+    state.equip_cold_prob = max(state.equip_cold_prob, equip_cold_prob)
+    state.equip_cold_duration = max(state.equip_cold_duration, equip_cold_duration)
+    state.equip_palsy_prob = max(state.equip_palsy_prob, equip_palsy_prob)
+    state.equip_disarm_prob = max(state.equip_disarm_prob, equip_disarm_prob)
+    state.equip_disarm_duration = max(state.equip_disarm_duration, equip_disarm_duration)
+    state.equip_attract_duration = max(state.equip_attract_duration, equip_attract_duration)
+    state.equip_attract_radius = max(state.equip_attract_radius, equip_attract_radius)
+    state.sp_cost_scale *= sp_cost_scale
+    state.sp_cost_min = max(state.sp_cost_min, sp_cost_min)
+    state.bond_dot_scale = max(state.bond_dot_scale, bond_dot_scale)
+    state.bond_dot_duration = max(state.bond_dot_duration, bond_dot_duration)
+    _sync_cell_stats(state)
 
 
 def _make_operator_state(spec: SimOperator) -> _OperatorState:
@@ -1715,11 +1882,12 @@ def _make_operator_state(spec: SimOperator) -> _OperatorState:
         )
     if state.skill is not None:
         skill = state.skill
-        if skill.max_charges > 1 and skill.sp_cost > 0:
-            while state.sp + 1e-9 >= skill.sp_cost and state.charges < skill.max_charges:
-                state.sp -= skill.sp_cost
+        skill_cost = _operator_skill_cost(state)
+        if skill.max_charges > 1 and skill_cost > 0:
+            while state.sp + 1e-9 >= skill_cost and state.charges < skill.max_charges:
+                state.sp -= skill_cost
                 state.charges += 1
-        state.sp = min(state.sp, skill.sp_cost)
+        state.sp = min(state.sp, skill_cost)
     state.hp = min(state.hp, state.max_hp)
     return state
 
@@ -2301,6 +2469,94 @@ def _apply_status(
     events.add(f"status:{key}")
 
 
+def _apply_equipment_on_hit(
+    source: _OperatorState,
+    target: _EnemyState,
+    time_s: float,
+    rng: random.Random,
+    events: set[str],
+) -> None:
+    """On-hit statuses carried by the wearer's equipment blackboard."""
+
+    if source.equip_cold_prob > 0 and source.equip_cold_duration > 0:
+        _apply_status(
+            target,
+            OnHitStatus(
+                key="cold",
+                duration=source.equip_cold_duration,
+                chance=source.equip_cold_prob,
+            ),
+            time_s,
+            rng,
+            events,
+            source,
+        )
+    if source.equip_disarm_prob > 0 and source.equip_disarm_duration > 0:
+        _apply_status(
+            target,
+            OnHitStatus(
+                key="disarm",
+                duration=source.equip_disarm_duration,
+                chance=source.equip_disarm_prob,
+            ),
+            time_s,
+            rng,
+            events,
+            source,
+        )
+    if source.equip_palsy_prob > 0:
+        _apply_status(
+            target,
+            OnHitStatus(
+                key="palsy",
+                duration=EQUIPMENT_PALSY_DURATION,
+                chance=source.equip_palsy_prob,
+            ),
+            time_s,
+            rng,
+            events,
+            source,
+        )
+
+
+def _apply_post_damage_effects(
+    source: _OperatorState | None,
+    target: _EnemyState,
+    applied: float,
+    time_s: float,
+    rng: random.Random,
+    events: set[str],
+) -> None:
+    """Shared on-hit equipment and bond-DoT hook for every operator damage path."""
+
+    if applied <= 0 or source is None or target.hp <= 1e-9:
+        return
+    _apply_equipment_on_hit(source, target, time_s, rng, events)
+    if source.bond_dot_scale > 0 and source.bond_dot_duration > 0:
+        if target.dot_source is source and target.dot_until > time_s + 1e-9:
+            target.bond_dot_stacks = min(10, target.bond_dot_stacks + 1)
+        else:
+            target.bond_dot_stacks = 1
+        tick = (
+            source.atk
+            * source.bond_dot_scale
+            * _operator_atk_mult(source, time_s)
+            * target.bond_dot_stacks
+        )
+        _apply_dot(
+            target,
+            Dot(
+                damage=tick,
+                duration=source.bond_dot_duration,
+                interval=1.0,
+                damage_type="arts",
+            ),
+            source,
+            time_s,
+        )
+        events.add("dot:applied")
+
+
 def _apply_enemy_debuff(
     target: _EnemyState,
     debuff: OnHitDebuff,
@@ -2321,16 +2577,34 @@ def _apply_enemy_debuff(
         events.add("debuff:def")
 
 
+def _operator_skill_cost(state: _OperatorState) -> float:
+    """SP cost after equipment ``sp_cost_scale`` / ``sp_cost_min``."""
+
+    skill = state.skill
+    if skill is None:
+        return 0.0
+    cost = skill.sp_cost
+    if cost <= 0:
+        return cost
+    scale = state.sp_cost_scale
+    if abs(scale - 1.0) > 1e-9:
+        cost *= max(0.0, scale)
+        if state.sp_cost_min > 0:
+            cost = max(state.sp_cost_min, cost)
+    return max(0.0, cost)
+
+
 def _gain_sp(state: _OperatorState, amount: float, time_s: float) -> None:
     skill = state.skill
     if skill is None or amount <= 0 or _skill_is_active(state, time_s):
         return
     if state.silence_until > time_s:
         return
+    cost = _operator_skill_cost(state)
     if skill.max_charges <= 1:
-        state.sp = min(skill.sp_cost, state.sp + amount)
+        state.sp = min(cost, state.sp + amount)
         return
-    cost = max(1e-9, skill.sp_cost)
+    cost = max(1e-9, cost)
     state.sp += amount
     while state.sp + 1e-9 >= cost and state.charges < skill.max_charges:
         state.sp -= cost
@@ -2343,6 +2617,7 @@ def _consume_skill(state: _OperatorState) -> None:
     skill = state.skill
     if skill is None:
         return
+    cost = _operator_skill_cost(state)
     if skill.max_charges <= 1:
         state.sp = 0.0
         return
@@ -2350,7 +2625,7 @@ def _consume_skill(state: _OperatorState) -> None:
     if state.charges < skill.max_charges:
         state.sp = 0.0
     else:
-        state.sp = skill.sp_cost
+        state.sp = cost
 
 
 def _turn_toward(
@@ -2386,6 +2661,65 @@ def _release_excess_blocked(state: _OperatorState) -> None:
         enemy = state.blocked.pop()
         used -= max(1, enemy.spec.block_weight)
         enemy.blocked_by = None
+    _sync_cell_stats(state)
+
+
+def _cell_layer_stacks(state: _OperatorState) -> int:
+    """Deploy layer for ``atk_cell`` / ``block_cnt_cell`` (1 + redeploys)."""
+
+    stacks = max(1, 1 + state.redeploy_count)
+    if state.cell_layer_max > 0:
+        stacks = min(stacks, state.cell_layer_max)
+    return stacks
+
+
+def _sync_cell_stats(state: _OperatorState) -> None:
+    """Apply ``hp_cell`` / ``def_cell`` / ``atk_cell`` / ``block_cnt_cell``.
+
+    HP/DEF are scaled by the number of enemies currently in ``state.blocked``;
+    ATK/block are scaled by the deploy layer.  Ratio-based application keeps
+    the bonus composable with skill snapshots, bond temp HP and other auras.
+    """
+
+    if state.cell_syncing:
+        return
+    if not (state.cell_hp or state.cell_def or state.cell_atk or state.cell_block):
+        return
+    state.cell_syncing = True
+    try:
+        blocked = len(state.blocked)
+        if state.cell_hp:
+            target = 1.0 + state.cell_hp * blocked
+            if abs(target - state.cell_hp_mult) > 1e-9:
+                ratio = target / max(1e-9, state.cell_hp_mult)
+                new_max = max(1.0, state.max_hp * ratio)
+                if new_max > state.max_hp:
+                    state.hp += new_max - state.max_hp
+                state.max_hp = new_max
+                state.hp = min(state.hp, state.max_hp)
+                state.cell_hp_mult = target
+        if state.cell_def:
+            target = 1.0 + state.cell_def * blocked
+            if abs(target - state.cell_def_mult) > 1e-9:
+                state.defense = max(
+                    0.0,
+                    state.defense * (target / max(1e-9, state.cell_def_mult)),
+                )
+                state.cell_def_mult = target
+        stacks = _cell_layer_stacks(state)
+        if state.cell_atk:
+            target = 1.0 + state.cell_atk * stacks
+            if abs(target - state.cell_atk_mult) > 1e-9:
+                state.atk = max(0.0, state.atk * (target / max(1e-9, state.cell_atk_mult)))
+                state.cell_atk_mult = target
+        if state.cell_block:
+            target = state.cell_block * stacks
+            if target != state.cell_block_applied:
+                state.block = max(0, state.block + target - state.cell_block_applied)
+                state.cell_block_applied = target
+                _release_excess_blocked(state)
+    finally:
+        state.cell_syncing = False
 
 
 def _apply_skill_stats(state: _OperatorState, time_s: float) -> None:
@@ -2412,6 +2746,10 @@ def _apply_skill_stats(state: _OperatorState, time_s: float) -> None:
         taunt=state.taunt,
         block=state.block,
         damage_taken_mult=state.damage_taken_mult,
+        cell_hp_mult=state.cell_hp_mult,
+        cell_def_mult=state.cell_def_mult,
+        cell_atk_mult=state.cell_atk_mult,
+        cell_block_applied=state.cell_block_applied,
     )
     state.skill_snapshot = snapshot
     if hp_pct or hp_flat:
@@ -2451,8 +2789,13 @@ def _revert_skill_stats(state: _OperatorState) -> None:
     state.interval = snapshot.interval
     state.block = snapshot.block
     state.damage_taken_mult = snapshot.damage_taken_mult
+    state.cell_hp_mult = snapshot.cell_hp_mult
+    state.cell_def_mult = snapshot.cell_def_mult
+    state.cell_atk_mult = snapshot.cell_atk_mult
+    state.cell_block_applied = snapshot.cell_block_applied
     state.hp = min(state.hp, state.max_hp)
     state.skill_snapshot = None
+    _sync_cell_stats(state)
 
 
 def _operator_range(state: _OperatorState, time_s: float) -> list[GridPosition]:
@@ -2702,7 +3045,7 @@ def _try_activate_skill(
             return
         if skill.max_charges > 1 and state.charges <= 0:
             return
-        if skill.max_charges <= 1 and state.sp + 1e-9 < skill.sp_cost:
+        if skill.max_charges <= 1 and state.sp + 1e-9 < _operator_skill_cost(state):
             return
         rule = (skill.trigger or "DEFAULT").upper()
         passive_kind = (skill.runtime_kind or "").lower() in {"passive", "toggle"}
@@ -3047,6 +3390,7 @@ class DeterministicBattleSimulator:
             blocker = enemy.blocked_by
             if blocker is not None and enemy in blocker.blocked:
                 blocker.blocked.remove(enemy)
+                _sync_cell_stats(blocker)
             enemy.blocked_by = None
             if enemy.stealth_until > time_s_state[0]:
                 enemy.stealth_until = max(
@@ -3914,6 +4258,8 @@ class DeterministicBattleSimulator:
             state.spec.aggro_seq = next_aggro
             next_aggro += 1
             state.summon_ready_done = False
+            state.redeploy_count += 1
+            _sync_cell_stats(state)
             operators.append(state)
             combat_events.add(f"redeploy:{operator_id}")
             bus.emit("spawn", side="operator", unit=state)
@@ -6055,6 +6401,8 @@ class DeterministicBattleSimulator:
             amount: float,
             damage_type: str,
             time_s: float,
+            *,
+            trigger_effects: bool = True,
         ) -> float:
             event = bus.emit(
                 "before_damage",
@@ -6081,6 +6429,15 @@ class DeterministicBattleSimulator:
             if applied > 0:
                 apply_first_damage_tremble(source, target, time_s)
                 note_enemy_first_damage(target, time_s)
+            if applied > 0 and source is not None and trigger_effects:
+                _apply_post_damage_effects(
+                    source,
+                    target,
+                    applied,
+                    time_s,
+                    rng,
+                    combat_events,
+                )
             if (
                 applied > 0
                 and not target.chimera_active
@@ -6337,6 +6694,14 @@ class DeterministicBattleSimulator:
                 apply_first_damage_tremble(source, target, time_s)
             if applied > 0:
                 note_enemy_first_damage(target, time_s)
+                _apply_post_damage_effects(
+                    source,
+                    target,
+                    applied,
+                    time_s,
+                    rng,
+                    combat_events,
+                )
             damage_by_type[projectile.damage_type] = (
                 damage_by_type.get(projectile.damage_type, 0.0) + applied
             )
@@ -6648,6 +7013,29 @@ class DeterministicBattleSimulator:
                             time_s_state[0] + frame_seconds(skill.tremble_duration),
                         )
                         combat_events.add("status:tremble")
+            if source.equip_attract_duration > 0:
+                radius = max(0.0, source.equip_attract_radius or 1.5)
+                for enemy in enemies:
+                    if enemy.spawn_at > time_s_state[0] + 1e-9 or enemy.hp <= 0:
+                        continue
+                    distance = math.hypot(
+                        enemy.row - source.spec.position.row,
+                        enemy.col - source.spec.position.col,
+                    )
+                    if distance > radius + 1e-9:
+                        continue
+                    _apply_status(
+                        enemy,
+                        OnHitStatus(
+                            key="attract",
+                            duration=source.equip_attract_duration,
+                        ),
+                        time_s_state[0],
+                        rng,
+                        combat_events,
+                        source,
+                    )
+                combat_events.add("equipment:attract")
             if skill_kit is not None and skill_kit.immediate and skill_kit.burst is not None:
                 cast_burst(source, skill, skill_kit, time_s_state[0])
             if (
@@ -7270,6 +7658,7 @@ class DeterministicBattleSimulator:
                         enemy.dot_damage,
                         enemy.dot_damage_type,
                         time_s,
+                        trigger_effects=False,
                     )
                     enemy.dot_next = round(enemy.dot_next + enemy.dot_interval, 10)
                     combat_events.add("dot:tick")
@@ -7277,6 +7666,7 @@ class DeterministicBattleSimulator:
                     enemy.dot_damage = 0.0
                     enemy.dot_until = -1.0
                     enemy.dot_source = None
+                    enemy.bond_dot_stacks = 0
                 if enemy.hp_regen > 0 and enemy.hp > 0:
                     enemy.hp = min(enemy.max_hp, enemy.hp + enemy.hp_regen * dt)
                 if enemy.downed and time_s + 1e-9 >= enemy.revive_until:
@@ -8102,6 +8492,7 @@ class DeterministicBattleSimulator:
                         continue
                     enemy.blocked_by = operator
                     operator.blocked.append(enemy)
+                    _sync_cell_stats(operator)
                     break
 
             for operator in operators:
@@ -8129,7 +8520,10 @@ class DeterministicBattleSimulator:
                     continue
                 active = _skill_is_active(operator_state, time_s)
                 if action.action == "toggle" and not active:
-                    operator_state.sp = max(operator_state.sp, operator_state.skill.sp_cost)
+                    operator_state.sp = max(
+                        operator_state.sp,
+                        _operator_skill_cost(operator_state),
+                    )
                     operator_state.cast_ready_at = 0.0
                     continue
                 if active:
@@ -8772,6 +9166,14 @@ class DeterministicBattleSimulator:
                             if applied > 0:
                                 apply_first_damage_tremble(operator, target, time_s)
                                 note_enemy_first_damage(target, time_s)
+                                _apply_post_damage_effects(
+                                    operator,
+                                    target,
+                                    applied,
+                                    time_s,
+                                    rng,
+                                    combat_events,
+                                )
                             damage_by_type[hit_damage_type] = (
                                 damage_by_type.get(hit_damage_type, 0.0) + applied
                             )
@@ -9193,6 +9595,14 @@ class DeterministicBattleSimulator:
                             other.hp -= applied
                             if applied > 0:
                                 note_enemy_first_damage(other, time_s)
+                                _apply_post_damage_effects(
+                                    operator,
+                                    other,
+                                    applied,
+                                    time_s,
+                                    rng,
+                                    combat_events,
+                                )
                             damage_by_type[damage_type] = (
                                 damage_by_type.get(damage_type, 0.0) + applied
                             )

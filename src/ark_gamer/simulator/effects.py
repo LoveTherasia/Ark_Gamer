@@ -1659,6 +1659,10 @@ def enemy_death_effects(
             debuff_duration=max(0.0, float(bb.get("DeadBoom.duration") or 0.0)),
         )
     elif "boom.atk_scale" in bb:
+        # Generic death explosion.  卷心籽 (enemy_10065_ftzlc) only explodes
+        # when an ignite state is present; that state is not modeled, so the
+        # explosion stays the generic physical approximation and must not be
+        # special-cased to arts without the ignite trigger.
         explosion = SimEnemyDeathExplosion(
             radius=1.25,
             damage=max(0.0, attack * float(bb.get("boom.atk_scale") or 0.0)),
