@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
@@ -24,6 +25,7 @@ from .effects import (
     enemy_conditional_stats,
     enemy_confinement_effect,
     enemy_death_effects,
+    enemy_enhance_effect,
     enemy_normal_attack_profile,
     enemy_normal_element,
     enemy_normal_target_caps,
@@ -34,8 +36,10 @@ from .effects import (
     enemy_shield_effects,
     enemy_skills,
     enemy_stack_effect,
+    enemy_stone_effect,
     enemy_talent_effects,
     enemy_trait_effect,
+    enemy_triggerrage_effect,
     kjerag_giant_spawn,
     operator_cost_modifiers,
     sargon_bond_spec,
@@ -263,7 +267,11 @@ def _stage_devices(stage: dict | None) -> list[SimDevice]:
         stats = raw.get("stats") or {}
         skill = raw.get("skill") or {}
         raw_bb = skill.get("bb")
-        bb: dict[str, Any] = raw_bb if isinstance(raw_bb, dict) else {}
+        bb: dict[str, Any] = dict(raw_bb) if isinstance(raw_bb, dict) else {}
+        desc = str(skill.get("desc") or "")
+        duration_match = re.search(r"持续(\d+(?:\.\d+)?)秒", desc)
+        if duration_match and "fragile_duration" not in bb:
+            bb["fragile_duration"] = float(duration_match.group(1))
         devices.append(
             SimDevice(
                 device_id=str(raw.get("key") or "device"),
@@ -274,6 +282,11 @@ def _stage_devices(stage: dict | None) -> list[SimDevice]:
                 active=bool(raw.get("active", True)),
                 block=max(0, int(stats.get("blockCnt") or 0)),
                 direction=str(raw.get("dir") or "UP"),
+                atk=max(0.0, float(stats.get("atk") or 0)),
+                defense=max(0.0, float(stats.get("def") or 0)),
+                res=max(0.0, min(100.0, float(stats.get("res") or 0))),
+                attack_speed=max(1.0, float(stats.get("aspd") or 100)),
+                base_attack_time=max(0.05, float(stats.get("bat") or 1.0)),
                 range_tiles=[
                     GridPosition(row=int(point[0]), col=int(point[1]))
                     for point in raw.get("rangeTiles") or []
@@ -536,6 +549,9 @@ def build_wave_scenario(
                 aura=enemy_aura_effect(raw),
                 trait=enemy_trait_effect(raw),
                 passive=enemy_passive_effect(raw),
+                stone=enemy_stone_effect(raw),
+                enhance=enemy_enhance_effect(raw),
+                triggerrage=enemy_triggerrage_effect(raw),
                 token_only=bool(raw.get("tokenOnly")),
                 confinement=enemy_confinement_effect(raw),
                 rebirth=enemy_rebirth_effect(raw),
@@ -615,6 +631,9 @@ def build_wave_scenario(
                 aura=enemy_aura_effect(raw),
                 trait=enemy_trait_effect(raw),
                 passive=enemy_passive_effect(raw),
+                stone=enemy_stone_effect(raw),
+                enhance=enemy_enhance_effect(raw),
+                triggerrage=enemy_triggerrage_effect(raw),
                 token_only=bool(raw.get("tokenOnly")),
                 confinement=enemy_confinement_effect(raw),
                 rebirth=enemy_rebirth_effect(raw),
@@ -824,6 +843,33 @@ def build_wave_scenario(
             ranged_deployable.append(key)
         if device.role == "mound" and key not in melee_deployable:
             melee_deployable.append(key)
+    device_bond_layers = {
+        str(bond_id): float(layers) for bond_id, layers in (bond_layers or {}).items()
+    }
+    cold_wind = next((device for device in devices if device.role == "coldWind"), None)
+    if cold_wind is not None and apply_effects and apply_bonds:
+        kjerag_data = data.bonds.get("kjeragShip") or {}
+        kjerag_effect = data.effects.get(str(kjerag_data.get("effectId") or "")) or {}
+        kjerag_bb: dict[str, Any] = {}
+        for buff in kjerag_effect.get("buffs") or []:
+            if isinstance(buff, dict) and isinstance(buff.get("bb"), dict):
+                kjerag_bb = buff["bb"]
+                break
+        interval = float(kjerag_bb.get("bond_eff_kjerag[storm].interval") or 0.0)
+        base = float(kjerag_bb.get("bond_eff_kjerag[storm].base_time") or 0.0)
+        per_stack = float(kjerag_bb.get("bond_eff_kjerag[storm].time_per_stack") or 0.0)
+        kjerag_members = sum(
+            1
+            for chess_id, _, _ in placements
+            if "kjeragShip" in ((data.chess.get(chess_id) or {}).get("bonds") or [])
+        )
+        required = int((kjerag_data.get("bb") or {}).get("power_bond_char_cnt") or 0)
+        duration = base + per_stack * device_bond_layers.get("kjeragShip", 0.0)
+        if interval > 0 and duration > 0 and kjerag_members >= required > 0:
+            # Upstream drives the 盟约寒风 device from the kjerag bond layer
+            # blackboard; the exported device skill itself is empty.
+            cold_wind.bb.setdefault("interval", interval)
+            cold_wind.bb.setdefault("duration", duration)
     return SimScenario(
         scenario_id=f"{wave_id}-{resolved_mode}-r{round_number}{seed_id}",
         owner_player_id=owner_player_id,
@@ -837,6 +883,7 @@ def build_wave_scenario(
         ursus_bond=ursus_spec,
         doc_bond=doc_spec,
         devices=devices,
+        bond_layers=device_bond_layers,
         terrain=terrain,
         melee_deployable_tiles=melee_deployable,
         ranged_deployable_tiles=ranged_deployable,

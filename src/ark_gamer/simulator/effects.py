@@ -21,12 +21,15 @@ from .scenario import (
     SimEnemyDeathExplosion,
     SimEnemyDeathSpawn,
     SimEnemyDeathZone,
+    SimEnemyEnhance,
     SimEnemyPassive,
     SimEnemyRebirth,
     SimEnemyRevive,
     SimEnemySkill,
     SimEnemyStack,
+    SimEnemyStone,
     SimEnemyTrait,
+    SimEnemyTriggerRage,
     SimSargonBond,
     SimShield,
     SimSkill,
@@ -856,6 +859,80 @@ def enemy_conditional_stats(enemy_raw: dict[str, Any]) -> dict[str, float | int]
         result["def_decay_def"] = _ci_value(bb, "def_reduce.def") or 0.0
         result["def_decay_res"] = _ci_value(bb, "def_reduce.magic_resistance") or 0.0
     return result
+
+
+def enemy_stone_effect(enemy_raw: dict[str, Any]) -> SimEnemyStone | None:
+    """Parse the ``stone.*`` first-knockout statue transform.
+
+    ``stone.duration`` is the only trigger key; without it the family is a
+    plain stat leak and stays unapplied.  The post-statue form uses the
+    record's own range and the upstream hand-authored arts damage type.
+    """
+
+    talents = enemy_raw.get("talents") or {}
+    if not isinstance(talents, dict):
+        return None
+    bb = _numeric_bb(talents.get("bb"))
+    duration = _ci_value(bb, "stone.duration", "Stone.duration")
+    if duration is None or duration <= 0:
+        return None
+    stats = enemy_raw.get("stats") or {}
+    return SimEnemyStone(
+        duration=duration,
+        defense=max(0.0, _ci_value(bb, "stone.def", "Stone.def") or 0.0),
+        res=max(0.0, min(100.0, _ci_value(bb, "stone.magic_resistance") or 0.0)),
+        flight_range=max(0.0, float(stats.get("rangeRadius") or 0.0)),
+        flight_damage_type="arts",
+    )
+
+
+def enemy_enhance_effect(enemy_raw: dict[str, Any]) -> SimEnemyEnhance | None:
+    """Parse the ``enhance.*`` two-form layer.
+
+    ``enhance.magic_resistance`` is the pre-rebirth RES bonus (upstream adds it
+    as a permanent buff, then removes it on rebirth).  The remaining keys are
+    the killer form's flat layers.  ``enhance.base_attack_time`` is a seconds
+    delta to the base attack interval, as upstream applies ``batPct`` of the
+    original ``bat``.
+    """
+
+    talents = enemy_raw.get("talents") or {}
+    if not isinstance(talents, dict):
+        return None
+    bb = _numeric_bb(talents.get("bb"))
+    if not any(key.lower().startswith("enhance.") for key in bb):
+        return None
+    return SimEnemyEnhance(
+        res_flat=max(0.0, min(100.0, _ci_value(bb, "enhance.magic_resistance") or 0.0)),
+        reborn_def_flat=max(0.0, _ci_value(bb, "enhance.def") or 0.0),
+        reborn_atk_flat=max(0.0, _ci_value(bb, "enhance.atk") or 0.0),
+        reborn_interval_delta=_ci_value(bb, "enhance.base_attack_time") or 0.0,
+        reborn_move_flat=_ci_value(bb, "enhance.move_speed") or 0.0,
+    )
+
+
+def enemy_triggerrage_effect(enemy_raw: dict[str, Any]) -> SimEnemyTriggerRage | None:
+    """Parse the ``triggerrage.*`` partner-death enrage.
+
+    The data does not name the partner; the enemy key's trailing ``_<n>``
+    variant suffix is stripped so the base record and its variants share one
+    family prefix (``enemy_1513_dekght`` / ``..._2``).
+    """
+
+    talents = enemy_raw.get("talents") or {}
+    if not isinstance(talents, dict):
+        return None
+    bb = _numeric_bb(talents.get("bb"))
+    if not any(key.lower().startswith("triggerrage.") for key in bb):
+        return None
+    key = str(enemy_raw.get("key") or "")
+    prefix = re.sub(r"_\d+$", "", key)
+    return SimEnemyTriggerRage(
+        atk_pct=max(0.0, _ci_value(bb, "triggerrage.atk") or 0.0),
+        attack_speed=_ci_value(bb, "triggerrage.attack_speed") or 0.0,
+        move_speed_mult=max(0.0, 1.0 + (_ci_value(bb, "triggerrage.move_speed") or 0.0)),
+        partner_prefix=prefix,
+    )
 
 
 def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:

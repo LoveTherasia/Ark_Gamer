@@ -421,6 +421,12 @@ class SimDevice(SchemaModel):
     wait_s: float = Field(default=3.0, ge=0)
     hidden_duration: float = Field(default=3.0, ge=0)
     link_id: str = ""
+    # Turret combat stats (``role == "turret"``).
+    atk: float = Field(default=0, ge=0)
+    defense: float = Field(default=0, ge=0)
+    res: float = Field(default=0, ge=0, le=100)
+    attack_speed: float = Field(default=100, gt=0)
+    base_attack_time: float = Field(default=1.0, gt=0)
     bb: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -762,6 +768,45 @@ class SimEnemyPassive(SchemaModel):
     speed_max_time: float = Field(default=0.0, ge=0)
 
 
+class SimEnemyStone(SchemaModel):
+    """First-knockout statue transform (``stone.*``).
+
+    The enemy is restored to full HP, gains flat DEF/RES and cannot move or
+    attack for ``duration`` seconds.  Afterwards it becomes a flying ranged
+    caster that deals ``flight_damage_type`` damage at ``flight_range`` tiles.
+    """
+
+    duration: float = Field(default=0.0, gt=0)
+    defense: float = Field(default=0.0, ge=0)
+    res: float = Field(default=0.0, ge=0, le=100)
+    flight_range: float = Field(default=0.0, ge=0)
+    flight_damage_type: str = "arts"
+
+
+class SimEnemyEnhance(SchemaModel):
+    """Two-form enhancement (``enhance.*``).
+
+    ``res_flat`` is applied from spawn and drops with the first rebirth (the
+    rebirth reset restores the base record); the other fields are the killer
+    form's permanent flat bonuses.
+    """
+
+    res_flat: float = Field(default=0.0, ge=0, le=100)
+    reborn_def_flat: float = Field(default=0.0, ge=0)
+    reborn_atk_flat: float = Field(default=0.0, ge=0)
+    reborn_interval_delta: float = 0.0
+    reborn_move_flat: float = 0.0
+
+
+class SimEnemyTriggerRage(SchemaModel):
+    """Partner-death enrage (``triggerrage.*``)."""
+
+    atk_pct: float = Field(default=0.0, ge=0)
+    attack_speed: float = 0.0
+    move_speed_mult: float = Field(default=1.0, ge=0)
+    partner_prefix: str = ""
+
+
 class SimEnemyTeleport(SchemaModel):
     at_s: float = Field(default=0.0, ge=0)
     wait_s: float = Field(default=0.0, ge=0)
@@ -859,6 +904,9 @@ class SimEnemy(SchemaModel):
     aura: SimEnemyAura | None = None
     trait: SimEnemyTrait | None = None
     passive: SimEnemyPassive | None = None
+    stone: SimEnemyStone | None = None
+    enhance: SimEnemyEnhance | None = None
+    triggerrage: SimEnemyTriggerRage | None = None
     teleports: list[SimEnemyTeleport] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -888,6 +936,9 @@ class SimScenario(SchemaModel):
     ranged_deployable_tiles: list[str] = Field(default_factory=list)
     tile_keys: dict[str, str] = Field(default_factory=dict)
     tile_specials: dict[str, str] = Field(default_factory=dict)
+    # Live bond layer counts keyed by bond id.  The turret device reads the
+    # highest value; in-battle layer gains are not modelled yet.
+    bond_layers: dict[str, float] = Field(default_factory=dict)
     require_deployable_positions: bool = False
     # Deployment points: official waves carry init/perSec/max in waves.json.
     dp_init: float = Field(default=10, ge=0)

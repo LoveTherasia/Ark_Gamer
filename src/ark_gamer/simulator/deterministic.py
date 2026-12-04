@@ -168,6 +168,11 @@ class _DeviceState:
     hidden_until: float = -1.0
     portal_used: bool = False
     portal_wait_until: float = -1.0
+    # ``turret`` attack cooldown / ``coldWind`` gust / ``sandstorm`` pulse.
+    turret_next: float = 0.0
+    cold_wind_next: float = -1.0
+    sandstorm_next: float = -1.0
+    sandstorm_until: float = -1.0
 
 
 @dataclass
@@ -260,6 +265,12 @@ class _OperatorState:
     aspd_bonus_until: float = -1.0
     aspd_debuff: float = 0.0
     aspd_debuff_until: float = -1.0
+    # Terrain ``mire`` ASPD layer applied while the operator stands on the
+    # tile; recalculated each frame and cleared on leaving.
+    terrain_aspd: float = 0.0
+    mire_stacks: int = 0
+    mire_next: float = -1.0
+    mire_active: bool = False
     atk_debuff_mult: float = 1.0
     atk_debuff_until: float = -1.0
     stack_aspd: float = 0.0
@@ -379,6 +390,16 @@ class _EnemyState:
     max_hp: float
     spawn_announced: bool = False
     rebirth_used: bool = False
+    # ``stone.*`` first-knockout statue state.
+    stone_used: bool = False
+    stone_active: bool = False
+    stone_until: float = -1.0
+    stone_def_flat: float = 0.0
+    stone_res_flat: float = 0.0
+    # ``triggerrage.*`` partner-death enrage (persistent once triggered).
+    rage_active: bool = False
+    rage_atk_pct: float = 0.0
+    rage_move_mult: float = 1.0
     unblockable_until: float = -1.0
     aura_next: float = 0.0
     progress: float = 0.0
@@ -455,6 +476,14 @@ class _EnemyState:
     speed_ramp_next: float = -1.0
     # Blower device: movement multiplier from the airflow direction, reset each tick.
     device_speed_mult: float = 1.0
+    # Terrain (mire/deepsea) layer: recalculated each frame from the current tile.
+    terrain_aspd: float = 0.0
+    terrain_move_mult: float = 1.0
+    mire_stacks: int = 0
+    mire_next: float = -1.0
+    mire_active: bool = False
+    deepsea_active: bool = False
+    deepsea_next: float = -1.0
     def_debuff_flat: float = 0.0
     def_debuff_until: float = -1.0
     # ``def_reduce.*`` accumulation (persistent; survives DEF buff expiry).
@@ -1240,6 +1269,8 @@ def _enemy_target(
     enemy: _EnemyState,
     operators: list[_OperatorState],
 ) -> _OperatorState | None:
+    if enemy.stone_active:
+        return None
     if enemy.blocked_by is not None and enemy.blocked_by in operators:
         return enemy.blocked_by
     if enemy.spec.apply_way == "MELEE" or enemy.spec.range_radius <= 0:
@@ -1990,7 +2021,10 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         max_hp=max_hp,
         atk=spec.atk * atk_mult,
         defense=spec.defense * def_mult,
-        res=min(100.0, spec.res + res_flat),
+        res=min(
+            100.0,
+            spec.res + res_flat + (spec.enhance.res_flat if spec.enhance is not None else 0.0),
+        ),
         speed=spec.speed * speed_mult,
         interval=confined_interval if confined else released_interval,
         confined=confined,
@@ -2223,7 +2257,18 @@ def _enemy_move_multiplier(state: _EnemyState, time_s: float) -> float:
     if time_s + 1e-9 < state.rush_until:
         multiplier *= max(0.0, state.rush_mult)
     multiplier *= max(0.0, state.device_speed_mult)
+    multiplier *= max(0.0, state.terrain_move_mult)
+    multiplier *= max(0.0, state.rage_move_mult)
     return multiplier
+
+
+def _enemy_interval(state: _EnemyState) -> float:
+    """Attack interval after the current terrain ASPD layer."""
+
+    interval = state.interval
+    if state.terrain_aspd:
+        interval /= max(0.1, 1.0 + state.terrain_aspd / 100.0)
+    return max(0.05, interval)
 
 
 def _apply_slow(
@@ -2383,6 +2428,7 @@ def _enemy_attack_power(enemy: _EnemyState, time_s: float) -> float:
     return (
         enemy.atk
         * max(0.0, mult)
+        * max(0.0, 1.0 + enemy.rage_atk_pct)
         * max(0.0, enemy.aura_atk_mult)
         * max(0.0, 1.0 + enemy.stack_atk_pct)
         * max(
@@ -2914,7 +2960,7 @@ def _hp_aspd_bonus(state: _OperatorState) -> float:
 
 def _current_interval(state: _OperatorState, time_s: float) -> float:
     interval = state.interval
-    aspd_bonus = state.stack_aspd + state.aura_aspd + _hp_aspd_bonus(state)
+    aspd_bonus = state.stack_aspd + state.aura_aspd + state.terrain_aspd + _hp_aspd_bonus(state)
     if time_s + 1e-9 < state.aspd_bonus_until and state.aspd_bonus > 0:
         aspd_bonus += state.aspd_bonus
     if time_s + 1e-9 < state.aspd_debuff_until and state.aspd_debuff > 0:
@@ -3868,6 +3914,77 @@ class DeterministicBattleSimulator:
             combat_events.add(f"enemy:death-spawn:{spec.enemy_id}")
             return child
 
+        def enter_stone(enemy: _EnemyState, time_s: float) -> bool:
+            """First knockout of ``enemy_1172_dugago``: full-HP statue form."""
+
+            stone = enemy.spec.stone
+            if stone is None or enemy.stone_used or enemy.stone_active or stone.duration <= 0:
+                return False
+            enemy.stone_used = True
+            enemy.stone_active = True
+            enemy.stone_until = time_s + frame_seconds(stone.duration)
+            release(enemy)
+            enemy.pending_target = None
+            enemy.pending_strike_at = 0.0
+            enemy.hold_until = -1.0
+            enemy.next_attack = time_s
+            enemy.hp = enemy.max_hp
+            enemy.stone_def_flat = stone.defense
+            enemy.stone_res_flat = stone.res
+            enemy.defense = max(0.0, enemy.defense + stone.defense)
+            enemy.res = min(100.0, enemy.res + stone.res)
+            enemy.unblockable_until = max(enemy.unblockable_until, enemy.stone_until)
+            # ``重生``/statue cleanses every status (upstream rebirthCleanse).
+            enemy.stun_until = -1.0
+            enemy.freeze_until = -1.0
+            enemy.sleep_until = -1.0
+            enemy.fear_until = -1.0
+            enemy.silence_until = -1.0
+            enemy.disarm_until = -1.0
+            enemy.stealth_until = -1.0
+            enemy.camou_until = -1.0
+            enemy.bind_until = -1.0
+            enemy.levitate_until = -1.0
+            enemy.atk_debuff_mult = 1.0
+            enemy.atk_debuff_until = -1.0
+            enemy.def_debuff_flat = 0.0
+            enemy.def_debuff_until = -1.0
+            enemy.slow_until = -1.0
+            enemy.slow_mult = 1.0
+            enemy.dot_damage = 0.0
+            enemy.dot_until = -1.0
+            enemy.dot_source = None
+            enemy.fragile_scale = 0.0
+            enemy.fragile_until = -1.0
+            enemy.shields.clear()
+            combat_events.add("enemy:stone")
+            bus.emit("enemy_stone", enemy=enemy)
+            return True
+
+        def expire_stone(enemy: _EnemyState, time_s: float) -> None:
+            if not enemy.stone_active or time_s + 1e-9 < enemy.stone_until:
+                return
+            enemy.stone_active = False
+            enemy.stone_until = -1.0
+            enemy.defense = max(0.0, enemy.defense - enemy.stone_def_flat)
+            enemy.res = max(0.0, enemy.res - enemy.stone_res_flat)
+            enemy.stone_def_flat = 0.0
+            enemy.stone_res_flat = 0.0
+            stone = enemy.spec.stone
+            if stone is not None:
+                # Upstream: after the statue the unit flies, attacks at the
+                # data range with arts and never refills HP again.
+                enemy.spec = enemy.spec.model_copy(
+                    update={
+                        "flying": True,
+                        "apply_way": "ALL",
+                        "range_radius": stone.flight_range,
+                        "damage_type": stone.flight_damage_type,
+                    }
+                )
+                enemy.unblockable_until = -1.0
+            combat_events.add("enemy:stone-expire")
+
         def apply_rebirth(enemy: _EnemyState, time_s: float) -> bool:
             rebirth = enemy.spec.rebirth
             if rebirth is None or enemy.rebirth_used:
@@ -3905,6 +4022,24 @@ class DeterministicBattleSimulator:
             enemy.base_max_hp = enemy.max_hp
             enemy.base_damage_taken_mult = 1.0
             enemy.damage_taken_mult = 1.0
+            enhance = new_spec.enhance
+            if enhance is not None:
+                # ``enhance.magic_resistance`` is the pre-rebirth layer; the
+                # reset above already restored the base RES, so only the
+                # killer form's flat layers are added here.
+                enemy.defense = max(0.0, enemy.defense + enhance.reborn_def_flat)
+                enemy.atk = max(0.0, enemy.atk + enhance.reborn_atk_flat)
+                enemy.speed = max(0.0, enemy.speed + enhance.reborn_move_flat)
+                enemy.base_defense = enemy.defense
+                enemy.base_atk = enemy.atk
+                enemy.base_speed = enemy.speed
+                enemy.released_interval = max(
+                    0.05,
+                    enemy_released_interval + enhance.reborn_interval_delta,
+                )
+                enemy.base_interval = enemy.released_interval
+                enemy.interval = enemy.released_interval
+                combat_events.add("enemy:enhance")
             enemy.skill_sp = [0.0 for _skill in new_spec.skills]
             enemy.skill_next = [
                 time_s + frame_seconds(skill.init_cooldown) for skill in new_spec.skills
@@ -3950,6 +4085,8 @@ class DeterministicBattleSimulator:
             return True
 
         def kill(enemy: _EnemyState) -> bool:
+            if enemy in enemies and enter_stone(enemy, time_s_state[0]):
+                return False
             revive = enemy.spec.revive
             if (
                 enemy in enemies
@@ -4112,6 +4249,26 @@ class DeterministicBattleSimulator:
                     )
                 )
                 combat_events.add("enemy:death-zone")
+            for survivor in enemies:
+                rage = survivor.spec.triggerrage
+                if (
+                    survivor is enemy
+                    or survivor.hp <= 0
+                    or survivor.rage_active
+                    or rage is None
+                    or not rage.partner_prefix
+                    or not enemy.spec.enemy_id.startswith(rage.partner_prefix)
+                ):
+                    continue
+                survivor.rage_active = True
+                survivor.rage_atk_pct = rage.atk_pct
+                survivor.rage_move_mult = rage.move_speed_mult
+                if rage.attack_speed:
+                    scale = max(0.1, 1.0 + rage.attack_speed / 100.0)
+                    survivor.interval = max(0.05, survivor.interval / scale)
+                    survivor.base_interval = survivor.interval
+                    survivor.released_interval = survivor.interval
+                combat_events.add("enemy:triggerrage")
             release(enemy)
             if enemy in enemies:
                 enemies.remove(enemy)
@@ -7740,6 +7897,7 @@ class DeterministicBattleSimulator:
                     enemy.revive_until = -1.0
                     enemy.hp = enemy.max_hp
                     combat_events.add("enemy:revive")
+                expire_stone(enemy, time_s)
                 stack = enemy.spec.stack
                 if stack is not None and enemy.stack_count < stack.max_stacks:
                     guard = 0
@@ -7862,10 +8020,13 @@ class DeterministicBattleSimulator:
                 ally.aura_element_gauge_resist = 0.0
                 ally.block_penalty = 0
                 ally.device_atk_pct = 0.0
+                ally.terrain_aspd = 0.0
             for enemy in enemies:
                 enemy.aura_atk_mult = 1.0
                 enemy.aura_def_flat = 0.0
                 enemy.device_speed_mult = 1.0
+                enemy.terrain_aspd = 0.0
+                enemy.terrain_move_mult = 1.0
             living_tokens = [enemy for enemy in enemies if enemy.hp > 0 and enemy.spec.token_only]
             ally_atk_sources = [
                 enemy
@@ -8005,6 +8166,241 @@ class DeterministicBattleSimulator:
                     elif dot < 0:
                         enemy.device_speed_mult *= max(0.0, 1.0 + enemy_opposite)
                 combat_events.add("device:blower")
+            # Terrain controllers: mire / deep sea.  Layers are recomputed from
+            # the current tile every frame, so leaving clears them.
+            mire_device = next(
+                (d for d in devices if d.alive and d.spec.role == "mireController"),
+                None,
+            )
+            mire_interval = 1.0
+            mire_aspd_per = -5.0
+            mire_move_per = -0.05
+            mire_max = 10
+            mire_heavy = 3.0
+            if mire_device is not None:
+                mire_bb = mire_device.spec.bb
+                raw_aspd = float(mire_bb.get("attack_speed") or -0.05)
+                mire_aspd_per = raw_aspd * 100.0 if abs(raw_aspd) < 1.0 else raw_aspd
+                mire_move_per = float(mire_bb.get("move_speed") or -0.05)
+                mire_max = max(1, int(float(mire_bb.get("max_stack_cnt") or 10)))
+                mire_heavy = float(mire_bb.get("value") or 3.0)
+            deepsea_device = next(
+                (d for d in devices if d.alive and d.spec.role == "tideController"),
+                None,
+            )
+            deepsea_damage = 40.0
+            deepsea_aspd = -60.0
+            deepsea_move = 0.6
+            deepsea_interval = 1.0
+            if deepsea_device is not None:
+                deepsea_bb = deepsea_device.spec.bb
+                deepsea_damage = float(deepsea_bb.get("sea_drown[enemy].damage") or 40.0)
+                raw_aspd = float(deepsea_bb.get("sea_drown[enemy].attack_speed") or -0.6)
+                deepsea_aspd = raw_aspd * 100.0 if abs(raw_aspd) < 1.0 else raw_aspd
+                deepsea_move = float(deepsea_bb.get("sea_drown[enemy].move_speed") or 0.6)
+                deepsea_interval = max(
+                    0.05,
+                    float(deepsea_bb.get("skill_max_trigger_time") or 1.0),
+                )
+            deepsea_interval = frame_seconds(deepsea_interval)
+            for ally in operators:
+                if ally.hp <= 0:
+                    continue
+                special = scenario.tile_specials.get(ally.spec.position.key(), "")
+                if mire_device is not None and special == "mire" and not ally.spec.flying:
+                    if not ally.mire_active:
+                        ally.mire_active = True
+                        ally.mire_stacks = 0
+                        ally.mire_next = time_s
+                    guard = 0
+                    while (
+                        time_s + 1e-9 >= ally.mire_next
+                        and ally.mire_stacks < mire_max
+                        and guard < 32
+                    ):
+                        guard += 1
+                        ally.mire_stacks = min(mire_max, ally.mire_stacks + 1)
+                        ally.mire_next = round(ally.mire_next + mire_interval, 10)
+                    ally.terrain_aspd = mire_aspd_per * ally.mire_stacks
+                else:
+                    ally.mire_active = False
+                    ally.mire_stacks = 0
+                    ally.mire_next = -1.0
+            for enemy in enemies:
+                if enemy.hp <= 0 or enemy.spawn_at > time_s + 1e-9:
+                    continue
+                special = scenario.tile_specials.get(_current_tile(enemy).key(), "")
+                if mire_device is not None and special == "mire" and not enemy.spec.flying:
+                    if not enemy.mire_active:
+                        enemy.mire_active = True
+                        enemy.mire_stacks = 0
+                        enemy.mire_next = time_s
+                    per_trigger = 2 if enemy.spec.weight >= mire_heavy else 1
+                    guard = 0
+                    while (
+                        time_s + 1e-9 >= enemy.mire_next
+                        and enemy.mire_stacks < mire_max
+                        and guard < 32
+                    ):
+                        guard += 1
+                        enemy.mire_stacks = min(mire_max, enemy.mire_stacks + per_trigger)
+                        enemy.mire_next = round(enemy.mire_next + mire_interval, 10)
+                    enemy.terrain_aspd += mire_aspd_per * enemy.mire_stacks
+                    enemy.terrain_move_mult *= max(0.0, 1.0 + mire_move_per * enemy.mire_stacks)
+                else:
+                    enemy.mire_active = False
+                    enemy.mire_stacks = 0
+                    enemy.mire_next = -1.0
+                if deepsea_device is not None and special == "deepsea" and not enemy.spec.flying:
+                    if not enemy.deepsea_active:
+                        enemy.deepsea_active = True
+                        enemy.deepsea_next = time_s
+                    enemy.terrain_aspd += deepsea_aspd
+                    enemy.terrain_move_mult *= max(0.0, deepsea_move)
+                    guard = 0
+                    while time_s + 1e-9 >= enemy.deepsea_next and enemy in enemies and guard < 16:
+                        guard += 1
+                        enemy.deepsea_next = round(enemy.deepsea_next + deepsea_interval, 10)
+                        if deepsea_damage > 0:
+                            damage_enemy(
+                                None,
+                                enemy,
+                                deepsea_damage,
+                                "true",
+                                time_s,
+                                trigger_effects=False,
+                            )
+                        combat_events.add("device:deepsea")
+                        if enemy.hp <= 0:
+                            break
+                else:
+                    enemy.deepsea_active = False
+                    enemy.deepsea_next = -1.0
+            # ``coldWind``: an active device with interval/duration gusts every
+            # enemy on the field.  A second gust while cold freezes.
+            for device in devices:
+                if not device.alive or device.spec.role != "coldWind":
+                    continue
+                cold_bb = device.spec.bb
+                interval = float(cold_bb.get("interval") or 0.0)
+                duration = float(cold_bb.get("duration") or 0.0)
+                if interval <= 0 or duration <= 0:
+                    continue
+                interval = frame_seconds(interval)
+                duration = frame_seconds(duration)
+                if device.cold_wind_next < 0:
+                    device.cold_wind_next = time_s + interval
+                guard = 0
+                while time_s + 1e-9 >= device.cold_wind_next and guard < 8:
+                    guard += 1
+                    device.cold_wind_next = round(device.cold_wind_next + interval, 10)
+                    for enemy in enemies:
+                        if enemy.hp <= 0 or enemy.spawn_at > time_s + 1e-9:
+                            continue
+                        if enemy.cold_until > time_s + 1e-9:
+                            enemy.freeze_until = max(enemy.freeze_until, time_s + duration)
+                        enemy.cold_until = max(enemy.cold_until, time_s + duration)
+                    combat_events.add("device:cold-wind")
+            # ``sandstorm``: global hazard.  [ASSUMED] the periodic damage and
+            # ATK reduction hit operators while the enemy move_speed key slows
+            # enemies; the data does not name a region and the device sits off
+            # the field, so the effect is global.
+            for device in devices:
+                if not device.alive or device.spec.role != "sandstorm":
+                    continue
+                storm_bb = device.spec.bb
+                duration = float(storm_bb.get("duration") or 0.0)
+                interval = max(0.05, float(storm_bb.get("interval") or 2.0))
+                interval = frame_seconds(interval)
+                if device.sandstorm_until < 0:
+                    device.sandstorm_until = (
+                        time_s + frame_seconds(duration) if duration > 0 else float("inf")
+                    )
+                    device.sandstorm_next = time_s + interval
+                    combat_events.add("device:sandstorm-start")
+                if time_s > device.sandstorm_until + 1e-9:
+                    continue
+                storm_atk = float(storm_bb.get("atk") or 0.0)
+                storm_move = float(storm_bb.get("sand_storm[enemy].move_speed") or 0.0)
+                if storm_atk < 0:
+                    weaken = max(0.0, 1.0 + storm_atk)
+                    for ally in operators:
+                        if ally.hp <= 0:
+                            continue
+                        ally.atk_debuff_mult = min(ally.atk_debuff_mult, weaken)
+                        ally.atk_debuff_until = max(
+                            ally.atk_debuff_until,
+                            device.sandstorm_until,
+                        )
+                if storm_move != 0:
+                    for enemy in enemies:
+                        if enemy.hp > 0:
+                            enemy.device_speed_mult *= max(0.0, 1.0 + storm_move)
+                storm_damage = float(storm_bb.get("damage") or 0.0)
+                guard = 0
+                while time_s + 1e-9 >= device.sandstorm_next and guard < 8:
+                    guard += 1
+                    device.sandstorm_next = round(device.sandstorm_next + interval, 10)
+                    if storm_damage > 0:
+                        for ally in list(operators):
+                            if ally.hp > 0:
+                                damage_operator(None, ally, storm_damage, "true", time_s)
+                    combat_events.add("device:sandstorm")
+            # ``turret``: active allied arts device.  ASPD scales with the
+            # highest bond layer count; hits apply fragile.
+            top_layers = max(scenario.bond_layers.values(), default=0.0)
+            for device in devices:
+                if not device.alive or device.spec.role != "turret":
+                    continue
+                if not device.spec.range_tiles:
+                    continue
+                turret_bb = device.spec.bb
+                aspd_per = float(turret_bb.get("attack_speed_per_stack") or 0.0)
+                aspd_max = float(turret_bb.get("max_attack_speed") or 0.0)
+                frag_per = float(turret_bb.get("damage_scale_per_stack") or 0.0)
+                frag_max = float(turret_bb.get("max_damage_scale") or 0.0)
+                frag_duration = float(turret_bb.get("fragile_duration") or 0.0)
+                aspd = device.spec.attack_speed + top_layers * aspd_per
+                if aspd_max > 0:
+                    aspd = min(aspd, aspd_max)
+                interval = device.spec.base_attack_time * 100.0 / max(1.0, aspd)
+                if time_s + 1e-9 < device.turret_next:
+                    continue
+                range_keys = {tile.key() for tile in device.spec.range_tiles}
+                candidates = [
+                    enemy
+                    for enemy in enemies
+                    if enemy.hp > 0
+                    and enemy.spawn_at <= time_s + 1e-9
+                    and _current_tile(enemy).key() in range_keys
+                ]
+                if not candidates:
+                    device.turret_next = time_s
+                    continue
+                target = max(candidates, key=lambda enemy: (enemy.progress, enemy.hp))
+                amount = _damage(
+                    device.spec.atk,
+                    _enemy_defense(target, time_s),
+                    target.res,
+                    "arts",
+                    target.spec.element_res,
+                )
+                damage_enemy(None, target, amount, "arts", time_s)
+                fragile = top_layers * frag_per
+                if frag_max > 0:
+                    # ``max_damage_scale`` bounds the *total* fragile scale
+                    # (1.3), so the bonus itself is capped at ``max - 1``.
+                    fragile = max(0.0, min(1.0 + fragile, frag_max) - 1.0)
+                if target in enemies and target.hp > 0 and fragile > 0 and frag_duration > 0:
+                    _apply_status_record(
+                        target,
+                        "fragile",
+                        frame_seconds(frag_duration),
+                        time_s,
+                        value=fragile,
+                    )
+                device.turret_next = time_s + frame_seconds(max(0.05, interval))
+                combat_events.add("device:turret")
             if ally_atk_sources:
                 aura = ally_atk_sources[0].spec.aura
                 if aura is not None:
@@ -8386,7 +8782,7 @@ class DeterministicBattleSimulator:
                     else:
                         if time_s + 1e-6 >= enemy.next_attack:
                             crate.hp -= max(1.0, enemy.atk)
-                            enemy.next_attack = time_s + frame_seconds(enemy.interval)
+                            enemy.next_attack = time_s + frame_seconds(_enemy_interval(enemy))
                             combat_events.add("device:crate-hit")
                             if crate.hp <= 1e-9:
                                 crate.alive = False
@@ -8513,7 +8909,7 @@ class DeterministicBattleSimulator:
                     enemy.hold_until = max(
                         enemy.hold_until, time_s + frame_seconds(enemy.spec.attack_rest)
                     )
-                    enemy.next_attack = time_s + frame_seconds(enemy.interval)
+                    enemy.next_attack = time_s + frame_seconds(_enemy_interval(enemy))
                     continue
                 if time_s + 1e-6 < enemy.next_attack:
                     continue
@@ -8531,12 +8927,12 @@ class DeterministicBattleSimulator:
                 enemy.hold_until = max(
                     enemy.hold_until, time_s + frame_seconds(enemy.spec.attack_rest)
                 )
-                enemy.next_attack = time_s + frame_seconds(enemy.interval)
+                enemy.next_attack = time_s + frame_seconds(_enemy_interval(enemy))
 
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
                     continue
-                if _enemy_hard_disabled(enemy, time_s):
+                if _enemy_hard_disabled(enemy, time_s) or enemy.stone_active:
                     continue
                 if time_s + 1e-9 < enemy.hold_until:
                     continue
