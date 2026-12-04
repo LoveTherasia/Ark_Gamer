@@ -70,6 +70,14 @@ feat: 新增敌人多目标普攻与技能起手延迟
 Do not use English-only commit messages for this repository. When merging
 worktree commits, rewrite or squash them into Chinese messages before pushing.
 
+## Subagent lifecycle
+
+Implementation subagents must stop after they commit, release their work-package
+lease, and report. They must not start long post-commit searches, audits, or
+extra research; those belong in a separate `explore` subagent. The parent marks
+a work package done only after the child session reports `completed`, not merely
+after a commit appears.
+
 ## Pre-commit and pre-push gate
 
 Before every commit, run the repository check explicitly:
