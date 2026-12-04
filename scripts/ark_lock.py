@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import shutil
 import sys
 import time
@@ -34,7 +33,7 @@ def _guard(timeout: float) -> None:
             return
         except FileExistsError:
             if time.monotonic() >= deadline:
-                raise TimeoutError("lock registry guard is busy")
+                raise TimeoutError("lock registry guard is busy") from None
             time.sleep(0.05)
 
 
@@ -87,7 +86,9 @@ def _write_lease(lease: dict[str, Any]) -> None:
     path.write_text(json.dumps(lease, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def _conflict(active: list[dict[str, Any]], package: str, files: list[str]) -> dict[str, Any] | None:
+def _conflict(
+    active: list[dict[str, Any]], package: str, files: list[str]
+) -> dict[str, Any] | None:
     wanted = set(files)
     for lease in active:
         if lease["package"] == package:

@@ -70,3 +70,17 @@ feat: 新增敌人多目标普攻与技能起手延迟
 Do not use English-only commit messages for this repository. When merging
 worktree commits, rewrite or squash them into Chinese messages before pushing.
 
+## Pre-commit and pre-push gate
+
+Before every commit, run the repository check explicitly:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check.ps1
+```
+
+This must cover `ruff check .`, `ruff format --check .`, and the full test suite.
+A commit is not ready if any of these fail. Before pushing, verify the latest CI
+run if the network is available. If CI fails after a push, treat it as a
+blocking bug: inspect the failing job, fix it, run `scripts/check.ps1` again, and
+push the fix before starting new feature work.
+
