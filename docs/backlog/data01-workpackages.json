@@ -1,15 +1,15 @@
 {
   "generated_from": ".external\\coverage.json",
   "summary": {
-    "keys": 771,
-    "entries": 2392,
-    "unsupported_keys": 358,
-    "partial_keys": 413,
+    "keys": 752,
+    "entries": 2346,
+    "unsupported_keys": 355,
+    "partial_keys": 397,
     "work_packages": 14,
     "actionability": {
-      "implementable_generic": 356,
+      "implementable_generic": 341,
       "context_specific": 2,
-      "specific_enemy_kit": 156,
+      "specific_enemy_kit": 152,
       "specific_operator_kit": 234,
       "specific_state_machine": 23
     }
@@ -135,34 +135,34 @@
     },
     {
       "id": "WP05_aura_element",
-      "keys": 31,
-      "entries": 107,
+      "keys": 14,
+      "entries": 65,
       "status": {
-        "partial": 26,
+        "partial": 9,
         "unsupported": 5
       },
       "actionability": {
-        "implementable_generic": 23,
-        "specific_enemy_kit": 5,
+        "implementable_generic": 8,
+        "specific_enemy_kit": 3,
         "specific_operator_kit": 3
       },
       "domains": {
-        "element": 23,
+        "element": 6,
         "enemy-ai": 1,
         "other": 6,
         "terrain": 1
       },
       "examples": [
         "ep_damage_ratio",
-        "EpDamage.attack@ep_damage_ratio",
-        "epdamage.attack@ep_damage_ratio",
-        "1.ep_damage_ratio",
-        "aura.ep_damage_ratio",
         "aura.enemy_talent_disabled",
         "aura.range_radius",
-        "combat.attack@ep_damage_ratio",
         "Aura.range_radius",
-        "EpDamage.ep_damage_ratio"
+        "OrigAura.sp_recover_ratio",
+        "attack@water_element",
+        "aura.interval",
+        "ep_damage_ratio_m",
+        "ep_damage_ratio_token",
+        "epdamage.attack@projectile_range"
       ],
       "owner_paths": [
         "src/ark_gamer/simulator/"
@@ -347,31 +347,31 @@
     },
     {
       "id": "WP12_enemy_ai_long_tail",
-      "keys": 16,
-      "entries": 22,
+      "keys": 14,
+      "entries": 18,
       "status": {
-        "unsupported": 10,
-        "partial": 6
+        "unsupported": 7,
+        "partial": 7
       },
       "actionability": {
         "specific_operator_kit": 2,
         "implementable_generic": 9,
-        "specific_enemy_kit": 5
+        "specific_enemy_kit": 3
       },
       "domains": {
-        "enemy-ai": 16
+        "enemy-ai": 14
       },
       "examples": [
         "attack_speed_enemy",
         "attack_speed_enemy_extra",
         "enemy_dmech_charge[sp_reduce].sp",
-        "polluted_damage_high",
-        "polluted_damage_low",
         "yu_t_1[enemy].interval",
         "AtkUp.enemy_blkswb_t_1.atk",
         "BlockEnemy.attack@ability_range_radius",
         "BlockEnemy.block_cnt",
-        "Madness.enemy_smdeer_mad[attack].max_cnt"
+        "Madness.enemy_smdeer_mad[skill].max_target",
+        "ThrowEnemy.checkpoint",
+        "enemy_cnvsax[cd].cooldown"
       ],
       "owner_paths": [
         "src/ark_gamer/simulator/"
@@ -866,22 +866,6 @@
       ]
     },
     {
-      "id": "DATA01-K0069",
-      "key": "EpDamage.attack@ep_damage_ratio",
-      "status": "partial",
-      "entries": 8,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0070",
       "key": "attack@interval",
       "status": "unsupported",
@@ -1053,22 +1037,6 @@
       ]
     },
     {
-      "id": "DATA01-K0086",
-      "key": "epdamage.attack@ep_damage_ratio",
-      "status": "partial",
-      "entries": 7,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0087",
       "key": "hit_duration",
       "status": "unsupported",
@@ -1188,22 +1156,6 @@
       ]
     },
     {
-      "id": "DATA01-K0119",
-      "key": "1.ep_damage_ratio",
-      "status": "partial",
-      "entries": 5,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0120",
       "key": "1.hp_ratio",
       "status": "partial",
@@ -1213,22 +1165,6 @@
       ],
       "domain": "other",
       "work_package": "WP14_generic_long_tail",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0121",
-      "key": "aura.ep_damage_ratio",
-      "status": "partial",
-      "entries": 5,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
       "actionability": "implementable_generic",
       "generic": true,
       "owner_paths": [
@@ -1997,22 +1933,6 @@
       ]
     },
     {
-      "id": "DATA01-K0202",
-      "key": "combat.attack@ep_damage_ratio",
-      "status": "partial",
-      "entries": 3,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0204",
       "key": "hit_interval",
       "status": "unsupported",
@@ -2474,22 +2394,6 @@
       ],
       "domain": "other",
       "work_package": "WP14_generic_long_tail",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0264",
-      "key": "EpDamage.ep_damage_ratio",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
       "actionability": "implementable_generic",
       "generic": true,
       "owner_paths": [
@@ -6404,22 +6308,6 @@
       ]
     },
     {
-      "id": "DATA01-K0624",
-      "key": "inside.attack@ep_damage_ratio",
-      "status": "partial",
-      "entries": 2,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0625",
       "key": "interval_damage",
       "status": "partial",
@@ -7393,38 +7281,6 @@
       "work_package": "WP13_operator_kits",
       "actionability": "implementable_generic",
       "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0709",
-      "key": "polluted_damage_high",
-      "status": "unsupported",
-      "entries": 2,
-      "sources": [
-        "enemy.skill"
-      ],
-      "domain": "enemy-ai",
-      "work_package": "WP12_enemy_ai_long_tail",
-      "actionability": "specific_enemy_kit",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0710",
-      "key": "polluted_damage_low",
-      "status": "unsupported",
-      "entries": 2,
-      "sources": [
-        "enemy.skill"
-      ],
-      "domain": "enemy-ai",
-      "work_package": "WP12_enemy_ai_long_tail",
-      "actionability": "specific_enemy_kit",
-      "generic": false,
       "owner_paths": [
         "src/ark_gamer/simulator/"
       ]
@@ -8587,22 +8443,6 @@
       ]
     },
     {
-      "id": "DATA01-K0817",
-      "key": "0.attack@ep_damage_ratio",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
-      "actionability": "specific_enemy_kit",
-      "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K0818",
       "key": "1.acdumm_t_1[high_hp].interval",
       "status": "partial",
@@ -8630,22 +8470,6 @@
       "work_package": "WP14_generic_long_tail",
       "actionability": "implementable_generic",
       "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0821",
-      "key": "1.attack@ep_damage_ratio",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
-      "actionability": "specific_enemy_kit",
-      "generic": false,
       "owner_paths": [
         "src/ark_gamer/simulator/"
       ]
@@ -8774,22 +8598,6 @@
       "work_package": "WP14_generic_long_tail",
       "actionability": "specific_enemy_kit",
       "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0837",
-      "key": "2.ep_damage_ratio",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
-      "actionability": "implementable_generic",
-      "generic": true,
       "owner_paths": [
         "src/ark_gamer/simulator/"
       ]
@@ -8934,22 +8742,6 @@
       "work_package": "WP14_generic_long_tail",
       "actionability": "specific_enemy_kit",
       "generic": false,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K0853",
-      "key": "3.ep_damage_ratio",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
-      "actionability": "implementable_generic",
-      "generic": true,
       "owner_paths": [
         "src/ark_gamer/simulator/"
       ]
@@ -9755,9 +9547,9 @@
       ]
     },
     {
-      "id": "DATA01-K0949",
-      "key": "Madness.enemy_smdeer_mad[attack].max_cnt",
-      "status": "unsupported",
+      "id": "DATA01-K0950",
+      "key": "Madness.enemy_smdeer_mad[skill].max_target",
+      "status": "partial",
       "entries": 1,
       "sources": [
         "enemy.talent"
@@ -10699,22 +10491,6 @@
       ]
     },
     {
-      "id": "DATA01-K1047",
-      "key": "Weather.ep_damage_ratio",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K1048",
       "key": "Weather.interval",
       "status": "partial",
@@ -10952,22 +10728,6 @@
       ],
       "domain": "other",
       "work_package": "WP14_generic_long_tail",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1085",
-      "key": "aoe.ep_damage_ratio",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
       "actionability": "implementable_generic",
       "generic": true,
       "owner_paths": [
@@ -11332,22 +11092,6 @@
       ]
     },
     {
-      "id": "DATA01-K1127",
-      "key": "block.ep_damage_ratio",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K1128",
       "key": "block_free_time",
       "status": "partial",
@@ -11700,22 +11444,6 @@
       ]
     },
     {
-      "id": "DATA01-K1170",
-      "key": "empty.attack@ep_damage_ratio",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
       "id": "DATA01-K1171",
       "key": "enemy_cnvsax[cd].cooldown",
       "status": "unsupported",
@@ -11805,22 +11533,6 @@
       ],
       "domain": "other",
       "work_package": "WP14_generic_long_tail",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1186",
-      "key": "ep.ep_damage_ratio",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
       "actionability": "implementable_generic",
       "generic": true,
       "owner_paths": [
@@ -12438,22 +12150,6 @@
       ],
       "domain": "damage",
       "work_package": "WP14_generic_long_tail",
-      "actionability": "implementable_generic",
-      "generic": true,
-      "owner_paths": [
-        "src/ark_gamer/simulator/"
-      ]
-    },
-    {
-      "id": "DATA01-K1249",
-      "key": "pow.attack@ep_damage_ratio",
-      "status": "partial",
-      "entries": 1,
-      "sources": [
-        "enemy.talent"
-      ],
-      "domain": "element",
-      "work_package": "WP05_aura_element",
       "actionability": "implementable_generic",
       "generic": true,
       "owner_paths": [
