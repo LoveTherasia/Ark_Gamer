@@ -176,6 +176,9 @@ PARTIAL_OPERATOR_KEYS = {
     "sluggish",
     "force",
     "def_penetrate_fixed",
+    # Percentage RES penetration is consumed by the enemy runtime but not by
+    # the item static-stat path that carries the current data occurrences.
+    # Keep the key partial instead of letting enemy support leak to items.
     "magic_resist_penetrate",
     # Parsed for the elemental pipeline; burst-duration scaling is pending.
     "element_damage_scale",
@@ -234,6 +237,67 @@ PARTIAL_ENEMY_KEYS = {
     "projectile_life_time",
 }
 
+# Top-level bond fields read by the hand-authored bond specs or expanded by
+# ``deterministic._bb_with_layers``:
+#   ursus_bond_spec: hp_base / hp_per_stack
+#   doc_bond_spec:   heal_base / heal_per_stack / damage_res_base /
+#                    damage_res_per_stack (and the ep_heal_* pair, already
+#                    generic operator keys)
+#   _bb_with_layers: base_ex_damage_scale + ex_damage_scale_per_stack
+SUPPORTED_BOND_LAYER_KEYS = frozenset(
+    {
+        "hp_per_stack",
+        "heal_base",
+        "heal_per_stack",
+        "damage_res_base",
+        "damage_res_per_stack",
+        "ex_damage_scale_per_stack",
+    }
+)
+
+# Enemy talent/skill namespaces whose stat is gated by a state the engine does
+# not model (a transform, shield stacks or a periodic self-damage tick).  The
+# generic tail must not turn these into ``supported``.  The few spawn-time
+# shield keys the engine really executes are listed as exceptions and are
+# already handled explicitly by the enemy talent scanner.
+_ENEMY_GATED_PREFIXES = (
+    "ColdShield.",
+    "M0Shield.",
+    "MeltShield.",
+    "ShieldBurst.",
+    "ShieldGen.",
+    "atkup.",
+    "atkup1.",
+    "atkup2.",
+    "def_reduce.",
+    "enhance.",
+    "periodic_damage.",
+    "refracting.",
+    "shield.",
+    "stone.",
+    "triggerrage.",
+)
+_ENEMY_GATED_EXECUTED = frozenset(
+    {
+        "M0Shield.init_shield_hp_ratio",
+        "RefreshShield.dynamic",
+        "Shield.block_damage_cnt",
+        "Shield.max_block_damage_cnt",
+        "refreshshield.hp_ratio",
+        "shield.dynamic",
+    }
+)
+
+# Data aliases whose meaning is already implemented under another key.
+# ``hp`` is deliberately absent: item data spells a max-HP percentage as
+# ``hp``, but the item static-stat path never reads it, so aliasing it here
+# would overstate coverage instead of documenting an engine gap.
+_KEY_ALIASES = {
+    # The enemy record spells the periodic self-damage tick with a namespace;
+    # item records use the same semantics through ``equipment_effect``.
+    "periodic_damage.damage": "self_damage_per_sec",
+}
+
 
 @dataclass(frozen=True)
 class KeyCount:
@@ -258,11 +322,18 @@ def _key_names(key: str) -> tuple[str, ...]:
 
     The generic skill parser reads a stat as plain → ``attack@`` → ``skill@``.
     Coverage follows the same aliases so ``attack@atk`` is not reported as a
-    different, unsupported stat from ``atk``.
+    different, unsupported stat from ``atk``.  A small alias table covers data
+    spellings whose meaning is implemented under another key (the periodic
+    self-damage tick); ``hp`` is intentionally not aliased because the item
+    static path does not execute it.
     """
 
     final = key.rsplit(".", 1)[-1]
-    names = [final]
+    names: list[str] = []
+    alias = _KEY_ALIASES.get(key)
+    if alias is not None:
+        names.append(alias)
+    names.append(final)
     if "@" in final:
         names.append(final.rsplit("@", 1)[-1])
     return tuple(dict.fromkeys(names))
@@ -279,11 +350,42 @@ def _classify_operator(key: str) -> CoverageStatus:
 
 def _classify_enemy(key: str) -> CoverageStatus:
     names = _key_names(key)
+    gated = key.startswith(_ENEMY_GATED_PREFIXES) and key not in _ENEMY_GATED_EXECUTED
     if any(name in SUPPORTED_ENEMY_KEYS for name in names):
-        return "supported"
+        # A supported tail inside a gated namespace is only a flat reading of a
+        # conditional stat; keep the key honest instead of inheriting support.
+        return "partial" if gated else "supported"
     if any(name in PARTIAL_ENEMY_KEYS for name in names):
         return "partial"
     return "unsupported"
+
+
+def _item_key_status(buff: dict[str, Any], key: str) -> CoverageStatus | None:
+    """Item-specific corrections applied before the generic classifier."""
+
+    strings = buff.get("bbStr")
+    if isinstance(strings, dict) and strings.get("key") == "periodic_damage" and key == "damage":
+        # ``effects.equipment_effect`` renames this to self_damage_per_sec.
+        return "supported"
+    return None
+
+
+def _band_key_status(buff_key: str, key: str, bb: dict[str, float]) -> CoverageStatus | None:
+    """Band-specific corrections for fields that are pure duplicates.
+
+    The only bare ``value`` entries in band data repeat a named field in the
+    same buff (``count`` in band_sargon, ``respawn_time`` in band_emperor).
+    The engine reads the named field, never the duplicate, so this specific
+    occurrence is not applicable rather than a missing mechanic.
+    """
+
+    if (
+        buff_key not in SUPPORTED_BAND_BUFF_KEYS
+        and key == "value"
+        and ("count" in bb or "respawn_time" in bb)
+    ):
+        return "not_applicable"
+    return None
 
 
 def _combine_status(counter: Counter[CoverageStatus]) -> CoverageStatus:
@@ -355,11 +457,12 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
             item_implemented = str(buff.get("key") or "") in SUPPORTED_ITEM_BUFF_KEYS
             for key, value in _numeric_entries(buff.get("bb")):
                 generic = _classify_operator(key)
-                status: CoverageStatus | None = None
-                if item_implemented or generic == "supported":
-                    status = "supported"
-                elif generic == "partial":
-                    status = "partial"
+                status: CoverageStatus | None = _item_key_status(buff, key)
+                if status is None:
+                    if item_implemented or generic == "supported":
+                        status = "supported"
+                    elif generic == "partial":
+                        status = "partial"
                 add("item", key, value, _classify_operator, status)
 
     for bond in data.bonds.values():
@@ -401,6 +504,9 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 # Threshold/layer inputs: the engine reads them to gate tier/layer
                 # effects.  The downstream effect keys stay tracked separately.
                 status = "supported"
+            elif key in SUPPORTED_BOND_LAYER_KEYS:
+                # Consumed by ursus_bond_spec / doc_bond_spec / _bb_with_layers.
+                status = "supported"
             else:
                 generic = _classify_operator(key)
                 status = generic if generic != "unsupported" else None
@@ -412,15 +518,14 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
         for buff in band.get("buffs") or []:
             if not isinstance(buff, dict):
                 continue
-            band_implemented = str(buff.get("key") or "") in SUPPORTED_BAND_BUFF_KEYS
-            for key, value in _numeric_entries(buff.get("bb")):
-                add(
-                    "band",
-                    key,
-                    value,
-                    _classify_operator,
-                    "supported" if band_implemented else None,
+            buff_key = str(buff.get("key") or "")
+            bb = dict(_numeric_entries(buff.get("bb")))
+            band_implemented = buff_key in SUPPORTED_BAND_BUFF_KEYS
+            for key, value in bb.items():
+                status: CoverageStatus | None = (
+                    "supported" if band_implemented else _band_key_status(buff_key, key, bb)
                 )
+                add("band", key, value, _classify_operator, status)
 
     for enemy in data.enemies.values():
         if not isinstance(enemy, dict):

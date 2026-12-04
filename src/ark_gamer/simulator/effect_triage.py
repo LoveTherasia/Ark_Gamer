@@ -28,6 +28,12 @@ _NOT_APPLICABLE = frozenset(
         # Internal anchor/selector on dynamic item abilities; the actual
         # behavior is the named handler.
         "at_root",
+        # Bond data comment: "probk has no known meaning".  It is duplicated by
+        # baseprob/prob and must never be reported as an executed probability.
+        "probk",
+        # Band scope filter (apply the sibling buff only to golden autochess
+        # units); it carries no numeric combat effect of its own.
+        "filter_autochess_golden",
         # No neutral miner/creep units exist in the lane simulator; these
         # fields only feed that absent subsystem. block_mcreep_cnt itself is
         # implemented as the enemy's block weight.

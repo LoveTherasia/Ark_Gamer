@@ -75,6 +75,197 @@ def test_at_root_is_not_applicable() -> None:
     assert effect_triage("at_root") == "not_applicable"
 
 
+def test_item_periodic_damage_and_bond_layers_are_supported(tmp_path: Path) -> None:
+    data_dir = _minimal_data(tmp_path)
+    _write(
+        data_dir / "items.json",
+        {
+            "item_alias": {
+                "buffs": [
+                    {
+                        "key": "env_gbuff_new_with_verify",
+                        "bb": {"hp": 0.06, "magic_resist_penetrate": 0.3},
+                        "bbStr": {"key": "attr_common_global_buff"},
+                    }
+                ]
+            },
+            "item_periodic": {
+                "buffs": [
+                    {
+                        "key": "env_gbuff_new_with_verify",
+                        "bb": {"damage": 60},
+                        "bbStr": {"key": "periodic_damage"},
+                    }
+                ]
+            },
+        },
+    )
+    _write(
+        data_dir / "bonds.json",
+        {
+            "bond_layers": {
+                "bb": {
+                    "hp_per_stack": 0.003,
+                    "heal_base": 0.16,
+                    "heal_per_stack": 0.0012,
+                    "damage_res_base": 0.15,
+                    "damage_res_per_stack": 0.0008,
+                    "ex_damage_scale_per_stack": 0.01,
+                },
+                "buffs": [],
+            }
+        },
+    )
+
+    report = effect_coverage(data_dir)
+    keys = {row["key"]: row for row in report["keys"]}
+
+    # The periodic tick is renamed by effects.equipment_effect before the
+    # engine reads it.  ``hp`` and item percentage RES penetration are not read
+    # by the item static path, so they must not inherit support from elsewhere.
+    assert keys["damage"]["status"] == "supported"
+    assert keys["hp"]["status"] == "unsupported"
+    assert keys["magic_resist_penetrate"]["status"] == "partial"
+    for key in (
+        "hp_per_stack",
+        "heal_base",
+        "heal_per_stack",
+        "damage_res_base",
+        "damage_res_per_stack",
+        "ex_damage_scale_per_stack",
+    ):
+        assert keys[key]["status"] == "supported", key
+
+
+def test_no_meaning_and_scope_keys_are_not_applicable(tmp_path: Path) -> None:
+    from ark_gamer.simulator.effect_triage import effect_triage
+
+    assert effect_triage("probk") == "not_applicable"
+    assert effect_triage("filter_autochess_golden") == "not_applicable"
+
+    data_dir = _minimal_data(tmp_path)
+    _write(data_dir / "bonds.json", {"bond_probk": {"bb": {"probk": 0.25}, "buffs": []}})
+    _write(
+        data_dir / "bands.json",
+        {
+            "band_filter": {
+                "buffs": [
+                    {
+                        "key": "env_gbuff_new_with_verify",
+                        "bb": {"atk": 0.1, "filter_autochess_golden": 1},
+                    }
+                ]
+            }
+        },
+    )
+
+    report = effect_coverage(data_dir)
+    keys = {row["key"]: row for row in report["keys"]}
+    assert keys["probk"]["status"] == "not_applicable"
+    assert keys["filter_autochess_golden"]["status"] == "not_applicable"
+
+
+def test_band_value_that_duplicates_a_named_field_is_not_applicable(tmp_path: Path) -> None:
+    from ark_gamer.simulator.effect_coverage import _band_key_status
+
+    assert (
+        _band_key_status(
+            "env_gbuff_new_with_verify",
+            "value",
+            {"count": 3, "value": 3},
+        )
+        == "not_applicable"
+    )
+    # A bare value without a named sibling is left to the generic classifier;
+    # ``value`` is not globally supported/not-applicable.
+    assert _band_key_status("gain_bond_cnt_shop_up_discount", "value", {"value": 3}) is None
+
+    data_dir = _minimal_data(tmp_path)
+    _write(
+        data_dir / "bands.json",
+        {
+            "band_dup": {
+                "buffs": [
+                    {
+                        "key": "env_gbuff_new_with_verify",
+                        "bb": {"count": 3, "value": 3},
+                    }
+                ]
+            }
+        },
+    )
+    report = effect_coverage(data_dir)
+    keys = {row["key"]: row for row in report["keys"]}
+    assert keys["value"]["status"] == "not_applicable"
+
+
+def test_enemy_gated_namespaces_are_not_reported_as_supported(tmp_path: Path) -> None:
+    data_dir = _minimal_data(tmp_path)
+    _write(
+        data_dir / "enemies.json",
+        {
+            "enemy_gated": {
+                "talents": {
+                    "bb": {
+                        "M0Shield.damage_resistance": 0.5,
+                        "M0Shield.attack_speed": 100,
+                        "shield.max_hp": 0.5,
+                        "shield.attack_speed": 50,
+                        "ColdShield.def": 0.1,
+                        "ColdShield.magic_resistance": 5,
+                        "periodic_damage.damage": 500,
+                        "M0Shield.init_shield_hp_ratio": 0.05,
+                        "Shield.block_damage_cnt": 2,
+                        # Conditional/stack/phase namespaces flattened by
+                        # _enemy_stat_bb; the trigger layer is not modeled.
+                        "refracting.magic_resistance": 70,
+                        "refracting.attack_speed": -50,
+                        "stone.def": 800,
+                        "stone.magic_resistance": 30,
+                        "def_reduce.def": 0.2,
+                        "def_reduce.magic_resistance": 10,
+                        "atkup.atk": 0.3,
+                        "atkup.atk_scale": 1.2,
+                        "enhance.atk": 0.2,
+                        "enhance.def": 100,
+                        "triggerrage.atk": 0.4,
+                        "triggerrage.attack_speed": 20,
+                    }
+                },
+                "skills": [],
+            }
+        },
+    )
+
+    report = effect_coverage(data_dir)
+    keys = {row["key"]: row for row in report["keys"]}
+    for key in (
+        "M0Shield.damage_resistance",
+        "M0Shield.attack_speed",
+        "shield.max_hp",
+        "shield.attack_speed",
+        "ColdShield.def",
+        "ColdShield.magic_resistance",
+        "periodic_damage.damage",
+        "refracting.magic_resistance",
+        "refracting.attack_speed",
+        "stone.def",
+        "stone.magic_resistance",
+        "def_reduce.def",
+        "def_reduce.magic_resistance",
+        "atkup.atk",
+        "atkup.atk_scale",
+        "enhance.atk",
+        "enhance.def",
+        "triggerrage.atk",
+        "triggerrage.attack_speed",
+    ):
+        assert keys[key]["status"] == "partial", key
+    # Spawn-time shield keys really are executed.
+    assert keys["M0Shield.init_shield_hp_ratio"]["status"] == "supported"
+    assert keys["Shield.block_damage_cnt"]["status"] == "supported"
+
+
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
 def test_act3_coverage_does_not_regress() -> None:
     import json
@@ -83,10 +274,18 @@ def test_act3_coverage_does_not_regress() -> None:
         (ROOT / "docs" / "backlog" / "coverage-baseline.json").read_text(encoding="utf-8")
     )
     summary = effect_coverage(ACT3_DATA)["summary"]
+    # T3 truth-up deliberately demotes conditional enemy-talent namespaces
+    # (refracting./stone./atkup./enhance./triggerrage./...): their generic tail
+    # was previously counted as supported even though the trigger layer is not
+    # modeled.  The parent refreshes coverage-baseline.json after merge; until
+    # then allow this bounded drop while still guarding total keys/entries and
+    # the unsupported counts.
+    assert summary["keys"] == baseline["keys"]
+    assert summary["entries"] == baseline["entries"]
     assert summary["unsupported_keys"] <= baseline["unsupported_keys"]
     assert summary["unsupported_entries"] <= baseline["unsupported_entries"]
-    assert summary["supported_keys"] >= baseline["supported_keys"]
-    assert summary["supported_entries"] >= baseline["supported_entries"]
+    assert summary["supported_keys"] >= baseline["supported_keys"] - 25
+    assert summary["supported_entries"] >= baseline["supported_entries"] - 60
 
 
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
