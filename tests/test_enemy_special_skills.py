@@ -27,6 +27,7 @@ from ark_gamer.simulator.scenario import (
 )
 
 DATA = Path(__file__).resolve().parents[1] / ".external" / "Stronghold-Protocol" / "data"
+VERSION_DATA = DATA / "versions" / "act3autochess-v3_1"
 
 
 def _path() -> list[GridPosition]:
@@ -91,6 +92,143 @@ def _enemy(key: str, *, name: str = "") -> SimEnemy:
         spawn_interval_s=0.0,
         path=_path(),
     )
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_summon_prefabs_parse_counts_and_offset() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(VERSION_DATA)
+
+    token = enemy_skills(data.enemies["enemy_1133_harchn"])[0]
+    assert token.prefab_key == "SummonToken"
+    assert token.summon_key == "enemy_1137_plasm"
+    assert token.summon_count == 1
+    assert token.summon_offset_bound == pytest.approx(0.0)
+
+    squad = enemy_skills(data.enemies["enemy_9029_acfnc"])[0]
+    assert squad.prefab_key == "SommonSquad"
+    assert squad.summon_key == "enemy_9028_acfncb"
+    assert squad.summon_count == 4
+
+    net = enemy_skills(data.enemies["enemy_9035_acspider"])[0]
+    assert net.prefab_key == "Net"
+    assert net.summon_key == "enemy_9036_acweb"
+    assert net.max_targets == 2
+    assert net.batch_max_target == 4
+
+    # A synthetic offset record exercises the general summon spread.
+    offset = enemy_skills(
+        {
+            "skills": [
+                {
+                    "prefabKey": "Spawn",
+                    "bb": {"cnt": 3, "offset_bound": 0.5},
+                    "bbStr": {"enemy_key": "enemy_child"},
+                }
+            ]
+        }
+    )[0]
+    assert offset.summon_offset_bound == pytest.approx(0.5)
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_net_drops_webs_on_target_tiles() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(VERSION_DATA)
+    raw = data.enemies["enemy_9035_acspider"]
+    parent = _enemy("enemy_9035_acspider", name="假想敌：茧")
+    parent.hp = 20000
+    parent.speed = 0.0
+    parent.attack_interval = 0.5
+    parent.apply_way = "RANGED"
+    parent.range_radius = 3.0
+    parent.skills = enemy_skills(raw)
+
+    web = _enemy("enemy_9036_acweb", name="淤困之茧")
+    web.hp = 20000
+    web.speed = 0.0
+    web.spawn_at_s = 999
+
+    near = _operator_at("near", row=9, col=8, hp=5000)
+    near.block = 3
+    far = _operator_at("far", row=9, col=6, hp=3000)
+    far.block = 0
+    scenario = SimScenario(
+        scenario_id="net-webs",
+        life=28,
+        max_time_s=20,
+        auto_cast_skills=False,
+        operators=[near, far],
+        enemies=[parent],
+        spawn_catalog=[web],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy-skill:Net" in result.applied_effects
+    # The batch cap is 4 and max_targets is 2: both operators get a web on
+    # their own tile, never on the caster.
+    assert "enemy-summon:enemy_9036_acweb:9,8" in result.events
+    assert "enemy-summon:enemy_9036_acweb:9,6" in result.events
+    assert not any(
+        event.startswith("enemy-summon:enemy_9036_acweb:9,10") for event in result.events
+    )
+
+
+def test_summon_offset_bound_spreads_children_around_caster() -> None:
+    parent = _enemy("summon-offset-parent", name="召唤者")
+    parent.hp = 5000
+    parent.speed = 0.0
+    parent.attack_interval = 0.1
+    parent.apply_way = "RANGED"
+    parent.range_radius = 3.0
+    parent.skills = [
+        SimEnemySkill(
+            skill_id="spawn",
+            prefab_key="Spawn",
+            summon_key="enemy_child",
+            summon_count=3,
+            summon_offset_bound=0.5,
+            init_cooldown=0.0,
+        )
+    ]
+    child = _enemy("enemy_child", name="child")
+    child.hp = 100
+    child.speed = 0.0
+    child.spawn_at_s = 999
+    blocker = _operator_at("blocker", row=9, col=9, hp=5000)
+    blocker.block = 3
+    scenario = SimScenario(
+        scenario_id="summon-offset",
+        life=28,
+        max_time_s=1,
+        auto_cast_skills=False,
+        operators=[blocker],
+        enemies=[parent],
+        spawn_catalog=[child],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy-summon:enemy_child:9,10" in result.events
+    assert "enemy-summon:enemy_child:9.5,10" in result.events
+    assert "enemy-summon:enemy_child:8.5,10" in result.events
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_branch_summon_uses_resolvable_enemy_key() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    # boss_summon_enemy has an enemy_key fallback, so the branch table is not
+    # needed: the drone can be summoned directly.
+    boss = enemy_skills(data.enemies["enemy_9013_acstmk"])
+    branch = next(skill for skill in boss if skill.prefab_key == "2")
+    assert branch.summon_key == "enemy_1005_yokai"
+
+    # dslily_dstnta points at trap_* map entities, which this simulator does not
+    # model; the skill stays without a summon target instead of inventing one.
+    dslily = enemy_skills(data.enemies["enemy_1521_dslily"])
+    tentacle = next(skill for skill in dslily if skill.prefab_key == "SummonTentac")
+    assert tentacle.summon_key is None
 
 
 @pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")

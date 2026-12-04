@@ -409,6 +409,9 @@ class _EnemyState:
     aura_atk_mult: float = 1.0
     def_debuff_flat: float = 0.0
     def_debuff_until: float = -1.0
+    # ``def_reduce.*`` accumulation (persistent; survives DEF buff expiry).
+    def_decay_stacks: int = 0
+    def_decay_flat: float = 0.0
     dot_damage: float = 0.0
     dot_damage_type: str = "arts"
     dot_until: float = -1.0
@@ -2134,7 +2137,29 @@ def _enemy_defense(enemy: _EnemyState, time_s: float) -> float:
     debuff = enemy.def_debuff_flat if time_s + 1e-9 < enemy.def_debuff_until else 0.0
     confined = enemy.spec.confinement
     bonus = confined.defense if confined is not None and enemy.confined else 0.0
-    return max(0.0, enemy.defense + debuff + bonus)
+    return max(0.0, enemy.defense + debuff + bonus + enemy.def_decay_flat)
+
+
+def _apply_enemy_damage_decay(enemy: _EnemyState) -> bool:
+    """Add one ``def_reduce`` stack per damage instance.
+
+    The data stores the *total* DEF/RES loss at max stacks, so each instance
+    applies ``total / max_stacks``.  DEF is accumulated separately because a
+    temporary DEF buff restores ``enemy.defense`` from its base on expiry; RES
+    has no such restore path and is adjusted in place.
+    """
+
+    spec = enemy.spec
+    if spec.def_decay_max_stacks <= 0 or enemy.def_decay_stacks >= spec.def_decay_max_stacks:
+        return False
+    enemy.def_decay_stacks += 1
+    enemy.def_decay_flat += spec.def_decay_def / spec.def_decay_max_stacks
+    if spec.def_decay_res:
+        enemy.res = max(
+            0.0,
+            min(100.0, enemy.res + spec.def_decay_res / spec.def_decay_max_stacks),
+        )
+    return True
 
 
 def _enemy_attack_power(enemy: _EnemyState, time_s: float) -> float:
@@ -2142,6 +2167,13 @@ def _enemy_attack_power(enemy: _EnemyState, time_s: float) -> float:
     confined = enemy.spec.confinement
     if confined is not None and confined.attacks > 0 and not enemy.confined:
         mult *= 1.0 + confined.liberty_atk
+    spec = enemy.spec
+    if (
+        spec.low_hp_atk_pct > 0
+        and spec.low_hp_atk_threshold > 0
+        and enemy.hp <= enemy.max_hp * spec.low_hp_atk_threshold + 1e-9
+    ):
+        mult *= 1.0 + spec.low_hp_atk_pct
     return (
         enemy.atk
         * max(0.0, mult)
@@ -2940,6 +2972,8 @@ class DeterministicBattleSimulator:
 
         def record_enemy_damage_taken(target: _EnemyState, amount: float) -> None:
             nonlocal boss_damage
+            if _apply_enemy_damage_decay(target):
+                combat_events.add("enemy-talent:def-decay")
             if amount > 0:
                 enemy_unit_stat(target).damage_taken += amount
                 if target.spec.rank.upper() == "BOSS":
@@ -3516,6 +3550,8 @@ class DeterministicBattleSimulator:
             enemy.atk_debuff_until = -1.0
             enemy.def_debuff_flat = 0.0
             enemy.def_debuff_until = -1.0
+            enemy.def_decay_stacks = 0
+            enemy.def_decay_flat = 0.0
             enemy.dot_damage = 0.0
             enemy.dot_until = -1.0
             enemy.dot_source = None
@@ -5633,6 +5669,7 @@ class DeterministicBattleSimulator:
             if skill.heal_ratio > 0:
                 enemy.hp = min(enemy.max_hp, enemy.hp + enemy.max_hp * skill.heal_ratio)
             summoned = False
+            summon_only_prefabs = {"Net", "SummonToken", "SommonSquad", "Spawn"}
             if skill.summon_key:
                 summon_spec = next(
                     (
@@ -5643,16 +5680,57 @@ class DeterministicBattleSimulator:
                     None,
                 )
                 if summon_spec is not None:
-                    for _ in range(skill.summon_count):
-                        child = _make_enemy_state(summon_spec, time_s)
-                        child.progress = enemy.progress
-                        child.row = enemy.row
-                        child.col = enemy.col
-                        child.off_path = enemy.off_path
-                        enemies.append(child)
-                    summoned = True
-                    combat_events.add(f"enemy-summon:{skill.summon_key}")
-            attack_capable = (
+                    if skill.prefab_key == "Net":
+                        # Net drops one web on each selected operator tile; the
+                        # web is an existing enemy entity, not a new map object.
+                        limit = max(1, skill.max_targets)
+                        if skill.batch_max_target > 0:
+                            limit = min(limit, skill.batch_max_target)
+                        picked = sorted(
+                            (
+                                ally
+                                for ally in operators
+                                if ally.hp > 0 and not ally.spec.untargetable
+                            ),
+                            key=lambda ally: (-ally.hp, ally.spec.aggro_seq),
+                        )[:limit]
+                        for ally in picked:
+                            child = _make_enemy_state(summon_spec, time_s)
+                            child.progress = enemy.progress
+                            child.row = float(ally.spec.position.row)
+                            child.col = float(ally.spec.position.col)
+                            child.off_path = True
+                            enemies.append(child)
+                            combat_events.add(
+                                f"enemy-summon:{skill.summon_key}:"
+                                f"{ally.spec.position.row},{ally.spec.position.col}"
+                            )
+                        summoned = bool(picked)
+                    else:
+                        bound = skill.summon_offset_bound
+                        offsets = (
+                            (0.0, 0.0),
+                            (bound, 0.0),
+                            (-bound, 0.0),
+                            (0.0, bound),
+                            (0.0, -bound),
+                        )
+                        for index in range(skill.summon_count):
+                            d_row, d_col = (
+                                offsets[index % len(offsets)] if bound > 0 else (0.0, 0.0)
+                            )
+                            child = _make_enemy_state(summon_spec, time_s)
+                            child.progress = enemy.progress
+                            child.row = enemy.row + d_row
+                            child.col = enemy.col + d_col
+                            child.off_path = enemy.off_path
+                            enemies.append(child)
+                            combat_events.add(
+                                f"enemy-summon:{skill.summon_key}:{child.row:g},{child.col:g}"
+                            )
+                        summoned = True
+                        combat_events.add(f"enemy-summon:{skill.summon_key}")
+            attack_capable = skill.prefab_key not in summon_only_prefabs and (
                 skill.atk_scale != 1.0
                 or skill.stun > 0
                 or skill.freeze > 0

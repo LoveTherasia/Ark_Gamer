@@ -6,17 +6,25 @@ from pathlib import Path
 import pytest
 
 from ark_gamer.schemas.common import GridPosition
-from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
+from ark_gamer.simulator.deterministic import (
+    DeterministicBattleSimulator,
+    _apply_enemy_damage_decay,
+    _enemy_attack_power,
+    _enemy_defense,
+    _make_enemy_state,
+)
 from ark_gamer.simulator.effects import (
     bond_effect,
     bond_global_effects,
     doc_bond_spec,
+    enemy_conditional_stats,
     enemy_death_effects,
     enemy_normal_attack_profile,
     enemy_normal_target_caps,
     enemy_rebirth_effect,
     enemy_shield_effects,
     enemy_skills,
+    enemy_talent_effects,
     kjerag_giant_spawn,
     skill_from_record,
     ursus_bond_spec,
@@ -1776,6 +1784,153 @@ def test_enemy_rebirth_effect_parses_both_spellings() -> None:
     assert lowercase.delay == pytest.approx(3.0)
 
     assert enemy_rebirth_effect({"talents": {"bb": {"AtkUp.atk": 0.5}}}) is None
+
+
+def test_enemy_stat_bb_keeps_only_unconditional_stats() -> None:
+    """Gated namespaces must not leak their tail key into permanent stats."""
+
+    effects = enemy_talent_effects(
+        {
+            "talents": {
+                "bb": {
+                    "refracting.magic_resistance": 70,
+                    "stone.def": 800,
+                    "stone.magic_resistance": 30,
+                    "def_reduce.def": -4000,
+                    "def_reduce.magic_resistance": -160,
+                    "atkup.atk": 1.0,
+                    "enhance.def": 1000,
+                    "triggerrage.attack_speed": 100,
+                    "Unrecognised.atk": 5.0,
+                }
+            }
+        }
+    )
+    bb = effects[0].bb
+    # 折射's RES is a constant passive the upstream spawn kit applies.
+    assert bb["magic_resistance"] == pytest.approx(70.0)
+    for key in ("def", "max_hp", "atk", "attack_speed", "move_speed", "range_radius"):
+        assert key not in bb
+
+
+def test_enemy_conditional_stats_parse_low_hp_and_def_decay() -> None:
+    low_hp = enemy_conditional_stats({"talents": {"bb": {"atkup.atk": 0.5, "atkup.hp_ratio": 0.5}}})
+    assert low_hp == {
+        "low_hp_atk_pct": pytest.approx(0.5),
+        "low_hp_atk_threshold": pytest.approx(0.5),
+    }
+
+    # 寻仇者 has no hp_ratio key; upstream hard-codes the half-HP gate.
+    assert enemy_conditional_stats({"talents": {"bb": {"atkup.atk": 1.0}}}) == {
+        "low_hp_atk_pct": pytest.approx(1.0),
+        "low_hp_atk_threshold": pytest.approx(0.5),
+    }
+    # Stacking / phase / death-trigger variants stay unapplied.
+    assert (
+        enemy_conditional_stats({"talents": {"bb": {"atkup.atk": 0.07, "atkup.max_stack_cnt": 28}}})
+        == {}
+    )
+    assert enemy_conditional_stats({"talents": {"bb": {"atkup1.atk": 0.4}}}) == {}
+    assert enemy_conditional_stats({"talents": {"bb": {"stone.def": 800}}}) == {}
+    assert enemy_conditional_stats({"talents": {"bb": {"enhance.atk": 700}}}) == {}
+    assert enemy_conditional_stats({"talents": {"bb": {"triggerrage.atk": 0.8}}}) == {}
+
+    decay = enemy_conditional_stats(
+        {
+            "talents": {
+                "bb": {
+                    "def_reduce.max_stack_cnt": 80,
+                    "def_reduce.def": -4000,
+                    "def_reduce.magic_resistance": -160,
+                }
+            }
+        }
+    )
+    assert decay == {
+        "def_decay_max_stacks": 80,
+        "def_decay_def": pytest.approx(-4000.0),
+        "def_decay_res": pytest.approx(-160.0),
+    }
+
+
+def test_low_hp_atk_bonus_applies_only_below_threshold() -> None:
+    enemy = SimEnemy(
+        enemy_id="low-hp",
+        hp=1000,
+        atk=100,
+        speed=0,
+        path=[
+            GridPosition(row=0, col=3),
+            GridPosition(row=0, col=2),
+        ],
+        low_hp_atk_pct=0.5,
+        low_hp_atk_threshold=0.5,
+    )
+    state = _make_enemy_state(enemy, 0.0)
+    assert _enemy_attack_power(state, 0.0) == pytest.approx(100.0)
+    state.hp = 500.0
+    assert _enemy_attack_power(state, 0.0) == pytest.approx(150.0)
+
+
+def test_def_reduce_stacks_each_damage_instance_and_caps() -> None:
+    enemy = SimEnemy(
+        enemy_id="def-decay",
+        hp=10000,
+        atk=0,
+        defense=3300,
+        res=60,
+        speed=0,
+        path=[
+            GridPosition(row=0, col=3),
+            GridPosition(row=0, col=2),
+        ],
+        def_decay_max_stacks=80,
+        def_decay_def=-4000,
+        def_decay_res=-160,
+    )
+    state = _make_enemy_state(enemy, 0.0)
+    for _ in range(160):
+        _apply_enemy_damage_decay(state)
+    assert state.def_decay_stacks == 80
+    assert _enemy_defense(state, 0.0) == pytest.approx(0.0)
+    assert state.res == pytest.approx(0.0)
+    # Further hits stay at the cap.
+    assert _apply_enemy_damage_decay(state) is False
+    assert state.def_decay_stacks == 80
+
+
+def test_def_reduce_is_applied_by_operator_damage() -> None:
+    enemy = SimEnemy(
+        enemy_id="def-decay-live",
+        hp=10000,
+        atk=0,
+        defense=3300,
+        res=60,
+        speed=0,
+        path=[
+            GridPosition(row=0, col=3),
+            GridPosition(row=0, col=2),
+        ],
+        def_decay_max_stacks=80,
+        def_decay_def=-4000,
+        def_decay_res=-160,
+    )
+    operator = _operator(atk=100, interval=0.5)
+    operator.range_tiles = [
+        GridPosition(row=0, col=1),
+        GridPosition(row=0, col=2),
+        GridPosition(row=0, col=3),
+    ]
+    scenario = SimScenario(
+        scenario_id="def-decay-live",
+        life=5,
+        max_time_s=2,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=1)
+    assert "enemy-talent:def-decay" in result.applied_effects
 
 
 def test_enemy_shield_effects_parse_spawn_shields() -> None:

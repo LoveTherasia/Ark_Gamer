@@ -192,6 +192,9 @@ class SimEnemySkill(SchemaModel):
     heal_ratio: float = Field(default=0.0, ge=0)
     summon_key: str | None = None
     summon_count: int = Field(default=1, ge=1)
+    # ``offset_bound`` on SummonToken / SommonSquad / Spawn: spread the
+    # children over the caster tile and its four cardinal neighbours.
+    summon_offset_bound: float = Field(default=0.0, ge=0)
     damage_type: str | None = None
     element: str = ""
     element_damage: float = Field(default=0.0, ge=0)
@@ -780,6 +783,15 @@ class SimEnemy(SchemaModel):
     path: list[GridPosition] = Field(min_length=2)
     skills: list[SimEnemySkill] = Field(default_factory=list)
     talents: list[SimEffect] = Field(default_factory=list)
+    # ``atkup.atk`` + ``atkup.hp_ratio``: ATK percentage while the enemy is
+    # below the HP threshold (a state the engine can evaluate every attack).
+    low_hp_atk_pct: float = Field(default=0.0, ge=0)
+    low_hp_atk_threshold: float = Field(default=0.0, ge=0, le=1)
+    # ``def_reduce.*``: each damage instance lowers DEF/RES by one stack, up
+    # to ``def_decay_max_stacks``; the data values are the totals at max stacks.
+    def_decay_max_stacks: int = Field(default=0, ge=0)
+    def_decay_def: float = 0.0
+    def_decay_res: float = 0.0
     rebirth: SimEnemyRebirth | None = None
     death_explosion: SimEnemyDeathExplosion | None = None
     death_zone: SimEnemyDeathZone | None = None

@@ -773,15 +773,86 @@ _ENEMY_STAT_KEYS = {
     "bleeding_duration",
 }
 
+# Namespaced enemy stats that are genuinely unconditional.  Everything else
+# with a prefix (stone./def_reduce./atkup./enhance./triggerrage./refracting.*
+# variants, phase namespaces, ...) is gated by a trigger the generic stat path
+# does not model, so the tail key must not be folded in permanently.
+_ENEMY_CONSTANT_STAT_KEYS = {
+    "refracting.magic_resistance",
+}
+
 
 def _enemy_stat_bb(raw: Any) -> dict[str, float]:
-    """Flatten namespaced enemy blackboards to the supported stat keys."""
+    """Flatten only the enemy blackboard keys the engine applies unconditionally.
+
+    A dotted key is accepted only when the full lowercased key is in
+    ``_ENEMY_CONSTANT_STAT_KEYS``.  Conditional families (``stone.def``,
+    ``def_reduce.def``, ``atkup.atk``, ``enhance.def``, ``triggerrage.atk`` …)
+    are parsed by their own helpers below; flattening their tail here would
+    apply a phase/stack/trigger buff for the whole battle.
+    """
 
     result: dict[str, float] = {}
     for key, value in _numeric_bb(raw).items():
-        final = key.rsplit(".", 1)[-1]
-        if final in _ENEMY_STAT_KEYS:
-            result[final] = result.get(final, 0.0) + value
+        if "." in key:
+            if key.lower() in _ENEMY_CONSTANT_STAT_KEYS:
+                final = key.rsplit(".", 1)[-1]
+                result[final] = result.get(final, 0.0) + value
+            continue
+        if key in _ENEMY_STAT_KEYS:
+            result[key] = result.get(key, 0.0) + value
+    return result
+
+
+def _ci_value(bb: dict[str, float], *keys: str) -> float | None:
+    """Return the first case-insensitive blackboard value from ``keys``."""
+
+    for key in keys:
+        value = _ci_lookup(bb, key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+    return None
+
+
+def enemy_conditional_stats(enemy_raw: dict[str, Any]) -> dict[str, float | int]:
+    """Parse enemy talent families whose trigger the engine evaluates itself.
+
+    Currently only two families are unambiguous enough to execute:
+
+    * ``atkup.atk`` + ``atkup.hp_ratio`` (寻仇者 / 碎骨 / “复仇者”): an ATK
+      percentage that is active while HP is below the ratio.  ``atkup.atk``
+      alone defaults to the same half-HP rule only for the single-key record
+      (寻仇者), matching upstream ``kitReveng``; stacking or death-spawn
+      namespaces keep the generic path out.
+    * ``def_reduce.*`` (弧光镜卫): every damage instance adds one stack of
+      ``def / max_stack_cnt`` DEF and ``magic_resistance / max_stack_cnt`` RES
+      decay, capped at ``max_stack_cnt``.
+
+    ``stone.*`` / ``enhance.*`` / ``triggerrage.*`` / ``refracting.*`` variants
+    need a transform or partner-death state and stay unapplied (partial).
+    """
+
+    talents = enemy_raw.get("talents") or {}
+    if not isinstance(talents, dict):
+        return {}
+    bb = _numeric_bb(talents.get("bb"))
+    result: dict[str, float | int] = {}
+
+    atk_pct = _ci_value(bb, "atkup.atk", "AtkUp.atk")
+    if atk_pct is not None and atk_pct > 0:
+        threshold = _ci_value(bb, "atkup.hp_ratio", "AtkUp.hp_ratio")
+        if threshold is None and {key.lower() for key in bb} == {"atkup.atk"}:
+            # 寻仇者: no hp_ratio key, but upstream hard-codes the half-HP gate.
+            threshold = 0.5
+        if threshold is not None and 0.0 < threshold <= 1.0:
+            result["low_hp_atk_pct"] = atk_pct
+            result["low_hp_atk_threshold"] = threshold
+
+    max_stacks = _ci_value(bb, "def_reduce.max_stack_cnt")
+    if max_stacks is not None and max_stacks > 0:
+        result["def_decay_max_stacks"] = int(max_stacks)
+        result["def_decay_def"] = _ci_value(bb, "def_reduce.def") or 0.0
+        result["def_decay_res"] = _ci_value(bb, "def_reduce.magic_resistance") or 0.0
     return result
 
 
@@ -1428,6 +1499,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
         shield_ratio = 0.0
         if prefab == "InvisibleShield":
             shield_ratio = 1.0
+        summon_offset_bound = max(0.0, float(bb.get("offset_bound") or 0.0))
         stun = float(bb.get("stun") or bb.get("attack@stun") or 0.0)
         freeze = float(bb.get("freeze") or bb.get("attack@freeze") or 0.0)
         sleep = float(bb.get("sleep") or bb.get("attack@sleep") or 0.0)
@@ -1489,6 +1561,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                     if special_summon is not None and summon_key == special_summon[0]
                     else max(1, int(bb.get("count") or bb.get("cnt") or 1))
                 ),
+                summon_offset_bound=summon_offset_bound,
                 element=element,
                 zone=zone,
                 applies_to=applies_to,
