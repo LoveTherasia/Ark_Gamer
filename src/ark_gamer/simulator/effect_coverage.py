@@ -19,15 +19,19 @@ from typing import Any, Literal
 
 from ..data.band_keys import SUPPORTED_BAND_BUFF_KEYS
 from ..data.bond_keys import SUPPORTED_BOND_BUFF_KEYS, UNUSED_BOND_KEYS
+from ..data.item_keys import SUPPORTED_ITEM_BUFF_KEYS as META_ITEM_BUFF_KEYS
 from ..data.stronghold_data import load_stronghold_data
 from .effect_triage import effect_triage
 
 # Item buffs the match executes (consume-on-equip layers / coin).
-SUPPORTED_ITEM_BUFF_KEYS = frozenset(
-    {
-        "use_equip_bond_layer",
-        "equip_destory_gain_random_coin",
-    }
+SUPPORTED_ITEM_BUFF_KEYS = (
+    frozenset(
+        {
+            "use_equip_bond_layer",
+            "equip_destory_gain_random_coin",
+        }
+    )
+    | META_ITEM_BUFF_KEYS
 )
 
 CoverageStatus = Literal["supported", "partial", "unsupported", "not_applicable"]
@@ -39,6 +43,7 @@ SUPPORTED_OPERATOR_KEYS = {
     "magic_resistance",
     "attack_speed",
     "base_attack_time",
+    "min_attack_speed",
     "ability_range_radius",
     "move_speed",
     "block",
@@ -145,6 +150,8 @@ SUPPORTED_OPERATOR_KEYS = {
 PARTIAL_OPERATOR_KEYS = {
     "duration",
     "hp_ratio",
+    "min_hp_ratio",
+    "not_combat",
     "heal_scale",
     "cnt",
     "count",

@@ -109,6 +109,11 @@
 - 通用敌人叠层：`SkillTrigger.interval` / `max_stack_cnt` 与 `ForeverEnhance.atk_add` / `move_speed_add`。
 - 复活护盾：`Aura.max_damage_block_cnt` 在敌人进入倒地状态时为周围友军提供多层物理/法术护盾。
 - 充能连锁：`Charge` 电能叠层、攻击倍率与最多 2+层数 次的连锁跳跃，逐跳按 0.75 衰减。
+- 敌人多目标普攻：`Passive.attack@max_target` / `batch_max_target` 按当前生命值选择额外目标。
+- 敌人技能起手：`delay` 进入 pending-skill 蓄力，目标丢失/死亡/禁用可取消。
+- 坚忍公式：`min_attack_speed` / `min_hp_ratio` 按损失生命线性提升，阈值处吃满。
+- 战栗：`not_combat` 在折桠技能开启、维娜首次伤害、锏暴击时施加。
+- 装备/盟约经济：备战随机装备、池抽卡、刷新返币、商店升级折扣与装备消耗钩子。
 - 新增 `ark-gamer task` 持久化任务清单：`init/next/done/block/status --require-complete`，配合 `AGENTS.md` 作为多步骤工作的闭环。
 - 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
 
@@ -118,7 +123,7 @@
 - 技能/天赋矩阵 5/5 在容差内，3/5 伤害完全一致；总绝对伤害误差 1114.0。
 - 装备/盟约矩阵 7/7 在容差内，4/7 伤害完全一致；总绝对伤害误差 3460.4。
 - 敌人特殊技能首轮：`BornBugs` 召唤与枯朽之种自爆、`stuncombat` 第 N 次普攻眩晕、眩晕后补攻击修复、`CrossAttack`、`boomb`、远程停步、元素附着、`DeathEye`、`Cannon`、`PollutedRangedAtk` 已接入；整体攻击序列仍有差距。
-- 测试增至 454 项（安装上游数据后）。
+- 测试增至 473 项（安装上游数据后）。
 
 ## [0.3.1] - 2026-11-22
 

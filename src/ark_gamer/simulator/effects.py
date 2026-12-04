@@ -205,6 +205,13 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     bind = _lookup(bb, "root", attack_first=True)
     if bind is None:
         bind = _lookup(bb, "unmovable", attack_first=True)
+    # ``not_combat`` is 战栗 duration, not a non-combat marker.  Only skills
+    # that tremble enemies when the skill starts consume it here; delayed
+    # sources (e.g. a destroyed barrier) belong to their kit.
+    tremble = _first_number(bb, "not_combat")
+    tremble_duration = 0.0
+    if tremble is not None and "战栗" in desc and "技能开启时" in desc:
+        tremble_duration = max(0.0, float(tremble))
     stun_prob = _first_number(bb, "attack@buff_prob", "attack@prob", "prob")
     ammo = _first_number(bb, "attack@trigger_time", "trigger_time", "ammo")
     range_extend = int(max(0.0, float(_lookup(bb, "ability_range_forward_extend") or 0.0)))
@@ -451,6 +458,7 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         levitate_duration=max(0.0, float(levitate or 0)),
         silence_duration=max(0.0, float(silence or 0)),
         bind_duration=max(0.0, float(bind or 0)),
+        tremble_duration=tremble_duration,
         stun_prob=min(1.0, max(0.0, float(1.0 if stun_prob is None else stun_prob))),
         range_extend=range_extend,
         splash_radius=splash_radius,
@@ -891,6 +899,21 @@ def enemy_normal_attack_profile(enemy_raw: dict[str, Any]) -> tuple[float, int]:
     return cycle, hits
 
 
+def enemy_normal_target_caps(enemy_raw: dict[str, Any]) -> tuple[int, int]:
+    """Return ``(max_target, batch_max_target)`` for multi-target normal attacks.
+
+    ``Passive.attack@max_target`` is how many operators one normal attack hits;
+    ``Passive.attack@batch_max_target`` is the cross-lane cap.  The simulator
+    runs a single lane, so the batch value is stored for coverage but never
+    lowers the per-attack cap below ``max_target``.
+    """
+
+    bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+    targets = max(1, int(bb.get("Passive.attack@max_target") or 1))
+    batch = max(targets, int(bb.get("Passive.attack@batch_max_target") or targets))
+    return targets, batch
+
+
 def enemy_charge_effect(enemy_raw: dict[str, Any]) -> SimEnemyCharge | None:
     """Parse the ``Charge`` per-attack stack and chained projectile jumps."""
 
@@ -1122,6 +1145,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                 name=str(raw.get("name") or raw.get("prefabKey") or ""),
                 cooldown=max(0.0, float(raw.get("cooldown") or 0.0)),
                 init_cooldown=max(0.0, float(raw.get("initCooldown") or 0.0)),
+                cast_delay=max(0.0, float(bb.get("delay") or 0.0)),
                 priority=int(raw.get("priority") or 0),
                 sp_cost=max(0, int(raw.get("spCost") or 0)),
                 initial_sp=initial_sp,

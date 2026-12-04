@@ -1402,3 +1402,129 @@ def test_every_registered_kit_runs_in_a_real_act3_scenario() -> None:
         )
         result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=1)
         assert result is not None
+
+
+def test_branch_s2_trembles_ground_enemies_at_skill_start() -> None:
+    operator = _operator(
+        "char_4207_branch",
+        atk=10,
+        interval=1000,
+        skills=[
+            SimSkill(
+                skill_id="skchr_branch_2",
+                name="生存决心",
+                duration=5,
+                sp_cost=0,
+                init_sp=1,
+                sp_type="INCREASE_WITH_TIME",
+                runtime_kind="duration",
+                tremble_duration=5,
+                active=True,
+            )
+        ],
+    )
+    enemy = _enemy(
+        hp=10000,
+        atk=100,
+        speed=0,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+    )
+    result, _ = _run(operator, enemy, seconds=0.1)
+    assert "status:tremble" in result.applied_effects
+
+
+def test_siege2_talent_trembles_each_enemy_only_on_first_damage() -> None:
+    operator = _operator(
+        "char_1019_siege2",
+        atk=1,
+        interval=0.1,
+        block=0,
+        range_cols=(1, 2),
+        talents=[
+            SimEffect(
+                name="无拘的锋芒",
+                kind="talent",
+                desc="对每个敌人首次造成伤害时，使其战栗5（+1）秒",
+                bb={"not_combat": 5},
+            )
+        ],
+    )
+    enemy = _enemy(
+        hp=10000,
+        speed=0,
+        path=[GridPosition(row=0, col=2), GridPosition(row=0, col=3)],
+    )
+    tremble_values: list[float] = []
+    bus = HookBus()
+
+    def on_tick(event) -> None:
+        for enemy_state in event["enemies"]:
+            if enemy_state.tremble_until > 0:
+                tremble_values.append(enemy_state.tremble_until)
+
+    bus.on("tick", on_tick)
+    scenario = SimScenario(
+        scenario_id="first-hit-tremble",
+        life=10,
+        max_time_s=0.6,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, seed=1, hooks=bus)
+    assert tremble_values
+    # Later hits must not refresh the first-hit tremble.
+    assert len({round(value, 6) for value in tremble_values}) == 1
+
+
+def test_degenbrecher_crit_also_applies_tremble() -> None:
+    operator = _operator(
+        "char_4116_blkkgt",
+        atk=100,
+        interval=0.1,
+        block=0,
+        range_cols=(1, 2),
+        talents=[
+            SimEffect(
+                name="“天生的武者”",
+                kind="talent",
+                desc="造成伤害时有100%的几率攻击力提升至165%，并使目标战栗5秒",
+                bb={"prob": 1.0, "atk_scale": 1.65, "not_combat": 5},
+            )
+        ],
+    )
+    result, _ = _run(operator, _enemy(hp=10000), seconds=0.1)
+    assert "talent:crit" in result.applied_effects
+    assert "status:tremble" in result.applied_effects
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_DATA),
+    reason="Stronghold 0.4.0 data is not installed",
+)
+def test_real_act3_hp_aspd_and_tremble_talents_parse() -> None:
+    from ark_gamer.simulator.deterministic import _hp_aspd_bonus, _make_operator_state
+
+    data = load_stronghold_data(ACT3_DATA)
+    utage = make_operator(data, "chess_char_2_16_a", GridPosition(row=9, col=5))
+    state = _make_operator_state(utage)
+    assert state.hp_aspd_max == pytest.approx(75.0)
+    assert state.hp_aspd_threshold == pytest.approx(0.4)
+    state.hp = state.max_hp * 0.4
+    assert _hp_aspd_bonus(state) == pytest.approx(75.0)
+
+    helage = make_operator(data, "chess_char_4_03_a", GridPosition(row=9, col=5))
+    state = _make_operator_state(helage)
+    assert state.hp_aspd_max == pytest.approx(100.0)
+    assert state.hp_aspd_threshold == pytest.approx(0.3)
+    state.hp = state.max_hp * 0.3
+    assert _hp_aspd_bonus(state) == pytest.approx(100.0)
+
+    branch = make_operator(data, "chess_char_1_01_a", GridPosition(row=9, col=5))
+    branch_skill = next(skill for skill in branch.skills if skill.skill_id == "skchr_branch_2")
+    assert branch_skill.tremble_duration == pytest.approx(5.0)
+
+    siege2 = make_operator(data, "chess_char_5_14_a", GridPosition(row=9, col=5))
+    assert build_kit(siege2).talent.first_hit_tremble == pytest.approx(5.0)
+
+    degenbrecher = make_operator(data, "chess_char_6_14_a", GridPosition(row=9, col=5))
+    assert build_kit(degenbrecher).talent.crit_tremble == pytest.approx(5.0)

@@ -8,7 +8,7 @@ import pytest
 from ark_gamer.data import load_stronghold_data
 from ark_gamer.meta.band_hooks import BandHooks
 from ark_gamer.meta.inventory import Inventory
-from ark_gamer.meta.match import MatchPlayer, MatchSimulator
+from ark_gamer.meta.match import MatchPhase, MatchPlayer, MatchSimulator
 from ark_gamer.simulator.enemy_generator import Rng
 
 ACT3_DATA = (
@@ -27,14 +27,16 @@ CHESS = {
 }
 
 
-def _data(buff_rows: list[tuple[str, dict]]) -> object:
+def _data(buff_rows: list[tuple]) -> object:
     base = load_stronghold_data(ACT3_DATA)
-    band = {
-        "band_test": {
-            "bandId": "band_test",
-            "buffs": [{"key": key, "bb": bb} for key, bb in buff_rows],
-        }
-    }
+    buffs: list[dict] = []
+    for row in buff_rows:
+        key, bb = row[0], row[1]
+        buff: dict = {"key": key, "bb": bb}
+        if len(row) > 2:
+            buff["bbStr"] = row[2]
+        buffs.append(buff)
+    band = {"band_test": {"bandId": "band_test", "buffs": buffs}}
     return replace(
         base,
         bands=band,
@@ -43,7 +45,7 @@ def _data(buff_rows: list[tuple[str, dict]]) -> object:
     )
 
 
-def _hooks(buff_rows: list[tuple[str, dict]]) -> BandHooks:
+def _hooks(buff_rows: list[tuple]) -> BandHooks:
     return BandHooks(_data(buff_rows), "band_test")
 
 
@@ -149,3 +151,102 @@ def test_match_applies_band_income_and_refresh_grant() -> None:
     assert match.refresh_shop("p1")["ok"]
     assert player.inventory is not None
     assert player.inventory.hand_count == 1
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_band_prep_pool_item_refresh_coin_and_discount() -> None:
+    from ark_gamer.data.band_keys import SUPPORTED_BAND_BUFF_KEYS
+
+    hooks = _hooks(
+        [
+            (
+                "prep_start_gain_chess_from_pool_in_round",
+                {"round": 3, "count": 1},
+                {"type": "char", "pool": "pool_chess_shop_2_reward"},
+            ),
+            ("prep_start_random_equip_in_round", {"round": 4}),
+            ("n_round_refresh_cnt_gain_coin", {"round": 2, "refresh_count": 1, "coin": 1}),
+            ("gain_bond_cnt_shop_up_discount", {"count": 3, "value": 3}, {"bond": "alpha"}),
+        ]
+    )
+    prep = hooks.prep_start_grants(3)
+    assert [(grant.kind, grant.pool) for grant in prep] == [
+        ("chess_pool", "pool_chess_shop_2_reward")
+    ]
+    assert [grant.kind for grant in hooks.prep_start_grants(4)] == ["item"]
+    assert hooks.prep_start_grants(5) == []
+
+    assert hooks.refresh_coin(3, refreshes_this_round=1) == 0
+    assert hooks.refresh_coin(4, refreshes_this_round=1) == 1
+    assert hooks.refresh_coin(4, refreshes_this_round=2) == 0
+
+    assert hooks.shop_up_discount("c1") == (3, 3)
+    assert hooks.shop_up_discount("c2") == (0, 0)
+    assert {
+        "prep_start_gain_chess_from_pool_in_round",
+        "prep_start_random_equip_in_round",
+        "n_round_refresh_cnt_gain_coin",
+        "gain_bond_cnt_shop_up_discount",
+        "skill_gain_bond_char",
+    } <= SUPPORTED_BAND_BUFF_KEYS
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_match_applies_prep_item_refresh_coin_and_upgrade_discount() -> None:
+    data = _data(
+        [
+            ("prep_start_random_equip_in_round", {"round": 1}),
+            ("n_round_refresh_cnt_gain_coin", {"round": 3, "refresh_count": 1, "coin": 1}),
+            ("gain_bond_cnt_shop_up_discount", {"count": 2, "value": 3}, {"bond": "alpha"}),
+        ]
+    )
+    match = MatchSimulator(data, seed=2, players=[MatchPlayer("p1")])  # type: ignore[arg-type]
+    player = match.player("p1")
+    player.band_id = "band_test"
+    player.shop.level = 1
+    player.shop.upgrade_price = 10
+    match.round = 1
+    match.phase = MatchPhase.PREP
+    match.enter_prep()
+    assert player.inventory is not None
+    assert player.inventory.equipment_count + player.inventory.hand_count >= 1
+
+    assert match.add_chess("p1", "c1")
+    assert player.shop.upgrade_price == 10
+    assert match.add_chess("p1", "c1")
+    assert player.shop.upgrade_price == 7
+
+    player.funds = 10
+    match.round = 3
+    price = match.economy.refresh_price
+    result = match.refresh_shop("p1")
+    assert result["ok"]
+    assert player.funds == 10 - int(result["price"]) + 1
+    assert price >= 0
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_band_skill_gain_bond_char_grants_on_use() -> None:
+    data = load_stronghold_data(ACT3_DATA)
+    match = MatchSimulator(data, seed=3, players=[MatchPlayer("p1")])
+    match.start()
+    match.confirm_info("p1")
+    assert match.pick_band("p1", "band_kazimier")
+    match.finish_band_draft()
+    match.enter_prep()
+    player = match.player("p1")
+    player.funds = 999
+    view = match.command_view("p1")
+    assert view is not None
+    effect_id = str(view["effect_id"])
+    inventory = match._inventory(player)
+    before = len(inventory.all_chess())
+    result = match.use_command("p1", effect_id, {})
+    assert result["ok"], result
+    granted = [
+        piece
+        for piece in inventory.all_chess()
+        if "kazimierzShip" in (data.chess.get(piece.piece_id) or {}).get("bonds", [])
+    ]
+    assert granted
+    assert len(inventory.all_chess()) > before

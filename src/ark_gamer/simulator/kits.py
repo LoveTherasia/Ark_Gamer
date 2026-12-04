@@ -189,6 +189,9 @@ class Talent:
     splash_cluster_scale: float = 1.0
     splash_cluster_min: int = 0
     splash_cluster_radius: float = 0.0
+    # ``not_combat`` on talents whose text says 战栗.
+    first_hit_tremble: float = 0.0
+    crit_tremble: float = 0.0
     # Timed ASPD stacks (星极, 星源) and kill-count ASPD (铸铁).
     stack_aspd: float = 0.0
     stack_interval: float = 0.0
@@ -246,6 +249,18 @@ def _talent_bb(operator: SimOperator, name: str | None = None) -> dict[str, floa
     return merged
 
 
+def _talent_tremble(operator: SimOperator, marker: str) -> float:
+    """Read ``not_combat`` only from a talent whose text names 战栗."""
+
+    for effect in operator.talents:
+        if marker not in effect.desc or "战栗" not in effect.desc:
+            continue
+        value = effect.bb.get("not_combat")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return max(0.0, float(value))
+    return 0.0
+
+
 def _skill(operator: SimOperator, skill_id: str) -> SimSkill | None:
     return next((skill for skill in operator.skills if skill.skill_id == skill_id), None)
 
@@ -261,7 +276,7 @@ def _branch(operator: SimOperator) -> Kit:
         skills={
             "skchr_branch_2": SkillKit(hit_all_blocked=True),
         },
-        notes=("S2 战栗 (blocked enemies cannot normal-attack) and S1 抵抗 are not modeled yet",),
+        notes=("S1 抵抗 is not modeled yet",),
     )
 
 
@@ -1966,6 +1981,7 @@ def _tier5_demetr(operator: SimOperator) -> Kit:
 def _tier5_siege2(operator: SimOperator) -> Kit:
     return _notes_kit(
         operator,
+        talent=Talent(first_hit_tremble=_talent_tremble(operator, "首次造成伤害")),
         notes=("the talent-area aura, true damage and summon lions are not modeled",),
     )
 
@@ -2177,8 +2193,9 @@ def _tier6_blkkgt(operator: SimOperator) -> Kit:
         talent=Talent(
             crit_prob=_number(talent.get("prob")),
             crit_atk_pct=max(0.0, _number(talent.get("atk_scale"), 1.0) - 1.0),
+            crit_tremble=_talent_tremble(operator, "造成伤害时"),
         ),
-        notes=("tremble, DEF ignore and the S3 channelled slashes are not modeled",),
+        notes=("DEF ignore and the S3 channelled slashes are not modeled",),
     )
 
 

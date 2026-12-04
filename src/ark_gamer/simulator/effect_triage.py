@@ -25,6 +25,9 @@ _NOT_APPLICABLE = frozenset(
         "cost_scale_display",
         "damage_reduce_scale_display",
         "damage_scale_display",
+        # Internal anchor/selector on dynamic item abilities; the actual
+        # behavior is the named handler.
+        "at_root",
         # No neutral miner/creep units exist in the lane simulator; these
         # fields only feed that absent subsystem. block_mcreep_cnt itself is
         # implemented as the enemy's block weight.

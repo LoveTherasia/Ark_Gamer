@@ -238,6 +238,11 @@ class _OperatorState:
     aspd_debuff: float = 0.0
     aspd_debuff_until: float = -1.0
     stack_aspd: float = 0.0
+    # Generic 坚忍 fallback parsed from talent blackboards (min_attack_speed /
+    # min_hp_ratio).  Kit Talent.hp_aspd_* overrides these when present.
+    hp_aspd_max: float = 0.0
+    hp_aspd_threshold: float = 0.0
+    first_damage_targets: set[int] = field(default_factory=set)
     stack_timer: float = 0.0
     stack_count: int = 0
     kill_stack_count: int = 0
@@ -476,6 +481,9 @@ class _EnemyState:
     stuncombat_count: int = 0
     stuncombat_every: int = 0
     stuncombat_duration: float = 0.0
+    pending_skill_at: float = -1.0
+    pending_skill_index: int = -1
+    pending_skill_target: _OperatorState | None = None
     delayed_at: float = -1.0
     delayed_targets: list[tuple[_OperatorState, int, int]] = field(default_factory=list)
     delayed_atk: float = 0.0
@@ -1247,6 +1255,8 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     arcane_max = 0.0
     damage_scale_cold = 1.0
     damage_scale_freeze = 1.0
+    hp_aspd_max = 0.0
+    hp_aspd_threshold = 0.0
 
     def _pct_or_flat(value: float) -> tuple[float, float]:
         if abs(value) > 5:
@@ -1256,6 +1266,11 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     for effect in effects:
         bb = _bb_with_layers(effect)
         applied = False
+        # ``min_attack_speed`` / ``min_hp_ratio`` are a pair that describes
+        # 坚忍 (HP-conditioned ASPD), not standalone stats.
+        talent_hp_aspd = (
+            effect.kind == "talent" and "min_attack_speed" in bb and "min_hp_ratio" in bb
+        )
         for raw_key, value in bb.items():
             if effect.kind == "talent" and raw_key in state.ignored_static_keys:
                 continue
@@ -1297,6 +1312,19 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
             elif key == "attack_speed":
                 aspd += value
                 applied = True
+            elif key == "min_attack_speed":
+                if talent_hp_aspd:
+                    candidate = max(0.0, value)
+                    if candidate > hp_aspd_max:
+                        hp_aspd_max = candidate
+                        hp_aspd_threshold = min(
+                            1.0,
+                            max(0.0, float(bb["min_hp_ratio"])),
+                        )
+                    applied = True
+            elif key == "min_hp_ratio":
+                if talent_hp_aspd:
+                    applied = True
             elif key == "base_attack_time":
                 interval_pct += value
                 applied = True
@@ -1517,6 +1545,11 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     )
     state.hp_regen += hp_regen
     state.hp_regen_ratio += hp_regen_ratio
+    if hp_aspd_max > 0:
+        # Kit builders may already carry this talent; ``_hp_aspd_bonus``
+        # prefers the kit value so the two paths never stack.
+        state.hp_aspd_max = max(state.hp_aspd_max, hp_aspd_max)
+        state.hp_aspd_threshold = hp_aspd_threshold
 
 
 def _make_operator_state(spec: SimOperator) -> _OperatorState:
@@ -2351,12 +2384,20 @@ def _kit_talent(state: _OperatorState) -> Talent | None:
 
 def _hp_aspd_bonus(state: _OperatorState) -> float:
     talent = _kit_talent(state)
-    if talent is None or talent.hp_aspd_max <= 0:
+    if talent is not None and talent.hp_aspd_max > 0:
+        max_bonus = talent.hp_aspd_max
+        threshold = talent.hp_aspd_threshold
+    elif state.hp_aspd_max > 0:
+        max_bonus = state.hp_aspd_max
+        threshold = state.hp_aspd_threshold
+    else:
         return 0.0
     hp_ratio = max(0.0, min(1.0, state.hp / max(1.0, state.max_hp)))
-    threshold = min(1.0, max(0.0, talent.hp_aspd_threshold))
-    progress = 0.0 if hp_ratio >= threshold else (threshold - hp_ratio) / max(1e-6, threshold)
-    return talent.hp_aspd_max * progress
+    threshold = min(1.0, max(0.0, threshold))
+    # 坚忍 scales linearly from full HP (0) to ``min_hp_ratio`` (max bonus)
+    # and clamps below that point.
+    progress = min(1.0, max(0.0, (1.0 - hp_ratio) / max(1e-6, 1.0 - threshold)))
+    return max_bonus * progress
 
 
 def _current_interval(state: _OperatorState, time_s: float) -> float:
@@ -5000,6 +5041,29 @@ class DeterministicBattleSimulator:
                 return False
             index, skill = chosen
             enemy.skill_sp[index] = 0.0
+            delay = frame_seconds(max(0.0, skill.cast_delay))
+            if delay > 0:
+                enemy.pending_skill_index = index
+                enemy.pending_skill_target = target
+                enemy.pending_skill_at = time_s + delay
+                enemy.skill_next[index] = (
+                    time_s
+                    + delay
+                    + frame_seconds(skill.duration)
+                    + frame_seconds(max(0.0, skill.cooldown))
+                )
+                enemy.hold_until = max(enemy.hold_until, time_s + delay)
+                combat_events.add("enemy-skill:cast-delay")
+                return True
+            return resolve_enemy_skill(enemy, index, skill, target, time_s)
+
+        def resolve_enemy_skill(
+            enemy: _EnemyState,
+            index: int,
+            skill: SimEnemySkill,
+            target: _OperatorState,
+            time_s: float,
+        ) -> bool:
             if skill.prefab_key == "InvisibleShield":
                 duration = max(
                     0.0,
@@ -5207,6 +5271,28 @@ class DeterministicBattleSimulator:
                 handle_lethal(target, enemy, time_s)
             return True
 
+        def advance_pending_skill(enemy: _EnemyState, time_s: float) -> bool:
+            """Resolve a skill whose ``bb.delay`` cast wind-up has elapsed."""
+
+            if enemy.pending_skill_at < 0:
+                return False
+            if time_s + 1e-9 < enemy.pending_skill_at:
+                return True
+            index = enemy.pending_skill_index
+            skill = enemy.spec.skills[index] if 0 <= index < len(enemy.spec.skills) else None
+            target = enemy.pending_skill_target
+            enemy.pending_skill_at = -1.0
+            enemy.pending_skill_index = -1
+            enemy.pending_skill_target = None
+            if enemy.hp <= 0 or _enemy_hard_disabled(enemy, time_s):
+                combat_events.add("enemy-skill:cast-delay:cancel")
+                return True
+            if skill is None or target is None or target not in operators or target.hp <= 0:
+                combat_events.add("enemy-skill:cast-delay:cancel")
+                return True
+            resolve_enemy_skill(enemy, index, skill, target, time_s)
+            return True
+
         def on_damage_output(
             source: _OperatorState,
             damage: float,
@@ -5298,6 +5384,45 @@ class DeterministicBattleSimulator:
             source.hp = min(source.max_hp, source.hp + amount)
             combat_events.add("talent:on-kill-heal")
 
+        def apply_first_damage_tremble(
+            source: _OperatorState | None,
+            target: _EnemyState,
+            time_s: float,
+        ) -> None:
+            if source is None:
+                return
+            talent = _kit_talent(source)
+            if talent is None or talent.first_hit_tremble <= 0:
+                return
+            key = id(target)
+            if key in source.first_damage_targets:
+                return
+            source.first_damage_targets.add(key)
+            target.tremble_until = max(
+                target.tremble_until,
+                time_s + frame_seconds(talent.first_hit_tremble),
+            )
+            combat_events.add("status:tremble")
+
+        def apply_crit_tremble(
+            source: _OperatorState | None,
+            targets: list[_EnemyState],
+            time_s: float,
+        ) -> None:
+            if source is None:
+                return
+            talent = _kit_talent(source)
+            if talent is None or talent.crit_tremble <= 0:
+                return
+            for target in targets:
+                if target not in enemies or target.hp <= 1e-9:
+                    continue
+                target.tremble_until = max(
+                    target.tremble_until,
+                    time_s + frame_seconds(talent.crit_tremble),
+                )
+                combat_events.add("status:tremble")
+
         def damage_enemy(
             source: _OperatorState | None,
             target: _EnemyState,
@@ -5327,6 +5452,8 @@ class DeterministicBattleSimulator:
             )
             applied = min(hp_damage, max(0.0, target.hp))
             target.hp -= applied
+            if applied > 0:
+                apply_first_damage_tremble(source, target, time_s)
             if (
                 applied > 0
                 and not target.chimera_active
@@ -5579,6 +5706,8 @@ class DeterministicBattleSimulator:
             )
             applied = min(hp_damage, max(0.0, target.hp))
             target.hp -= applied
+            if applied > 0 and source is not None:
+                apply_first_damage_tremble(source, target, time_s)
             damage_by_type[projectile.damage_type] = (
                 damage_by_type.get(projectile.damage_type, 0.0) + applied
             )
@@ -5757,6 +5886,7 @@ class DeterministicBattleSimulator:
             if talent is not None and talent.crit_prob > 0 and rng.random() < talent.crit_prob:
                 crit = 1.0 + talent.crit_atk_pct
                 combat_events.add("talent:crit")
+                apply_crit_tremble(source, victims, time_s)
             damage_type = burst.damage_type or skill.damage_type or source.spec.damage_type
             for victim in list(victims):
                 if victim not in enemies:
@@ -5862,6 +5992,22 @@ class DeterministicBattleSimulator:
                             "phys",
                             time_s_state[0],
                         )
+            if skill.tremble_duration > 0:
+                range_keys = {tile.key() for tile in _operator_range(source, time_s_state[0])}
+                for enemy in enemies:
+                    if (
+                        enemy.spawn_at > time_s_state[0] + 1e-9
+                        or enemy.hp <= 0
+                        or enemy.spec.flying
+                    ):
+                        continue
+                    tile = _current_tile(enemy)
+                    if tile.key() in range_keys or enemy.blocked_by is source:
+                        enemy.tremble_until = max(
+                            enemy.tremble_until,
+                            time_s_state[0] + frame_seconds(skill.tremble_duration),
+                        )
+                        combat_events.add("status:tremble")
             if skill_kit is not None and skill_kit.immediate and skill_kit.burst is not None:
                 cast_burst(source, skill, skill_kit, time_s_state[0])
             if (
@@ -5989,6 +6135,41 @@ class DeterministicBattleSimulator:
                 return
             resolve_enemy_strike(enemy, target, time_s)
 
+        def normal_attack_extra_targets(
+            enemy: _EnemyState,
+            primary: _OperatorState,
+        ) -> list[_OperatorState]:
+            """Extra operators hit by one multi-target normal attack.
+
+            ``normal_targets`` comes from ``Passive.attack@max_target`` and is
+            already capped by the single-lane batch cap.  PRTS says 茧 hits the
+            highest-HP units "on each field", so a ranged attacker with no
+            explicit range radius volleys across the whole field; melee
+            attackers still only reach their blocker.
+            """
+
+            limit = enemy.spec.normal_targets
+            if enemy.spec.normal_batch_max_target > 0:
+                limit = min(limit, enemy.spec.normal_batch_max_target)
+            if limit <= 1:
+                return []
+
+            def in_reach(ally: _OperatorState) -> bool:
+                if _enemy_target_in_range(enemy, ally):
+                    return True
+                return enemy.spec.apply_way != "MELEE" and enemy.spec.range_radius <= 0
+
+            candidates = [
+                ally
+                for ally in operators
+                if ally is not primary
+                and ally.hp > 0
+                and not ally.spec.untargetable
+                and in_reach(ally)
+            ]
+            candidates.sort(key=lambda ally: (-ally.hp, ally.spec.aggro_seq))
+            return candidates[: limit - 1]
+
         def resolve_enemy_strike(
             enemy: _EnemyState,
             target: _OperatorState,
@@ -6083,6 +6264,17 @@ class DeterministicBattleSimulator:
             target.hp -= hp_damage
             record_operator_damage_taken(target, hp_damage)
             record_enemy_damage(enemy, hp_damage)
+            extra_targets = normal_attack_extra_targets(enemy, target)
+            for ally in extra_targets:
+                damage_operator(
+                    enemy,
+                    ally,
+                    raw_attack,
+                    enemy.spec.damage_type,
+                    time_s,
+                )
+            if extra_targets:
+                combat_events.add("enemy:multi-target")
             charge = enemy.spec.charge
             if charge is not None:
                 max_jumps = charge.chain_targets + charge.targets_per_stack * enemy.charge_stacks
@@ -6866,6 +7058,11 @@ class DeterministicBattleSimulator:
                     continue
                 if _enemy_disabled(enemy, time_s):
                     cancel_enemy_windup(enemy)
+                    if enemy.pending_skill_at >= 0:
+                        enemy.pending_skill_at = -1.0
+                        enemy.pending_skill_index = -1
+                        enemy.pending_skill_target = None
+                        combat_events.add("enemy-skill:cast-delay:cancel")
                     if enemy.cross_shot_at >= 0:
                         enemy.cross_shot_at = -1.0
                         combat_events.add("enemy-skill:CrossAttack:cancel")
@@ -6938,6 +7135,8 @@ class DeterministicBattleSimulator:
                     continue
                 advance_pollution(enemy, time_s)
                 advance_chimera(enemy, time_s)
+                if advance_pending_skill(enemy, time_s):
+                    continue
                 if advance_shield_burst(enemy, time_s):
                     continue
                 if schedule_shield_burst(enemy, time_s):
@@ -7674,8 +7873,10 @@ class DeterministicBattleSimulator:
                 ):
                     hit_times += 1
                     combat_events.add("talent:double-attack")
+                crit_hit = False
                 if talent is not None and talent.crit_prob > 0 and rng.random() < talent.crit_prob:
                     atk_scale *= 1.0 + talent.crit_atk_pct
+                    crit_hit = True
                     combat_events.add("talent:crit")
                 damage_type = (
                     skill.damage_type
@@ -7746,6 +7947,8 @@ class DeterministicBattleSimulator:
                     atk_scale = float(attack_event.get("atk_scale", atk_scale))
                     hit_times = max(1, int(attack_event.get("hit_times", hit_times)))
                     damage_type = str(attack_event.get("damage_type", damage_type))
+                    if crit_hit:
+                        apply_crit_tremble(operator, selected, time_s)
                     if operator.spec.ammo_max > 0:
                         operator.ammo = max(0, operator.ammo - 1)
                         operator.last_attack_at = time_s
@@ -7888,6 +8091,8 @@ class DeterministicBattleSimulator:
                             )
                             applied = min(hp_damage, max(0.0, target.hp))
                             target.hp -= applied
+                            if applied > 0:
+                                apply_first_damage_tremble(operator, target, time_s)
                             damage_by_type[hit_damage_type] = (
                                 damage_by_type.get(hit_damage_type, 0.0) + applied
                             )

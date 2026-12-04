@@ -16,19 +16,19 @@
 ## 2. 当前分布
 
 ```text
-unsupported: 412 键 / 850 条
-  ├─ 通用约 151 键 / 334 条
-  └─ 专属约 261 键 / 516 条
+unsupported: 407 键 / 762 条
+  ├─ 通用约 150 键 / 277 条
+  └─ 专属约 257 键 / 485 条
 
-partial: 400 键 / 1635 条
-  ├─ 通用约 235 键 / 1167 条
-  └─ 专属约 165 键 / 468 条
+partial: 402 键 / 1706 条
+  ├─ 通用约 236 键 / 1224 条
+  └─ 专属约 166 键 / 482 条
 ```
 
 因此剩余内容中：
 
 - **通用族约 386 键 / 1501 条**
-- **专属族约 426 键 / 984 条**
+- **专属族约 423 键 / 967 条**
 
 `partial` 里通用参数占比很高，主要是 `prob` / `interval` / `duration` /
 `cnt` / `hp_ratio` / `sp` / `range_radius` / `max_stack_cnt` 等被多个来源
@@ -85,6 +85,20 @@ partial: 400 键 / 1635 条
 - **敌人周期叠层**
   - `SkillTrigger.interval` / `max_stack_cnt`
   - `ForeverEnhance.atk_add` / `move_speed_add`
+- **敌人多目标普攻**
+  - `Passive.attack@max_target` / `batch_max_target`
+- **敌人技能起手延迟**
+  - `delay`
+- **角色坚忍**
+  - `min_attack_speed` / `min_hp_ratio`
+- **战栗**
+  - `not_combat`
+- **装备/盟约经济钩子**
+  - `prep_start_random_equip_in_round` / `prep_start_gain_chess_from_pool_in_round`
+  - `n_round_refresh_cnt_gain_coin` / `gain_bond_cnt_shop_up_discount`
+  - `use_equip_next_gold` / `use_equip_take_shop`
+  - `equip_destory_first_bond_char` / `gain_coin_when_round_start`
+  - `prep_end_act_bond`
 - **敌人首次攻击/爆头**
   - `FirstAttack.attack@first_atk_scale`
   - `shotbuff.attack@headshot_atk_scale`
@@ -108,7 +122,7 @@ partial: 400 键 / 1635 条
 ## 5. 验证
 
 ```text
-pytest: 454 passed
+pytest: 473 passed
 ruff check: All checks passed
 ruff format --check: 210 files already formatted
 ```

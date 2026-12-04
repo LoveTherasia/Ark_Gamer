@@ -12,7 +12,11 @@ SUPPORTED_BAND_BUFF_KEYS = frozenset(
         "coin_carry_over",
         "first_buy_in_round_char_price_change",
         "gain_bond_char_per_round",
+        "gain_bond_cnt_shop_up_discount",
         "give_coin_in_round",
+        "n_round_refresh_cnt_gain_coin",
+        "prep_start_gain_chess_from_pool_in_round",
+        "prep_start_random_equip_in_round",
         "preparation_start_gain_chess_every_n_round",
         "preparation_start_gain_chess_from_round",
         "prep_finish_char_bond_add_layer",
@@ -21,5 +25,6 @@ SUPPORTED_BAND_BUFF_KEYS = frozenset(
         "round_start_bond_check_gain_layer",
         "round_start_gain_coin_by_bond_char_chess_buy",
         "buy_bond_char_gain_coin",
+        "skill_gain_bond_char",
     }
 )

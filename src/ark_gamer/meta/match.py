@@ -91,6 +91,8 @@ class MatchPlayer:
     band_refresh_grants: int = 0
     band_pending_grants: int = 0
     band_bought_round: int = 0
+    band_gain_counts: dict[int, int] = field(default_factory=dict)
+    item_round_coins: int = 0
     bond_layer_coins: dict[str, int] = field(default_factory=dict)
     bond_discount_tier: dict[str, int] = field(default_factory=dict)
     inventory: Inventory | None = None
@@ -571,6 +573,8 @@ class MatchSimulator:
                 self._shop_rng,
                 income_override=income,
             )
+            if player.item_round_coins:
+                self.add_funds(player.player_id, player.item_round_coins)
             if hooks is not None:
                 self._apply_band_grants(
                     player,
@@ -816,6 +820,16 @@ class MatchSimulator:
                     hooks.prep_end_layers(self._inventory(player), self._shop_rng),
                 )
         for player in self.alive_players():
+            for bond_id, layers in self.items.prep_end_layers(
+                player,
+                self._inventory(player),
+            ):
+                self.add_bond_layers(
+                    player.player_id,
+                    bond_id,
+                    layers,
+                    require_active=True,
+                )
             self._apply_deput_layers(player)
             self._settle_bond_layers(player)
         row = (self.mode.get("rounds") or {}).get(str(self.round)) or {}
@@ -1146,7 +1160,7 @@ class MatchSimulator:
         target: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         player = self.player(player_id)
-        return self.commands.use(
+        result = self.commands.use(
             player.command,
             effect_id=effect_id,
             target=target,
@@ -1157,6 +1171,31 @@ class MatchSimulator:
             shop_slots=player.shop_slots,
             deployable_tiles=player.deployable_tiles,
         )
+        if result.get("ok"):
+            self._apply_command_grants(player, effect_id)
+        return result
+
+    def _apply_command_grants(self, player: MatchPlayer, effect_id: str) -> None:
+        row = self.commands.by_effect.get(effect_id) or {}
+        for buff in row.get("buffs") or []:
+            if not isinstance(buff, dict) or str(buff.get("key") or "") != "skill_gain_bond_char":
+                continue
+            params: dict[str, Any] = {}
+            bb = buff.get("bb")
+            if isinstance(bb, dict):
+                params.update(bb)
+            bb_str = buff.get("bbStr")
+            if isinstance(bb_str, dict):
+                params.update(bb_str)
+            bond = str(params.get("bond") or "")
+            if not bond:
+                continue
+            count = max(1, int(params.get("count") or 1))
+            for _ in range(min(10, count)):
+                chess_id = self._roll_bond_chess(bond, player.shop.level)
+                if chess_id is None:
+                    break
+                self.add_chess(player.player_id, chess_id)
 
     # ------------------------------------------------------------------ economy / inventory
     def _band_hooks(self, player: MatchPlayer) -> BandHooks | None:
@@ -1180,9 +1219,16 @@ class MatchSimulator:
 
     def _apply_band_grants(self, player: MatchPlayer, grants: list[BandGrant]) -> None:
         for grant in grants:
+            if grant.kind == "item":
+                item_id = self._roll_band_item(player.shop.level)
+                if item_id:
+                    self.add_item(player.player_id, item_id)
+                continue
             for _ in range(min(10, max(0, grant.count))):
                 if grant.kind == "chess":
                     chess_id = grant.chess_id
+                elif grant.kind == "chess_pool":
+                    chess_id = self._roll_chess_pool(grant.pool) or ""
                 else:
                     chosen = self._roll_bond_chess(grant.bond, grant.max_tier)
                     if chosen is None:
@@ -1190,6 +1236,28 @@ class MatchSimulator:
                     chess_id = chosen
                 if chess_id:
                     self.add_chess(player.player_id, chess_id)
+
+    def _roll_chess_pool(self, pool_name: str) -> str | None:
+        pools = self.data.choices.get("pools") or {}
+        pool = pools.get(pool_name)
+        if not isinstance(pool, dict) or pool.get("kind") != "chess":
+            return None
+        tier = pool.get("tier")
+        if not isinstance(tier, int):
+            return None
+        chosen = self.pool.roll(self._shop_rng, tier=max(1, min(6, tier)))
+        return str(chosen) if chosen is not None else None
+
+    def _roll_band_item(self, level: int) -> str | None:
+        ids = [
+            str(item_id)
+            for item_id, raw in self.data.items.items()
+            if isinstance(raw, dict)
+            and int(raw.get("tier") or 1) <= level
+            and not raw.get("shopExcluded")
+            and not raw.get("hideInShop")
+        ]
+        return self.economy.item_pool.pick(self._shop_rng, ids)
 
     def _apply_band_layers(
         self,
@@ -1387,6 +1455,13 @@ class MatchSimulator:
                 )
                 self._apply_band_grants(player, grants)
                 player.band_refresh_grants += len(grants)
+                coins = hooks.refresh_coin(
+                    self.round,
+                    refreshes_this_round=player.shop.refreshes_round,
+                )
+                if coins:
+                    self.add_funds(player_id, coins)
+                    self.record_event("band:refresh-coin", player_id=player_id, coins=coins)
             self._after_bond_refresh(player, was_free=bool(result.get("free")))
         return result
 
@@ -1409,6 +1484,21 @@ class MatchSimulator:
             self.pool.take(chess_id, 3, overdraw=True)
         else:
             self.pool.take(chess_id, 1, overdraw=True)
+        hooks = self._band_hooks(player)
+        if hooks is not None:
+            needed, discount = hooks.shop_up_discount(chess_id)
+            if needed > 0 and discount > 0:
+                level = player.shop.level
+                count = player.band_gain_counts.get(level, 0) + 1
+                player.band_gain_counts[level] = count
+                if count == needed:
+                    player.shop.upgrade_price = max(0, player.shop.upgrade_price - discount)
+                    self.record_event(
+                        "band:shop-up-discount",
+                        player_id=player_id,
+                        level=level,
+                        discount=discount,
+                    )
         return True
 
     def add_item(self, player_id: str, item_id: str) -> bool:
@@ -1428,6 +1518,8 @@ class MatchSimulator:
             self._inventory(player),
             item_uid,
             operator_uid,
+            rng=self._shop_rng,
+            pool=self.pool,
         )
 
     def unequip_item(self, player_id: str, operator_uid: int, item_id: str) -> bool:

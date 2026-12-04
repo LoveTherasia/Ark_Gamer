@@ -9,6 +9,9 @@ from ark_gamer.simulator.effects import (
     bond_global_effects,
     doc_bond_spec,
     enemy_death_effects,
+    enemy_normal_attack_profile,
+    enemy_normal_target_caps,
+    enemy_skills,
     kjerag_giant_spawn,
     skill_from_record,
     ursus_bond_spec,
@@ -525,6 +528,156 @@ def test_enemy_skill_can_summon_child() -> None:
     assert "enemy-summon:enemy_child" in result.applied_effects
 
 
+def test_enemy_normal_target_caps_parse_passive_blackboard() -> None:
+    assert enemy_normal_target_caps(
+        {
+            "talents": {
+                "bb": {
+                    "Passive.attack@max_target": 3,
+                    "Passive.attack@batch_max_target": 6,
+                }
+            }
+        }
+    ) == (3, 6)
+    assert enemy_normal_target_caps(
+        {
+            "talents": {
+                "bb": {
+                    "Passive.attack@max_target": 4,
+                    "Passive.attack@batch_max_target": 8,
+                }
+            }
+        }
+    ) == (4, 8)
+    # The batch cap never lowers the per-attack cap; missing keys mean single target.
+    assert enemy_normal_target_caps({"talents": {"bb": {"Passive.attack@max_target": 3}}}) == (3, 3)
+    assert enemy_normal_target_caps({"talents": {"bb": {}}}) == (1, 1)
+
+
+def _positioned_operator(operator_id: str, row: int, col: int, *, hp: float) -> SimOperator:
+    position = GridPosition(row=row, col=col)
+    return SimOperator(
+        operator_id=operator_id,
+        name=operator_id,
+        hp=hp,
+        atk=0,
+        block=0,
+        attack_interval=100,
+        position=position,
+        range_tiles=[position],
+    )
+
+
+def test_enemy_normal_attack_hits_highest_hp_extra_targets() -> None:
+    enemy = _enemy(hp=10_000)
+    enemy.atk = 100
+    enemy.speed = 0
+    enemy.attack_interval = 100
+    enemy.apply_way = "RANGED"
+    enemy.range_radius = 3
+    enemy.normal_targets = 2
+    enemy.normal_batch_max_target = 6
+    operators = [
+        _positioned_operator("op_high", 0, 1, hp=900),
+        _positioned_operator("op_mid", 0, 2, hp=600),
+        _positioned_operator("op_low", 1, 3, hp=300),
+    ]
+    scenario = SimScenario(
+        scenario_id="enemy-multi-target",
+        life=5,
+        operators=operators,
+        enemies=[enemy],
+        max_time_s=1.0,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    stats = {item.unit_id: item for item in result.unit_stats}
+    assert stats["operator:op_high"].damage_taken == pytest.approx(100.0)
+    assert stats["operator:op_mid"].damage_taken == pytest.approx(100.0)
+    assert "operator:op_low" not in stats or stats["operator:op_low"].damage_taken == 0
+    assert "enemy:multi-target" in result.applied_effects
+
+
+def test_enemy_normal_attack_cap_three_hits_three_operators() -> None:
+    enemy = _enemy(hp=10_000)
+    enemy.atk = 100
+    enemy.speed = 0
+    enemy.attack_interval = 100
+    enemy.apply_way = "RANGED"
+    enemy.range_radius = 3
+    enemy.normal_targets = 3
+    enemy.normal_batch_max_target = 8
+    operators = [
+        _positioned_operator("op_a", 0, 1, hp=900),
+        _positioned_operator("op_b", 0, 2, hp=600),
+        _positioned_operator("op_c", 1, 3, hp=300),
+    ]
+    scenario = SimScenario(
+        scenario_id="enemy-multi-target-three",
+        life=5,
+        operators=operators,
+        enemies=[enemy],
+        max_time_s=1.0,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    stats = {item.unit_id: item for item in result.unit_stats}
+    for operator_id in ("operator:op_a", "operator:op_b", "operator:op_c"):
+        assert stats[operator_id].damage_taken == pytest.approx(100.0)
+    assert "enemy:multi-target" in result.applied_effects
+
+
+def test_enemy_skill_delay_is_parsed_and_resolves_after_windup() -> None:
+    parsed = enemy_skills(
+        {
+            "skills": [
+                {
+                    "prefabKey": "ThrowEnemy",
+                    "cooldown": 0,
+                    "bb": {"delay": 0.5, "cnt": 1},
+                    "bbStr": {"enemy_key": "enemy_child"},
+                }
+            ]
+        }
+    )
+    assert parsed[0].cast_delay == pytest.approx(0.5)
+
+    def scenario(max_time_s: float) -> SimScenario:
+        parent = _enemy(hp=10_000)
+        parent.atk = 0
+        parent.speed = 0
+        parent.attack_interval = 100
+        parent.apply_way = "RANGED"
+        parent.range_radius = 3
+        parent.skills = [
+            SimEnemySkill(
+                skill_id="throw",
+                prefab_key="ThrowEnemy",
+                summon_key="enemy_child",
+                cast_delay=0.5,
+                sp_cost=0,
+                cooldown=0,
+            )
+        ]
+        child = _enemy(hp=100)
+        child.enemy_id = "enemy_child"
+        child.spawn_at_s = 999
+        operator = _positioned_operator("op", 0, 2, hp=1000)
+        return SimScenario(
+            scenario_id=f"enemy-delay-{max_time_s}",
+            life=5,
+            operators=[operator],
+            enemies=[parent, child],
+            max_time_s=max_time_s,
+        )
+
+    early = DeterministicBattleSimulator().simulate_scenario(scenario(0.4))
+    assert "enemy-skill:cast-delay" in early.applied_effects
+    assert "enemy-summon:enemy_child" not in early.applied_effects
+
+    resolved = DeterministicBattleSimulator().simulate_scenario(scenario(1.5))
+    assert "enemy-skill:cast-delay" in resolved.applied_effects
+    assert "enemy-summon:enemy_child" in resolved.applied_effects
+
+
 def test_bond_revive_restores_operator_once() -> None:
     revive = SimEffect(
         source_id="indomShip",
@@ -767,11 +920,6 @@ def test_operator_cost_modifiers() -> None:
 
 
 def test_boom_cycle_hits_and_death_heal() -> None:
-    from ark_gamer.simulator.effects import (
-        enemy_death_effects,
-        enemy_normal_attack_profile,
-    )
-
     interval, hits = enemy_normal_attack_profile(
         {
             "talents": {
@@ -1539,3 +1687,58 @@ def test_bond_effect_merges_effect_record_params() -> None:
     assert effect.bb["ex_bond_char_cnt"] == 9
     assert effect.bb["atk"] == 1.5
     assert effect.bb["damage_resistance"] == 0.9
+
+
+def test_hp_aspd_talent_scales_to_min_hp_ratio() -> None:
+    from ark_gamer.simulator.deterministic import _hp_aspd_bonus, _make_operator_state
+
+    operator = _operator(
+        talents=[
+            SimEffect(
+                name="坚忍",
+                kind="talent",
+                bb={"min_attack_speed": 100, "min_hp_ratio": 0.4},
+            )
+        ]
+    )
+    state = _make_operator_state(operator)
+    state.hp = state.max_hp
+    assert _hp_aspd_bonus(state) == pytest.approx(0.0)
+    state.hp = state.max_hp * 0.7
+    assert _hp_aspd_bonus(state) == pytest.approx(50.0)
+    state.hp = state.max_hp * 0.4
+    assert _hp_aspd_bonus(state) == pytest.approx(100.0)
+    state.hp = state.max_hp * 0.1
+    assert _hp_aspd_bonus(state) == pytest.approx(100.0)
+
+
+def test_not_combat_is_skill_start_tremble_only() -> None:
+    branch = skill_from_record(
+        {
+            "skillId": "skchr_branch_2",
+            "desc": "技能开启时使自身周围的地面敌人战栗5秒；攻击力+100%",
+            "bb": {"not_combat": 5, "atk": 1.0},
+            "duration": 15,
+        }
+    )
+    assert branch.tremble_duration == pytest.approx(5.0)
+
+    mechanic = skill_from_record(
+        {
+            "skillId": "skchr_mcnist_2",
+            "desc": "屏障被摧毁时对周围敌人造成攻击力200%的法术伤害和2秒的战栗",
+            "bb": {"not_combat": 2},
+            "duration": -1,
+        }
+    )
+    assert mechanic.tremble_duration == pytest.approx(0.0)
+
+    unrelated = skill_from_record(
+        {
+            "skillId": "unrelated",
+            "desc": "技能开启时攻击力提升",
+            "bb": {"not_combat": 3},
+            "duration": 5,
+        }
+    )
+    assert unrelated.tremble_duration == pytest.approx(0.0)

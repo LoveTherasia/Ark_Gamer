@@ -27,6 +27,7 @@ from .effects import (
     enemy_death_effects,
     enemy_normal_attack_profile,
     enemy_normal_element,
+    enemy_normal_target_caps,
     enemy_projectile_boom_effect,
     enemy_revive_effect,
     enemy_skills,
@@ -564,6 +565,7 @@ def build_scenario_from_observation(
         )
         talent_bb = (enemy_record.get("talents") or {}).get("bb") or {}
         boom_interval, normal_hits = enemy_normal_attack_profile(enemy_record)
+        normal_targets, normal_batch_max_target = enemy_normal_target_caps(enemy_record)
         enemies.append(
             SimEnemy(
                 enemy_id=enemy_key,
@@ -604,6 +606,8 @@ def build_scenario_from_observation(
                 attack_windup=enemy_attack_timing(enemy_record)[0],
                 attack_rest=enemy_attack_timing(enemy_record)[1],
                 normal_hits=normal_hits,
+                normal_targets=normal_targets,
+                normal_batch_max_target=normal_batch_max_target,
                 attack_element=enemy_normal_element(enemy_record)[0],
                 attack_element_ratio=enemy_normal_element(enemy_record)[1],
                 range_radius=float(preview.get("range_radius") or stats.get("rangeRadius") or 0),
@@ -658,6 +662,7 @@ def build_scenario_from_observation(
             explosion, zone, spawns = enemy_death_effects(record, attack=attack)
             talent_bb = (record.get("talents") or {}).get("bb") or {}
             boom_interval, normal_hits = enemy_normal_attack_profile(record)
+            normal_targets, normal_batch_max_target = enemy_normal_target_caps(record)
             catalog[key] = SimEnemy(
                 enemy_id=key,
                 name=str(record.get("name") or key),
@@ -684,6 +689,8 @@ def build_scenario_from_observation(
                 speed=float(stats.get("moveSpeed") or 1),
                 attack_interval=boom_interval or float(stats.get("bat") or 1.5),
                 normal_hits=normal_hits,
+                normal_targets=normal_targets,
+                normal_batch_max_target=normal_batch_max_target,
                 apply_way=str(record.get("applyWay") or "MELEE").upper(),
                 damage_type=str(stats.get("dmgType") or "phys"),
                 path=list(enemies[0].path),

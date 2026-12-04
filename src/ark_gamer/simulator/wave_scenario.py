@@ -24,6 +24,7 @@ from .effects import (
     enemy_death_effects,
     enemy_normal_attack_profile,
     enemy_normal_element,
+    enemy_normal_target_caps,
     enemy_projectile_boom_effect,
     enemy_revive_effect,
     enemy_skills,
@@ -359,6 +360,7 @@ def build_wave_scenario(
         scaled_atk = float(stats.get("atk") or 0) * scale["atk"]
         attack_windup, attack_rest = enemy_attack_timing(raw)
         boom_interval, normal_hits = enemy_normal_attack_profile(raw)
+        normal_targets, normal_batch_max_target = enemy_normal_target_caps(raw)
         attack_element, attack_element_ratio = enemy_normal_element(raw)
         death_explosion, death_zone, death_spawns = enemy_death_effects(raw, attack=scaled_atk)
         talent_bb = (raw.get("talents") or {}).get("bb") or {}
@@ -395,6 +397,8 @@ def build_wave_scenario(
                 attack_windup=attack_windup,
                 attack_rest=attack_rest,
                 normal_hits=normal_hits,
+                normal_targets=normal_targets,
+                normal_batch_max_target=normal_batch_max_target,
                 attack_element=attack_element,
                 attack_element_ratio=attack_element_ratio,
                 range_radius=float(stats.get("rangeRadius") or 0),
@@ -442,6 +446,7 @@ def build_wave_scenario(
             attack = float(stats.get("atk") or 0) * scale["atk"]
             attack_windup, attack_rest = enemy_attack_timing(raw)
             boom_interval, normal_hits = enemy_normal_attack_profile(raw)
+            normal_targets, normal_batch_max_target = enemy_normal_target_caps(raw)
             attack_element, attack_element_ratio = enemy_normal_element(raw)
             explosion, zone, spawns = enemy_death_effects(raw, attack=attack)
             talent_bb = (raw.get("talents") or {}).get("bb") or {}
@@ -474,6 +479,8 @@ def build_wave_scenario(
                 attack_windup=attack_windup,
                 attack_rest=attack_rest,
                 normal_hits=normal_hits,
+                normal_targets=normal_targets,
+                normal_batch_max_target=normal_batch_max_target,
                 attack_element=attack_element,
                 attack_element_ratio=attack_element_ratio,
                 apply_way=str(raw.get("applyWay") or "MELEE").upper(),

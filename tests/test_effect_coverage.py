@@ -24,7 +24,18 @@ def _minimal_data(tmp_path: Path) -> Path:
         data_dir / "chess.json",
         {
             "chess_a": {
-                "skills": [{"bb": {"atk": 0.5, "hp_ratio": 0.2, "future_key": 1}}],
+                "skills": [
+                    {
+                        "bb": {
+                            "atk": 0.5,
+                            "hp_ratio": 0.2,
+                            "min_attack_speed": 75,
+                            "min_hp_ratio": 0.4,
+                            "not_combat": 5,
+                            "future_key": 1,
+                        }
+                    }
+                ],
                 "talents": [{"bb": {"attack_speed": 10}}],
             }
         },
@@ -49,10 +60,19 @@ def test_effect_coverage_classifies_known_and_unknown_keys(tmp_path: Path) -> No
     assert keys["atk"]["status"] == "supported"
     assert keys["attack_speed"]["status"] == "supported"
     assert keys["hp_ratio"]["status"] == "partial"
+    assert keys["min_attack_speed"]["status"] == "supported"
+    assert keys["min_hp_ratio"]["status"] == "partial"
+    assert keys["not_combat"]["status"] == "partial"
     assert keys["1.atk"]["status"] == "supported"
     assert report["summary"]["supported_entries"] >= 3
     assert report["summary"]["partial_entries"] >= 1
     assert report["summary"]["unsupported_entries"] >= 1
+
+
+def test_at_root_is_not_applicable() -> None:
+    from ark_gamer.simulator.effect_triage import effect_triage
+
+    assert effect_triage("at_root") == "not_applicable"
 
 
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")

@@ -37,11 +37,16 @@ def _float(value: Any, default: float = 0.0) -> float:
 
 @dataclass(frozen=True)
 class BandGrant:
-    """One chess grant resolved by the match (``bond`` uses a pool roll)."""
+    """One prep grant resolved by the match.
 
-    kind: Literal["chess", "bond"]
+    ``bond`` rolls a chess of the bond, ``chess_pool`` rolls a chess from a
+    named choice pool, and ``item`` rolls one normal shop-tier equipment.
+    """
+
+    kind: Literal["chess", "bond", "chess_pool", "item"]
     chess_id: str = ""
     bond: str = ""
+    pool: str = ""
     count: int = 1
     max_tier: int | None = None
 
@@ -70,8 +75,16 @@ class BandHooks:
             for buff in raw.get("buffs") or []:
                 if not isinstance(buff, dict):
                     continue
+                merged: dict[str, Any] = {}
                 bb = buff.get("bb")
-                rows.append((str(buff.get("key") or ""), dict(bb) if isinstance(bb, dict) else {}))
+                if isinstance(bb, dict):
+                    merged.update(bb)
+                # Official text fields (chess/bond/pool/lvlist/tag) live in bbStr
+                # while the numeric blackboard stays in bb.
+                strings = buff.get("bbStr")
+                if isinstance(strings, dict):
+                    merged.update(strings)
+                rows.append((str(buff.get("key") or ""), merged))
         self.rows = tuple(rows)
 
     # ------------------------------------------------------------------ metadata
@@ -182,6 +195,23 @@ class BandHooks:
                     count=max(1, _int(bb.get("count"), 1)),
                 )
             )
+        for bb in self._buffs("prep_start_gain_chess_from_pool_in_round"):
+            if round_number != _int(bb.get("round"), -1):
+                continue
+            pool = str(bb.get("pool") or "")
+            if not pool:
+                continue
+            grants.append(
+                BandGrant(
+                    kind="chess_pool",
+                    pool=pool,
+                    count=max(1, _int(bb.get("count"), 1)),
+                )
+            )
+        for bb in self._buffs("prep_start_random_equip_in_round"):
+            if round_number != _int(bb.get("round"), -1):
+                continue
+            grants.append(BandGrant(kind="item"))
         return grants
 
     def refresh_grants(
@@ -230,6 +260,26 @@ class BandHooks:
                 continue
             return max(0, min(base_price, _int(bb.get("price"), 1)))
         return None
+
+    def refresh_coin(self, round_number: int, *, refreshes_this_round: int) -> int:
+        """裁度's coin for the first ``refresh_count`` refreshes of matching rounds."""
+
+        total = 0
+        for bb in self._buffs("n_round_refresh_cnt_gain_coin"):
+            every = _int(bb.get("round"), 0)
+            if every <= 0 or round_number % every != 0:
+                continue
+            if refreshes_this_round <= _int(bb.get("refresh_count"), 0):
+                total += max(0, _int(bb.get("coin"), 0))
+        return total
+
+    def shop_up_discount(self, chess_id: str) -> tuple[int, int]:
+        """``(needed gains, coin discount)`` for 娜仁图亚's upgrade rebate."""
+
+        for bb in self._buffs("gain_bond_cnt_shop_up_discount"):
+            if self.chess_has_bond(chess_id, str(bb.get("bond") or "")):
+                return max(1, _int(bb.get("count"), 1)), max(0, _int(bb.get("value"), 0))
+        return 0, 0
 
     # ------------------------------------------------------------------ layers
     def round_start_layers(

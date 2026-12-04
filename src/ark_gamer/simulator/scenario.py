@@ -130,6 +130,8 @@ class SimSkill(SchemaModel):
     ally_heal_scale: float = Field(default=0.0, ge=0)
     silence_duration: float = Field(default=0.0, ge=0)
     bind_duration: float = Field(default=0.0, ge=0)
+    # ``bb.not_combat`` on a skill whose text says 战栗 at skill start.
+    tremble_duration: float = Field(default=0.0, ge=0)
     range_extend: int = Field(default=0, ge=0)
     splash_radius: float = Field(default=0.0, ge=0)
     splash_ratio: float = Field(default=1.0, ge=0)
@@ -160,6 +162,8 @@ class SimEnemySkill(SchemaModel):
     name: str = ""
     cooldown: float = Field(default=0.0, ge=0)
     init_cooldown: float = Field(default=0.0, ge=0)
+    # ``bb.delay``: cast wind-up before the skill itself resolves.
+    cast_delay: float = Field(default=0.0, ge=0)
     priority: int = 0
     sp_cost: int = Field(default=0, ge=0)
     initial_sp: int = Field(default=0, ge=0)
@@ -719,6 +723,13 @@ class SimEnemy(SchemaModel):
     charge: SimEnemyCharge | None = None
     projectile_boom_zone: SimEnemyDeathZone | None = None
     normal_hits: int = Field(default=1, ge=1)
+    # ``Passive.attack@max_target`` / ``Passive.attack@batch_max_target``:
+    # a normal attack can hit this many operators.  The batch cap spans every
+    # lane in the official mode; a scenario here is single-lane, so the runtime
+    # cap is ``min(normal_targets, normal_batch_max_target)``; 0 means the data
+    # supplied no separate batch cap.
+    normal_targets: int = Field(default=1, ge=1)
+    normal_batch_max_target: int = Field(default=0, ge=0)
     unblockable: bool = False
     untargetable: bool = False
     static_body: bool = False
