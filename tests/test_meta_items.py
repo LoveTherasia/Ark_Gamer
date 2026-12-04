@@ -84,6 +84,36 @@ ITEMS = {
         "tier": 1,
         "buffs": [{"key": "equip_use_deploy", "bb": {"count": 9}}],
     },
+    "i_special_first": {
+        "kind": "consume_on_equip",
+        "tier": 4,
+        "buffs": [
+            {
+                "key": "use_equip_spe_goods_first_bond",
+                "bb": {"option_count": 3, "select_count": 1},
+            }
+        ],
+    },
+    "i_special_equip": {
+        "kind": "consume_on_equip",
+        "tier": 4,
+        "buffs": [
+            {
+                "key": "use_equip_spe_goods_equip",
+                "bb": {"option_count": 3, "select_count": 1},
+            }
+        ],
+    },
+    "i_tier_gift": {
+        "kind": "consume_on_equip",
+        "tier": 5,
+        "buffs": [
+            {
+                "key": "equip_tier_recr_gift",
+                "bb": {"refresh_cnt": 2, "choice_cnt": 1},
+            }
+        ],
+    },
 }
 
 
@@ -293,3 +323,72 @@ def test_use_equip_deploy_raises_board_size() -> None:
     result = match.equip_item("p1", item.uid, operator)
     assert result["ok"] and result["consumed"]
     assert inventory.board_size == 9
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_special_first_bond_item_grants_first_bond_chess() -> None:
+    match = _match(10)
+    player = match.player("p1")
+    operator = match.recruit_operator("p1", "c1")
+    assert operator is not None
+    inventory = match._inventory(player)
+    before = len(inventory.all_chess())
+
+    item = _give(match, "i_special_first")
+    result = match.equip_item("p1", item.uid, operator)
+    assert result["ok"] and result["consumed"]
+    granted = [
+        piece
+        for piece in inventory.all_chess()
+        if "alpha" in (match.data.chess.get(piece.piece_id) or {}).get("bonds", [])
+    ]
+    assert len(inventory.all_chess()) == before + 1
+    assert len(granted) >= 2
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_special_equip_item_grants_shop_tier_equipment(monkeypatch) -> None:
+    match = _match(11)
+    player = match.player("p1")
+    operator = match.recruit_operator("p1", "c1")
+    assert operator is not None
+    inventory = match._inventory(player)
+    monkeypatch.setattr(match._shop_rng, "pick", lambda values: "i_coin")
+
+    item = _give(match, "i_special_equip")
+    result = match.equip_item("p1", item.uid, operator)
+    assert result["ok"] and result["consumed"]
+    assert any(piece.piece_id == "i_coin" for piece in inventory.all_items())
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_tier_recruit_gift_destroys_target_and_grants_same_tier(monkeypatch) -> None:
+    match = _match(12)
+    player = match.player("p1")
+    player.shop.level = 2
+    operator = match.recruit_operator("p1", "c3")
+    assert operator is not None
+    inventory = match._inventory(player)
+    monkeypatch.setattr(match.pool, "roll", lambda *args, **kwargs: "c3")
+
+    item = _give(match, "i_tier_gift")
+    result = match.equip_item("p1", item.uid, operator)
+    assert result["ok"] and result["consumed"]
+    assert inventory.find(operator) is None
+    assert any(piece.piece_id == "c3" for piece in inventory.all_chess())
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_act3_special_shop_items_match_executed_keys() -> None:
+    data = load_stronghold_data(ACT3_DATA)
+    first_bond = data.items["chess_item_4_01_e_a"]["buffs"][0]
+    assert first_bond["key"] == "use_equip_spe_goods_first_bond"
+    assert first_bond["bb"] == {"option_count": 3, "select_count": 1}
+
+    equip = data.items["chess_item_4_15_e_a"]["buffs"][0]
+    assert equip["key"] == "use_equip_spe_goods_equip"
+    assert equip["bb"] == {"option_count": 3, "select_count": 1}
+
+    tier_gift = data.items["chess_item_5_02_e_a"]["buffs"][0]
+    assert tier_gift["key"] == "equip_tier_recr_gift"
+    assert tier_gift["bb"] == {"refresh_cnt": 2, "choice_cnt": 1}

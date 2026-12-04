@@ -99,12 +99,148 @@ class EquipmentSystem:
                 player.item_round_coins = int(getattr(player, "item_round_coins", 0) or 0) + count
             elif key == "use_equip_take_shop":
                 self._take_shop_chess(player, inventory, max(1, int(bb.get("count") or 1)), rng)
+            elif key == "use_equip_spe_goods_first_bond":
+                self._special_first_bond(player, inventory, operator, bb, rng=rng, pool=pool)
+            elif key == "use_equip_spe_goods_equip":
+                self._special_equip(player, inventory, bb, rng=rng)
+            elif key == "equip_tier_recr_gift":
+                self._tier_recruit_gift(player, inventory, operator, bb, rng=rng, pool=pool)
             elif key == "equip_use_deploy":
                 limit = max(0, int(bb.get("count") or 0))
                 if limit:
                     inventory.board_size = max(inventory.board_size, limit)
             elif key == "equip_destory_first_bond_char":
                 self._grant_first_bond(player, inventory, operator, bb, rng=rng, pool=pool)
+
+    @staticmethod
+    def _special_shop_counts(bb: dict[str, Any]) -> tuple[int, int]:
+        """Return ``(options, picks)`` for the special-shop item handlers.
+
+        The 4-cost 寻呼模块/促销券 spell the option count as ``option_count``
+        plus ``select_count``, while 信标 uses ``refresh_cnt``/``choice_cnt``.
+        Both pairs mean the same thing: show N candidates and take K for free.
+        """
+
+        options = int(bb.get("option_count", bb.get("refresh_cnt", 0)) or 0)
+        picks = int(bb.get("select_count", bb.get("choice_cnt", 1)) or 1)
+        options = max(0, min(10, options))
+        picks = max(0, min(options, picks))
+        return options, picks
+
+    @staticmethod
+    def _shop_level(player: Any) -> int:
+        shop = getattr(player, "shop", None)
+        return max(1, int(getattr(shop, "level", 1) or 1))
+
+    def _special_first_bond(
+        self,
+        player: Any,
+        inventory: Inventory,
+        operator: Piece,
+        bb: dict[str, Any],
+        *,
+        rng: Rng | None,
+        pool: SharedPool | None,
+    ) -> None:
+        """``use_equip_spe_goods_first_bond``: free pick from first-bond chess."""
+
+        if rng is None or pool is None:
+            return
+        raw_chess = self.data.chess.get(operator.piece_id) or {}
+        bonds = [str(bond) for bond in raw_chess.get("bonds") or []]
+        if not bonds:
+            return
+        bond = bonds[0]
+        level = self._shop_level(player)
+        options, picks = self._special_shop_counts(bb)
+        if not options or not picks:
+            return
+
+        def matches(chess_id: str, _entry: dict[str, int]) -> bool:
+            row = self.data.chess.get(chess_id) or {}
+            return bond in (row.get("bonds") or []) and int(row.get("tier") or 1) <= level
+
+        candidates: list[str] = []
+        for _ in range(options):
+            chosen = pool.roll(rng, max_tier=level, filter_fn=matches)
+            if chosen is None:
+                break
+            if chosen not in candidates:
+                candidates.append(str(chosen))
+        for chess_id in candidates[:picks]:
+            self._grant_chess(inventory, pool, chess_id)
+
+    def _special_equip(
+        self,
+        player: Any,
+        inventory: Inventory,
+        bb: dict[str, Any],
+        *,
+        rng: Rng | None,
+    ) -> None:
+        """``use_equip_spe_goods_equip``: free pick from shop-tier items."""
+
+        if rng is None:
+            return
+        options, picks = self._special_shop_counts(bb)
+        if not options or not picks:
+            return
+        level = self._shop_level(player)
+        pool_ids = [
+            str(item_id)
+            for item_id, raw in self.data.items.items()
+            if isinstance(raw, dict)
+            and int(raw.get("tier") or 1) <= level
+            and not raw.get("shopExcluded")
+            and not raw.get("hideInShop")
+        ]
+        candidates: list[str] = []
+        for _ in range(options):
+            available = [item_id for item_id in pool_ids if item_id not in candidates]
+            if not available:
+                break
+            chosen = rng.pick(available)
+            if chosen is None:
+                break
+            candidates.append(str(chosen))
+        for item_id in candidates[:picks]:
+            inventory.add_item(item_id, allow_temp=True)
+
+    def _tier_recruit_gift(
+        self,
+        player: Any,
+        inventory: Inventory,
+        operator: Piece,
+        bb: dict[str, Any],
+        *,
+        rng: Rng | None,
+        pool: SharedPool | None,
+    ) -> None:
+        """``equip_tier_recr_gift``: destroy both pieces, pick a same-tier chess."""
+
+        if rng is None or pool is None:
+            return
+        raw_chess = self.data.chess.get(operator.piece_id) or {}
+        tier = max(1, min(6, int(raw_chess.get("tier") or 1)))
+        level = self._shop_level(player)
+        options, picks = self._special_shop_counts(bb)
+        candidates: list[str] = []
+        if tier <= level and options and picks:
+
+            def matches(chess_id: str, _entry: dict[str, int]) -> bool:
+                row = self.data.chess.get(chess_id) or {}
+                return int(row.get("tier") or 1) == tier
+
+            for _ in range(options):
+                chosen = pool.roll(rng, tier=tier, filter_fn=matches)
+                if chosen is None:
+                    break
+                if chosen not in candidates:
+                    candidates.append(str(chosen))
+        # The item is consumed by ``equip``; 信标 also destroys the target.
+        inventory.remove(operator.uid)
+        for chess_id in candidates[:picks]:
+            self._grant_chess(inventory, pool, chess_id)
 
     def _take_shop_chess(
         self,
