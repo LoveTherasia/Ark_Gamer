@@ -127,6 +127,8 @@
 - 条件/周期属性：遮天面包机周期溅射、开天汽水瓶加速自损、血珀流失、扎罗常驻减伤。
 - wave 模板：读取 `devices` / `branches` / `overrides`，`dslily_dstnta` 触手眩晕与昆图斯属性覆盖。
 - 地图装置：`blower` 气流、`waterPlatform` 部署位。
+- 敌人状态机：`stone` 石像/飞行形态、`enhance` 阶段切换、`triggerrage` 同族死亡触发。
+- 地图装置补全：`mireController` 叠层、`tideController` 深水、`coldWind` 寒冷、`turret` 炮台、`sandstorm` 沙暴。
 - 新增 `ark-gamer task` 持久化任务清单：`init/next/done/block/status --require-complete`，配合 `AGENTS.md` 作为多步骤工作的闭环。
 - 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
 
@@ -136,7 +138,7 @@
 - 技能/天赋矩阵 5/5 在容差内，3/5 伤害完全一致；总绝对伤害误差 1114.0。
 - 装备/盟约矩阵 7/7 在容差内，4/7 伤害完全一致；总绝对伤害误差 3460.4。
 - 敌人特殊技能首轮：`BornBugs` 召唤与枯朽之种自爆、`stuncombat` 第 N 次普攻眩晕、眩晕后补攻击修复、`CrossAttack`、`boomb`、远程停步、元素附着、`DeathEye`、`Cannon`、`PollutedRangedAtk` 已接入；整体攻击序列仍有差距。
-- 测试增至 569 项（安装上游数据后）。
+- 测试增至 580 项（安装上游数据后）。
 
 ## [0.3.1] - 2026-11-22
 

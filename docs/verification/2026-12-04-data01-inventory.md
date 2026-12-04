@@ -3,9 +3,9 @@
 ## 1. 当前基线
 
 ```text
-supported      484 键 / 3000 条
-partial        419 键 / 1740 条
-unsupported    397 键 / 750 条
+supported      475 键 / 2999 条
+partial        443 键 / 1771 条
+unsupported    371 键 / 700 条
 not_applicable   6 键 / 14 条
 ```
 
