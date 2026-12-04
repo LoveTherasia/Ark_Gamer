@@ -306,6 +306,11 @@ class _OperatorState:
     sp_cost_min: float = 0.0
     bond_dot_scale: float = 0.0
     bond_dot_duration: float = 0.0
+    # Iberia bond: every hit adds one slow stack (``max_stack_cnt`` cap) and
+    # refreshes ``speed_duration``; the shared slow fields drive movement.
+    bond_slow_cap: int = 0
+    bond_slow_duration: float = 0.0
+    bond_slow_move: float = 0.0
     first_damage_targets: set[int] = field(default_factory=set)
     stack_timer: float = 0.0
     stack_count: int = 0
@@ -467,6 +472,11 @@ class _EnemyState:
     fragile_scale: float = 0.0
     slow_until: float = -1.0
     slow_mult: float = 1.0
+    # Iberia bond slow stack accounting.  ``slow_mult`` / ``slow_until`` stay
+    # the single movement-debuff state; these two fields only cap and refresh
+    # the stack count that produces that multiplier.
+    slow_stacks: int = 0
+    slow_stack_until: float = -1.0
     cold_until: float = -1.0
     bind_until: float = -1.0
     levitate_until: float = -1.0
@@ -1435,6 +1445,8 @@ def _bb_with_layers(effect: SimEffect) -> dict[str, float]:
 
 
 _STATIC_ALIAS_PREFIXES = ("attack@", "skill@")
+# Battle-side blackboard prefix of the Iberia bond slow (data/bonds.json).
+_IBERIA_SLOW_PREFIX = "act3autochess_bond_eff_iberia[enemy][speed]"
 
 
 def _static_alias_key(key: str) -> str:
@@ -1512,6 +1524,9 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     sp_cost_min = 0.0
     bond_dot_scale = 0.0
     bond_dot_duration = 0.0
+    bond_slow_cap = 0
+    bond_slow_duration = 0.0
+    bond_slow_move = 0.0
 
     def _pct_or_flat(value: float) -> tuple[float, float]:
         if abs(value) > 5:
@@ -1697,6 +1712,16 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
                         max(0.0, float(bb.get("dot_duration", 10.0) or 10.0)),
                     )
                     applied = True
+            elif key == f"{_IBERIA_SLOW_PREFIX}.max_stack_cnt" and effect.kind == "bond":
+                bond_slow_cap = max(bond_slow_cap, max(0, int(value)))
+                applied = True
+            elif key == f"{_IBERIA_SLOW_PREFIX}.speed_duration" and effect.kind == "bond":
+                bond_slow_duration = max(bond_slow_duration, max(0.0, value))
+                applied = True
+            elif key == f"{_IBERIA_SLOW_PREFIX}.move_speed" and effect.kind == "bond":
+                if value < 0:
+                    bond_slow_move = min(bond_slow_move, value)
+                applied = True
             elif key == "hp_recovery_per_sec":
                 hp_regen += max(0.0, value)
                 applied = True
@@ -1875,6 +1900,9 @@ def _apply_static_effects(state: _OperatorState, effects: list[SimEffect]) -> No
     state.sp_cost_min = max(state.sp_cost_min, sp_cost_min)
     state.bond_dot_scale = max(state.bond_dot_scale, bond_dot_scale)
     state.bond_dot_duration = max(state.bond_dot_duration, bond_dot_duration)
+    state.bond_slow_cap = max(state.bond_slow_cap, bond_slow_cap)
+    state.bond_slow_duration = max(state.bond_slow_duration, bond_slow_duration)
+    state.bond_slow_move = min(state.bond_slow_move, bond_slow_move)
     _sync_cell_stats(state)
 
 
@@ -2414,6 +2442,35 @@ def _apply_slow(
     state.slow_until = max(state.slow_until, time_s + duration)
 
 
+def _apply_bond_slow(
+    target: _EnemyState,
+    time_s: float,
+    duration: float,
+    move_per_stack: float,
+    cap: int,
+) -> None:
+    """Add one Iberia bond slow stack, capped by ``max_stack_cnt``.
+
+    The stack count feeds ``slow_mult`` and the shared ``_apply_slow`` state, so
+    the bond never creates a second movement-debuff system.  Each hit also
+    refreshes the debuff for ``speed_duration`` seconds; stacks restart from
+    zero after the bond's own window lapses.
+    """
+
+    if duration <= 0 or cap <= 0 or move_per_stack >= 0:
+        return
+    if time_s + 1e-9 >= target.slow_stack_until:
+        target.slow_stacks = 0
+    target.slow_stacks = min(cap, target.slow_stacks + 1)
+    target.slow_stack_until = max(target.slow_stack_until, time_s + duration)
+    _apply_slow(
+        target,
+        time_s,
+        duration,
+        max(0.0, 1.0 + move_per_stack * target.slow_stacks),
+    )
+
+
 def _active_kit(state: _OperatorState, time_s: float) -> SkillKit | None:
     if state.skill_kit is not None and _skill_is_active(state, time_s):
         return state.skill_kit
@@ -2740,11 +2797,20 @@ def _apply_post_damage_effects(
     rng: random.Random,
     events: set[str],
 ) -> None:
-    """Shared on-hit equipment and bond-DoT hook for every operator damage path."""
+    """Shared on-hit equipment, bond-slow and bond-DoT hook for operator damage."""
 
     if applied <= 0 or source is None or target.hp <= 1e-9:
         return
     _apply_equipment_on_hit(source, target, time_s, rng, events)
+    if source.bond_slow_move < 0 and source.bond_slow_duration > 0:
+        _apply_bond_slow(
+            target,
+            time_s,
+            source.bond_slow_duration,
+            source.bond_slow_move,
+            source.bond_slow_cap,
+        )
+        events.add("bond:iberia:slow")
     if source.bond_dot_scale > 0 and source.bond_dot_duration > 0:
         if target.dot_source is source and target.dot_until > time_s + 1e-9:
             target.bond_dot_stacks = min(10, target.bond_dot_stacks + 1)

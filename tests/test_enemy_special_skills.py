@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import random
 from itertools import pairwise
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import (
     DeterministicBattleSimulator,
     _apply_enemy_buff,
+    _apply_post_damage_effects,
     _apply_status,
     _current_interval,
     _enemy_defense,
@@ -18,6 +20,7 @@ from ark_gamer.simulator.deterministic import (
     _make_operator_state,
 )
 from ark_gamer.simulator.effects import (
+    bond_effect,
     enemy_aura_effect,
     enemy_conditional_stats,
     enemy_death_effects,
@@ -2292,3 +2295,48 @@ def test_enhance_death_stack_boosts_living_survivor() -> None:
     assert state.enhance_stacks == 1
     assert state.enhance_atk_pct == pytest.approx(0.1)
     assert state.enhance_aspd == pytest.approx(5.0)
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_iberia_bond_hit_caps_slow_stacks_and_refreshes_duration() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(VERSION_DATA)
+    effect = bond_effect(data.bonds["iberiaShip"], layers=0.0, active=True, count=6)
+    assert effect is not None
+
+    operator = _operator_at("iberia", hp=5000, atk=100, col=8)
+    operator.bonds = [effect]
+    source = _make_operator_state(operator)
+    assert source.bond_slow_cap == 20
+    assert source.bond_slow_duration == pytest.approx(10.0)
+    assert source.bond_slow_move == pytest.approx(-0.04)
+
+    target = _make_enemy_state(_enemy("slow-target"), 0.0)
+    rng = random.Random(7)
+    events: set[str] = set()
+
+    _apply_post_damage_effects(source, target, 1.0, 0.0, rng, events)
+    assert target.slow_stacks == 1
+    assert target.slow_mult == pytest.approx(0.96)
+    assert target.slow_until == pytest.approx(10.0)
+
+    # A later hit stacks and refreshes the 10 s window from that hit.
+    _apply_post_damage_effects(source, target, 1.0, 5.0, rng, events)
+    assert target.slow_stacks == 2
+    assert target.slow_mult == pytest.approx(0.92)
+    assert target.slow_until == pytest.approx(15.0)
+
+    for index in range(3, 30):
+        _apply_post_damage_effects(source, target, 1.0, 5.0 + index * 0.1, rng, events)
+    # ``max_stack_cnt`` caps at 20 stacks, so movement can never drop below
+    # 1 - 0.04 * 20 even after dozens of hits.
+    assert target.slow_stacks == 20
+    assert target.slow_mult == pytest.approx(0.2)
+    assert "bond:iberia:slow" in events
+
+    # After the bond's own duration lapses, the next hit restarts at one stack.
+    _apply_post_damage_effects(source, target, 1.0, 30.0, rng, events)
+    assert target.slow_stacks == 1
+    assert target.slow_mult == pytest.approx(0.96)
+    assert target.slow_until == pytest.approx(40.0)

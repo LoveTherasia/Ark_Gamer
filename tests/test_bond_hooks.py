@@ -205,3 +205,28 @@ def test_lethania_attack_threshold_and_big_probability_projections() -> None:
     assert hooks.lethania_big_prob(0) == pytest.approx(0.3)
     assert hooks.lethania_big_prob(100) == pytest.approx(0.4)
     assert hooks.lethania_big_prob(10_000) == pytest.approx(1.0)
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_iberia_and_lethania_battle_key_coverage() -> None:
+    from ark_gamer.simulator.effect_coverage import effect_coverage
+
+    report = effect_coverage(ACT3_DATA)
+    statuses = {row["key"]: row["status"] for row in report["keys"]}
+
+    # Iberia slow execution points: stack cap, refresh duration and delta.
+    iberia = "act3autochess_bond_eff_iberia[enemy][speed]"
+    assert statuses[f"{iberia}.max_stack_cnt"] == "supported"
+    assert statuses[f"{iberia}.speed_duration"] == "supported"
+    assert statuses[f"{iberia}.move_speed"] == "supported"
+
+    # Prefixed duplicates inherit the unprefixed execution paths.
+    lethania = "act3autochess_bond_eff_lethania[enemy]"
+    assert statuses[f"{lethania}.atk_base"] == "supported"
+    assert statuses[f"{lethania}.power_bond_char_cnt"] == "supported"
+    assert statuses[f"{lethania}.atk_per_stack"] == "supported"
+
+    # No ally summon probability roll exists, so the big-summon keys stay honest.
+    assert statuses[f"{lethania}.big_prob_base"] == "unsupported"
+    assert statuses[f"{lethania}.big_prob_max"] == "unsupported"
+    assert statuses[f"{lethania}.big_prob_per_stack"] == "unsupported"

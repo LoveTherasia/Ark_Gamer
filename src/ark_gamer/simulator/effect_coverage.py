@@ -400,6 +400,19 @@ _REFRACTING_OTHER_EXECUTED_KEYS = frozenset(
     }
 )
 
+# Iberia bond slow keys executed by ``deterministic._apply_bond_slow`` on every
+# member hit: ``max_stack_cnt`` caps the stacks, ``speed_duration`` refreshes
+# them and ``move_speed`` is the per-stack multiplier delta.  Lethania's
+# ``big_prob_*`` summons are intentionally absent: the engine has no ally
+# summon probability roll, so those keys stay unsupported.
+_IBERIA_SLOW_EXECUTED_KEYS = frozenset(
+    {
+        "act3autochess_bond_eff_iberia[enemy][speed].max_stack_cnt",
+        "act3autochess_bond_eff_iberia[enemy][speed].speed_duration",
+        "act3autochess_bond_eff_iberia[enemy][speed].move_speed",
+    }
+)
+
 # Keys that deliberately stay partial/unsupported because the engine has no
 # execution path for their state yet:
 #   Passive.atk / .def / .attack_speed / .max_stack_cnt — 家族灭迹人 only
@@ -420,6 +433,12 @@ _KEY_ALIASES = {
     # The enemy record spells the periodic self-damage tick with a namespace;
     # item records use the same semantics through ``equipment_effect``.
     "periodic_damage.damage": "self_damage_per_sec",
+    # Lethania repeats its enemy-side battle parameters under the bond-effect
+    # prefix.  The engine executes the unprefixed ``atk_base`` through
+    # ``deterministic._bb_with_layers`` and ``power_bond_char_cnt`` through
+    # ``effects.bond_effect``; the prefixed copies are the same fields.
+    "act3autochess_bond_eff_lethania[enemy].atk_base": "atk_base",
+    "act3autochess_bond_eff_lethania[enemy].power_bond_char_cnt": "power_bond_char_cnt",
 }
 
 
@@ -703,10 +722,15 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
             if isinstance(buff, dict) and str(buff.get("key") or "") in SUPPORTED_BOND_BUFF_KEYS:
                 implemented.update(key for key, _ in _numeric_entries(buff.get("bb")))
         for key, value in _numeric_entries(bond.get("bb")):
-            if key in implemented and key not in UNUSED_BOND_KEYS:
+            # Resolve data aliases before the bond-specific branches so a
+            # prefixed duplicate inherits the support of the executed key.
+            lookup_key = _KEY_ALIASES.get(key, key)
+            if key in _IBERIA_SLOW_EXECUTED_KEYS or (
+                lookup_key in implemented and lookup_key not in UNUSED_BOND_KEYS
+            ):
                 status: CoverageStatus | None = "supported"
             elif (
-                key
+                lookup_key
                 in {
                     "atk_normal_equip",
                     "atk_golden_equip",
@@ -722,11 +746,11 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                     "temp_bond_stack_cnt",
                     "temp_bond_stack_cnt[power]",
                 }
-                or key.startswith("BondBuff.")
-                or key.startswith("act3autochess_bond_eff_sargon_power[")
+                or lookup_key.startswith("BondBuff.")
+                or lookup_key.startswith("act3autochess_bond_eff_sargon_power[")
             ):
                 status = "supported"
-            elif key in {
+            elif lookup_key in {
                 "power_bond_char_cnt",
                 "power_bond_stack_cnt",
                 "layer",
@@ -734,7 +758,7 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 # Threshold/layer inputs: the engine reads them to gate tier/layer
                 # effects.  The downstream effect keys stay tracked separately.
                 status = "supported"
-            elif key in SUPPORTED_BOND_LAYER_KEYS:
+            elif lookup_key in SUPPORTED_BOND_LAYER_KEYS:
                 # Consumed by ursus_bond_spec / doc_bond_spec / _bb_with_layers.
                 status = "supported"
             else:
