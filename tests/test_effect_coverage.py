@@ -299,7 +299,8 @@ def test_enemy_gated_namespaces_are_not_reported_as_supported(tmp_path: Path) ->
     # ``enemy_conditional_stats`` consumes these namespaced keys directly.
     assert keys["def_reduce.def"]["status"] == "supported"
     assert keys["def_reduce.magic_resistance"]["status"] == "supported"
-    assert keys["atkup.atk"]["status"] == "supported"
+    # The synthetic record has no HP gate, so bare ``atkup.atk`` stays partial.
+    assert keys["atkup.atk"]["status"] == "partial"
 
 
 def test_presentation_and_duplicate_fields_are_triaged_explicitly(tmp_path: Path) -> None:
@@ -525,7 +526,6 @@ def test_act3_mode_forms_and_scaling_alias_statuses() -> None:
     assert keys["attack@aoe_atk_scale"]["status"] == "supported"
     assert keys["atk_base"]["status"] == "partial"
     for key in (
-        "atkup.atk",
         "Atkup.atk",
         "AtkUp.atk",
         "atkup.hp_ratio",
@@ -534,9 +534,28 @@ def test_act3_mode_forms_and_scaling_alias_statuses() -> None:
         "def_reduce.max_stack_cnt",
     ):
         assert keys[key]["status"] == "supported", key
+    # Bare ``atkup.atk`` is mixed: the stacking kit never resolves the HP gate.
+    assert keys["atkup.atk"]["status"] == "partial"
     # Unread variants stay outside the executed whitelist.
     assert keys["atkup.atk_scale"]["status"] == "partial"
     assert keys["def_reduce.change1_stack_cnt"]["status"] == "partial"
+
+
+def test_atkup_atk_promotes_only_when_the_hp_gate_resolves() -> None:
+    from ark_gamer.simulator.effect_coverage import _enemy_runtime_override
+
+    gated = {
+        "stats": {"maxHp": 100},
+        "talents": {"bb": {"atkup.atk": 0.5, "atkup.hp_ratio": 0.5}},
+    }
+    stacking = {
+        "stats": {"maxHp": 100},
+        "talents": {
+            "bb": {"atkup.atk": 0.07, "atkup.attack_speed": 5, "atkup.max_stack_cnt": 28}
+        },
+    }
+    assert _enemy_runtime_override(gated, "atkup.atk") == "supported"
+    assert _enemy_runtime_override(stacking, "atkup.atk") is None
 
 
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")

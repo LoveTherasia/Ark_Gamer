@@ -5,10 +5,10 @@
 ## 汇总
 
 ```text
-keys: 726
-entries: 2312
+keys: 727
+entries: 2315
 unsupported: 355
-partial: 371
+partial: 372
 work packages: 14
 ```
 
@@ -29,7 +29,7 @@ work packages: 14
 | `WP11_animation_display` | 19 | 32 | unsupported=16, partial=3 | specific_operator_kit=4, implementable_generic=10, specific_enemy_kit=5 | `skill_max_trigger_time`, `max_trigger_cnt`, `attack_trigger_cnt`, `born_hp_ratio`, `interval_projectile_trigger` |
 | `WP12_enemy_ai_long_tail` | 14 | 18 | unsupported=7, partial=7 | specific_operator_kit=2, implementable_generic=9, specific_enemy_kit=3 | `attack_speed_enemy`, `attack_speed_enemy_extra`, `enemy_dmech_charge[sp_reduce].sp`, `yu_t_1[enemy].interval`, `AtkUp.enemy_blkswb_t_1.atk` |
 | `WP13_operator_kits` | 345 | 943 | partial=162, unsupported=183 | context_specific=1, implementable_generic=126, specific_operator_kit=218 | `cost`, `sluggish`, `talent_scale`, `attack@sluggish`, `attack@cnt` |
-| `WP14_generic_long_tail` | 200 | 261 | partial=127, unsupported=73 | implementable_generic=125, specific_enemy_kit=75 | `1.hp_ratio`, `batch_max_target`, `1.dynamic`, `1.interval`, `1.regenerate_duration` |
+| `WP14_generic_long_tail` | 201 | 264 | partial=128, unsupported=73 | implementable_generic=125, specific_enemy_kit=76 | `1.hp_ratio`, `batch_max_target`, `1.dynamic`, `1.interval`, `1.regenerate_duration` |
 
 ## 说明
 

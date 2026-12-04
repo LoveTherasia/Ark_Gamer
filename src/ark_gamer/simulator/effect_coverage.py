@@ -351,8 +351,9 @@ _ENEMY_GATED_EXECUTED = frozenset(
         "Passive.attack@batch_max_target",
         # ``enemy_conditional_stats`` reads the HP-gated ATK pair and the
         # per-hit DEF/RES decay family; these keys were previously blocked by
-        # their namespace prefix.
-        "atkup.atk",
+        # their namespace prefix.  Bare ``atkup.atk`` is record-dependent
+        # (stacking kits such as enemy_2005_axetro never resolve the HP gate),
+        # so it is promoted through ``_enemy_runtime_override`` instead.
         "Atkup.atk",
         "AtkUp.atk",
         "atkup.hp_ratio",
@@ -627,6 +628,13 @@ def _enemy_runtime_override(enemy: dict[str, Any], key: str) -> CoverageStatus |
             targets, _ = enemy_normal_target_caps(enemy)
             return "supported" if targets > 1 else None
         return None
+
+    # Bare ``atkup.atk`` only executes when ``enemy_conditional_stats`` can
+    # resolve an HP gate.  Stacking kits (``atkup.attack_speed`` +
+    # ``atkup.max_stack_cnt`` without ``atkup.hp_ratio``) keep it partial.
+    if key == "atkup.atk":
+        conditional = enemy_conditional_stats(enemy)
+        return "supported" if float(conditional.get("low_hp_atk_pct", 0.0) or 0) > 0 else None
 
     talents = enemy.get("talents") or {}
     if not isinstance(talents, dict):

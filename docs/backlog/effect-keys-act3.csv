@@ -409,6 +409,7 @@ partial,1.interval,3,enemy.talent
 partial,Driver.sp,3,enemy.talent
 partial,SelfFear.speed_duration,3,enemy.talent
 partial,atk_scale_base,3,bond;chess.talent
+partial,atkup.atk,3,enemy.talent
 partial,aura.range_radius,3,enemy.talent
 partial,magic_resist_penetrate,3,item
 partial,unbalanced_bleed.interval,3,enemy.talent

@@ -1,15 +1,15 @@
 {
   "generated_from": ".external\\coverage.json",
   "summary": {
-    "keys": 726,
-    "entries": 2312,
+    "keys": 727,
+    "entries": 2315,
     "unsupported_keys": 355,
-    "partial_keys": 371,
+    "partial_keys": 372,
     "work_packages": 14,
     "actionability": {
       "implementable_generic": 338,
       "context_specific": 2,
-      "specific_enemy_kit": 147,
+      "specific_enemy_kit": 148,
       "specific_operator_kit": 234,
       "specific_state_machine": 5
     }
@@ -407,19 +407,19 @@
     },
     {
       "id": "WP14_generic_long_tail",
-      "keys": 200,
-      "entries": 261,
+      "keys": 201,
+      "entries": 264,
       "status": {
-        "partial": 127,
+        "partial": 128,
         "unsupported": 73
       },
       "actionability": {
         "implementable_generic": 125,
-        "specific_enemy_kit": 75
+        "specific_enemy_kit": 76
       },
       "domains": {
         "other": 136,
-        "damage": 64
+        "damage": 65
       },
       "examples": [
         "1.hp_ratio",
@@ -429,9 +429,9 @@
         "1.regenerate_duration",
         "Driver.sp",
         "SelfFear.speed_duration",
+        "atkup.atk",
         "hit_interval",
-        "unbalanced_bleed.interval",
-        "0.cnt"
+        "unbalanced_bleed.interval"
       ],
       "owner_paths": [
         "src/ark_gamer/simulator/"
@@ -1874,6 +1874,22 @@
       "domain": "damage",
       "work_package": "WP13_operator_kits",
       "actionability": "specific_operator_kit",
+      "generic": false,
+      "owner_paths": [
+        "src/ark_gamer/simulator/"
+      ]
+    },
+    {
+      "id": "DATA01-K0197",
+      "key": "atkup.atk",
+      "status": "partial",
+      "entries": 3,
+      "sources": [
+        "enemy.talent"
+      ],
+      "domain": "damage",
+      "work_package": "WP14_generic_long_tail",
+      "actionability": "specific_enemy_kit",
       "generic": false,
       "owner_paths": [
         "src/ark_gamer/simulator/"
