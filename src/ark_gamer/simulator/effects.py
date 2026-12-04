@@ -1584,6 +1584,9 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
         summon_key = bb_str.get("enemy_key") or bb_str.get("summon_enemy_key")
         if not isinstance(summon_key, str):
             summon_key = None
+        branch_id = bb_str.get("branch_id")
+        if not isinstance(branch_id, str):
+            branch_id = ""
         atk_scale = float(bb.get("atk_scale") or bb.get("damage_scale") or 1.0)
         prefab = str(raw.get("prefabKey") or raw.get("skillId") or "")
         prefixed_duration = _prefixed_cd_field(bb, "duration")
@@ -1712,6 +1715,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                     else max(1, int(bb.get("count") or bb.get("cnt") or 1))
                 ),
                 summon_offset_bound=summon_offset_bound,
+                summon_branch=branch_id,
                 element=element,
                 zone=zone,
                 applies_to=applies_to,

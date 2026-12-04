@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
@@ -44,7 +45,14 @@ from .effects import (
 )
 from .enemy_generator import Bounty, build_generated_wave, setup_match_waves
 from .professions import profile_for_traits
-from .scenario import SimDevice, SimEnemy, SimOperator, SimScenario, SimTokenPlacement
+from .scenario import (
+    SimDevice,
+    SimEnemy,
+    SimEnemySkill,
+    SimOperator,
+    SimScenario,
+    SimTokenPlacement,
+)
 from .token_spawns import build_start_tokens, build_token_spawns
 
 
@@ -277,6 +285,91 @@ def _stage_devices(stage: dict | None) -> list[SimDevice]:
     return devices
 
 
+def _merge_enemy_override(
+    raw: dict[str, Any],
+    override: Any,
+) -> dict[str, Any]:
+    """Apply one ``waves.json`` enemy override on top of the base record."""
+
+    if not isinstance(override, dict) or not override:
+        return raw
+    merged = copy.deepcopy(raw)
+    for key, value in override.items():
+        target = merged.get(key)
+        if key in {"stats", "talents"} and isinstance(value, dict) and isinstance(target, dict):
+            updated = dict(target)
+            for sub_key, sub_value in value.items():
+                if sub_key == "bb" and isinstance(sub_value, dict):
+                    bb = dict(updated.get("bb") or {})
+                    bb.update(sub_value)
+                    updated["bb"] = bb
+                else:
+                    updated[sub_key] = copy.deepcopy(sub_value)
+            merged[key] = updated
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
+
+def _branch_device_positions(wave: dict[str, Any]) -> dict[str, list[GridPosition]]:
+    """Resolve branch ids to the positions of the devices they activate.
+
+    ``waves.json`` lists devices with a stable ``alias`` and branches whose
+    spawn keys reference that alias with ``action: ACTIVATE_PREDEFINED``.  The
+    simulator has no full device system, but the positions are enough to place
+    the branch's trap effect (dslily's 1-tile / 5 s stun tentacles).
+    """
+
+    positions: dict[str, GridPosition] = {}
+    for raw in wave.get("devices") or []:
+        if not isinstance(raw, dict):
+            continue
+        point = raw.get("pos")
+        if not isinstance(point, list) or len(point) < 2:
+            continue
+        position = GridPosition(row=int(point[0]), col=int(point[1]))
+        alias = str(raw.get("alias") or "")
+        if alias:
+            positions[alias] = position
+        key = str(raw.get("key") or "")
+        if key and key not in positions:
+            positions[key] = position
+    result: dict[str, list[GridPosition]] = {}
+    branches = wave.get("branches") or {}
+    if not isinstance(branches, dict):
+        return result
+    for branch_id, groups in branches.items():
+        if not isinstance(groups, list):
+            continue
+        resolved: list[GridPosition] = []
+        for group in groups:
+            if not isinstance(group, list):
+                continue
+            for spawn in group:
+                if not isinstance(spawn, dict):
+                    continue
+                position = positions.get(str(spawn.get("key") or ""))
+                if position is not None and position not in resolved:
+                    resolved.append(position)
+        if resolved:
+            result[str(branch_id)] = resolved
+    return result
+
+
+def _enemy_skills_for(
+    raw: dict[str, Any],
+    branch_positions: dict[str, list[GridPosition]],
+) -> list[SimEnemySkill]:
+    skills = enemy_skills(raw)
+    for skill in skills:
+        if not skill.summon_branch:
+            continue
+        positions = branch_positions.get(skill.summon_branch)
+        if positions:
+            skill.summon_positions = list(positions)
+    return skills
+
+
 def build_wave_scenario(
     data_dir: str | Path | None = None,
     wave_id: str = "",
@@ -322,6 +415,10 @@ def build_wave_scenario(
         raise DataValidationError(f"wave {wave_id} has no usable routes")
     scale = _scale(data, resolved_mode, round_number)
     move_multiplier = float(wave.get("moveMultiplier") or 1)
+    overrides = wave.get("overrides") or {}
+    if not isinstance(overrides, dict):
+        overrides = {}
+    branch_positions = _branch_device_positions(wave)
 
     if generated is not None:
         spawn_rows = [
@@ -352,11 +449,23 @@ def build_wave_scenario(
         if route_index < 0 or route_index >= len(paths):
             continue
         path = paths[route_index]
+        raw_base = data.enemies.get(key)
+        if not isinstance(raw_base, dict):
+            continue
         if len(path) < 2:
-            continue
-        raw = data.enemies.get(key)
-        if not isinstance(raw, dict):
-            continue
+            # Stationary bosses (start == end) are valid level data.  Keep the
+            # static-body record so its skills still run; the movement pass
+            # skips it because ``static_body`` is set.
+            route = routes[route_index] if route_index < len(routes) else None
+            start = route.get("start") if isinstance(route, dict) else None
+            if not isinstance(start, list) or not bool(raw_base.get("staticBody")):
+                continue
+            row, col = int(start[0]), int(start[1])
+            path = [
+                GridPosition(row=row, col=col),
+                GridPosition(row=row, col=col + 1),
+            ]
+        raw = _merge_enemy_override(raw_base, overrides.get(key))
         stats = raw.get("stats") or {}
         flying = bool(raw.get("isFlyEnemy")) or str(stats.get("motion")) == "FLY"
         immunity_names = _immunity_names(raw, stats)
@@ -421,7 +530,7 @@ def build_wave_scenario(
                 count=count,
                 leak_damage=max(0, int(stats.get("lpr") or 1)),
                 path=path,
-                skills=enemy_skills(raw),
+                skills=_enemy_skills_for(raw, branch_positions),
                 talents=enemy_talent_effects(raw),
                 **enemy_conditional_stats(raw),
                 aura=enemy_aura_effect(raw),
@@ -450,9 +559,10 @@ def build_wave_scenario(
         for key in pending:
             if key in catalog or any(enemy.enemy_id == key for enemy in enemies):
                 continue
-            raw = data.enemies.get(key)
-            if not isinstance(raw, dict):
+            raw_base = data.enemies.get(key)
+            if not isinstance(raw_base, dict):
                 continue
+            raw = _merge_enemy_override(raw_base, overrides.get(key))
             stats = raw.get("stats") or {}
             attack = float(stats.get("atk") or 0) * scale["atk"]
             enemy_hp = float(stats.get("maxHp") or 1) * scale["hp"]
@@ -499,7 +609,7 @@ def build_wave_scenario(
                 apply_way=str(raw.get("applyWay") or "MELEE").upper(),
                 damage_type=str(stats.get("dmgType") or "phys"),
                 path=paths[0],
-                skills=enemy_skills(raw),
+                skills=_enemy_skills_for(raw, branch_positions),
                 talents=enemy_talent_effects(raw),
                 **enemy_conditional_stats(raw),
                 aura=enemy_aura_effect(raw),
@@ -703,6 +813,17 @@ def build_wave_scenario(
             ranged_deployable.append(key)
         if device.role == "mound" and key not in melee_deployable:
             melee_deployable.append(key)
+    devices = _stage_devices(stage)
+    seen_devices = {
+        (device.alias or device.device_id, device.position.row, device.position.col)
+        for device in devices
+    }
+    for device in _stage_devices(wave):
+        identity = (device.alias or device.device_id, device.position.row, device.position.col)
+        if identity in seen_devices:
+            continue
+        seen_devices.add(identity)
+        devices.append(device)
     return SimScenario(
         scenario_id=f"{wave_id}-{resolved_mode}-r{round_number}{seed_id}",
         owner_player_id=owner_player_id,
@@ -715,7 +836,7 @@ def build_wave_scenario(
         sargon_bond=sargon_spec,
         ursus_bond=ursus_spec,
         doc_bond=doc_spec,
-        devices=_stage_devices(stage),
+        devices=devices,
         terrain=terrain,
         melee_deployable_tiles=melee_deployable,
         ranged_deployable_tiles=ranged_deployable,

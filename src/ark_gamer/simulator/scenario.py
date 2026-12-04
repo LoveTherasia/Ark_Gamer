@@ -195,6 +195,13 @@ class SimEnemySkill(SchemaModel):
     # ``offset_bound`` on SummonToken / SommonSquad / Spawn: spread the
     # children over the caster tile and its four cardinal neighbours.
     summon_offset_bound: float = Field(default=0.0, ge=0)
+    # ``bbStr.branch_id``: a wave-level branch whose predefined devices are
+    # activated by the skill (currently dslily_dstnta tentacles).
+    summon_branch: str = ""
+    # Concrete device positions resolved from ``waves.json`` branches/devices.
+    summon_positions: list[GridPosition] = Field(default_factory=list)
+    summon_radius: float = Field(default=1.0, ge=0)
+    summon_stun: float = Field(default=5.0, ge=0)
     damage_type: str | None = None
     element: str = ""
     element_damage: float = Field(default=0.0, ge=0)

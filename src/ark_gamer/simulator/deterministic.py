@@ -5863,13 +5863,38 @@ class DeterministicBattleSimulator:
                 return False
             for index, skill in enumerate(enemy.spec.skills):
                 prefab = skill.prefab_key
-                if prefab not in OPERATOR_DEBUFF_SKILLS and prefab not in ENEMY_ZONE_SKILLS:
+                is_trap = prefab.startswith("SummonTentac") and bool(skill.summon_positions)
+                if (
+                    not is_trap
+                    and prefab not in OPERATOR_DEBUFF_SKILLS
+                    and prefab not in ENEMY_ZONE_SKILLS
+                ):
                     continue
                 if time_s + 1e-9 < enemy.skill_next[index]:
                     continue
                 if skill.sp_cost > 0 and enemy.skill_sp[index] <= skill.sp_cost:
                     continue
-                if prefab in ENEMY_ZONE_SKILLS:
+                if is_trap:
+                    applied = False
+                    for position in skill.summon_positions:
+                        for operator in list(operators):
+                            if operator.hp <= 0:
+                                continue
+                            if math.hypot(
+                                operator.spec.position.row - position.row,
+                                operator.spec.position.col - position.col,
+                            ) <= skill.summon_radius + 1e-9 and _apply_status_record(
+                                operator,
+                                "stun",
+                                skill.summon_stun,
+                                time_s,
+                                source=enemy,
+                            ):
+                                applied = True
+                                combat_events.add("status:stun")
+                    if applied:
+                        combat_events.add(f"enemy-skill:{prefab}:stun")
+                elif prefab in ENEMY_ZONE_SKILLS:
                     applied = spawn_skill_zone(enemy, skill, time_s)
                 else:
                     applied = apply_operator_debuff_skill(enemy, skill, time_s)
@@ -5892,6 +5917,9 @@ class DeterministicBattleSimulator:
         ) -> tuple[int, SimEnemySkill] | None:
             best: tuple[tuple[int, int], int, SimEnemySkill] | None = None
             for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key.startswith("SummonTentac"):
+                    # Wave-branch trap; scheduled by ``schedule_operator_debuff``.
+                    continue
                 if skill.prefab_key in {
                     "CrossAttack",
                     "boomb",
