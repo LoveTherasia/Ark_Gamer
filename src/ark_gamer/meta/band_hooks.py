@@ -281,6 +281,27 @@ class BandHooks:
                 return max(1, _int(bb.get("count"), 1)), max(0, _int(bb.get("value"), 0))
         return 0, 0
 
+    def shop_up_bond_refresh(self, shop_level: int) -> tuple[str, int] | None:
+        """佩佩's special refresh after levelling to a listed shop level.
+
+        Returns ``(bond, count)`` — the next manual refresh presents at least
+        ``count`` chess of ``bond`` — or ``None`` when the level is not listed.
+        """
+
+        for bb in self._buffs("shop_up_bond_refresh_once"):
+            levels = {
+                _int(value, -1)
+                for value in str(bb.get("lvlist") or "").replace(" ", "").split(",")
+                if value
+            }
+            if shop_level not in levels:
+                continue
+            bond = str(bb.get("bond") or "")
+            if not bond:
+                continue
+            return bond, max(1, _int(bb.get("count"), 1))
+        return None
+
     # ------------------------------------------------------------------ layers
     def round_start_layers(
         self,

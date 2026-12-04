@@ -8,15 +8,23 @@ import pytest
 from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import (
     DeterministicBattleSimulator,
+    _apply_enemy_buff,
     _apply_status,
+    _enemy_skill_targets,
     _enemy_target,
     _make_enemy_state,
     _make_operator_state,
 )
-from ark_gamer.simulator.effects import enemy_skills
+from ark_gamer.simulator.effects import enemy_normal_element, enemy_skills
 from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.kits import OnHitStatus
-from ark_gamer.simulator.scenario import SimEnemy, SimOperator, SimScenario
+from ark_gamer.simulator.scenario import (
+    SimEnemy,
+    SimEnemyDeathZone,
+    SimEnemySkill,
+    SimOperator,
+    SimScenario,
+)
 
 DATA = Path(__file__).resolve().parents[1] / ".external" / "Stronghold-Protocol" / "data"
 
@@ -42,6 +50,23 @@ def _operator() -> SimOperator:
             GridPosition(row=9, col=10),
         ],
     )
+
+
+def _operator_at(
+    operator_id: str,
+    *,
+    hp: float = 5000,
+    col: int = 8,
+    aggro_seq: int = 0,
+) -> SimOperator:
+    operator = _operator()
+    operator.operator_id = operator_id
+    operator.name = operator_id
+    operator.hp = hp
+    operator.position = GridPosition(row=9, col=col)
+    operator.aggro_seq = aggro_seq
+    operator.block = 0
+    return operator
 
 
 def _enemy(key: str, *, name: str = "") -> SimEnemy:
@@ -546,6 +571,208 @@ def test_power_attack_attaches_erosion() -> None:
     assert "element:erosion" in result.applied_effects
 
 
+def _multi_target_enemy(*, max_targets: int, batch_max_target: int = 0) -> SimEnemy:
+    from ark_gamer.simulator.scenario import SimEnemySkill
+
+    enemy = _enemy("enemy_multi_target", name="多目标测试")
+    enemy.speed = 0.0
+    enemy.attack_interval = 1.0
+    enemy.range_radius = 3.0
+    enemy.apply_way = "RANGED"
+    enemy.damage_type = "phys"
+    enemy.skills = [
+        SimEnemySkill(
+            skill_id="attackTwoTarget",
+            prefab_key="attackTwoTarget",
+            max_targets=max_targets,
+            batch_max_target=batch_max_target,
+            damage=100.0,
+        )
+    ]
+    return enemy
+
+
+def _stats_by_id(result) -> dict[str, float]:
+    return {item.unit_id: item.damage_taken for item in result.unit_stats}
+
+
+def test_enemy_skill_parser_reads_batch_max_target() -> None:
+    skills = enemy_skills(
+        {
+            "skills": [
+                {
+                    "prefabKey": "Net",
+                    "bb": {"max_target": 2, "batch_max_target": 4},
+                }
+            ]
+        }
+    )
+    assert skills[0].max_targets == 2
+    assert skills[0].batch_max_target == 4
+
+
+def test_synthetic_attack_two_target_hits_two_operators() -> None:
+    scenario = SimScenario(
+        scenario_id="skill-multi-target",
+        life=28,
+        max_time_s=0.5,
+        auto_cast_skills=False,
+        operators=[
+            _operator_at("op-a", hp=5000, col=8),
+            _operator_at("op-b", hp=4000, col=9),
+        ],
+        enemies=[_multi_target_enemy(max_targets=2)],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    damage = _stats_by_id(result)
+    assert damage["operator:op-a"] > 0
+    assert damage["operator:op-b"] > 0
+    assert "enemy-skill:multi-target" in result.applied_effects
+
+
+def test_enemy_skill_max_targets_cap_is_respected() -> None:
+    scenario = SimScenario(
+        scenario_id="skill-target-cap",
+        life=28,
+        max_time_s=0.5,
+        auto_cast_skills=False,
+        operators=[
+            _operator_at("op-a", hp=5000, col=8),
+            _operator_at("op-b", hp=4000, col=9),
+            _operator_at("op-c", hp=3000, col=7),
+        ],
+        enemies=[_multi_target_enemy(max_targets=2)],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    damage = _stats_by_id(result)
+    assert damage["operator:op-a"] > 0
+    assert damage["operator:op-b"] > 0
+    assert damage.get("operator:op-c", 0.0) == 0
+
+
+def test_enemy_skill_batch_cap_limits_targets() -> None:
+    scenario = SimScenario(
+        scenario_id="skill-batch-cap",
+        life=28,
+        max_time_s=0.5,
+        auto_cast_skills=False,
+        operators=[
+            _operator_at("op-a", hp=5000, col=8),
+            _operator_at("op-b", hp=4000, col=9),
+            _operator_at("op-c", hp=3000, col=7),
+        ],
+        enemies=[_multi_target_enemy(max_targets=3, batch_max_target=2)],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    damage = _stats_by_id(result)
+    assert damage["operator:op-a"] > 0
+    assert damage["operator:op-b"] > 0
+    assert damage.get("operator:op-c", 0.0) == 0
+    assert sum(value > 0 for value in damage.values()) == 2
+
+
+def test_enemy_skill_target_selection_has_no_duplicates() -> None:
+    from ark_gamer.simulator.scenario import SimEnemySkill
+
+    enemy = _multi_target_enemy(max_targets=3)
+    state = _make_enemy_state(enemy, 0.0)
+    operators = [
+        _make_operator_state(_operator_at("op-a", hp=5000, col=8)),
+        _make_operator_state(_operator_at("op-b", hp=4000, col=9)),
+    ]
+    targets = _enemy_skill_targets(
+        state,
+        operators[0],
+        SimEnemySkill(skill_id="fan-out", prefab_key="attackTwoTarget", max_targets=3),
+        operators,
+    )
+    assert [target.spec.operator_id for target in targets] == ["op-a", "op-b"]
+    assert len({id(target) for target in targets}) == len(targets)
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_element_token_inference_matches_mapped_erosion() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    element, ratio = enemy_normal_element(data.enemies["enemy_1161_tidmag"])
+    assert element == "erosion"
+    assert ratio == pytest.approx(0.8)
+
+
+def _synthetic_element_enemy(
+    key: str,
+    token: str,
+    *,
+    ratio_key: str = "EpDamage.attack@ep_damage_ratio",
+    ratio: float = 0.3,
+) -> dict:
+    return {
+        "key": key,
+        "abilities": [
+            {
+                "textRaw": f"攻击额外造成<$ba.dt.{token}>损伤</>",
+                "descRaw": "",
+            }
+        ],
+        "talents": {"bb": {ratio_key: ratio}},
+        "skills": [],
+    }
+
+
+def test_element_token_inference_apoptosis() -> None:
+    raw = _synthetic_element_enemy(
+        "enemy_1225_dkmage",
+        "apoptosis",
+        ratio_key="epdamage.attack@ep_damage_ratio",
+    )
+    assert enemy_normal_element(raw) == ("apoptosis", pytest.approx(0.3))
+
+
+def test_element_token_inference_neural_uses_passive_alias() -> None:
+    raw = _synthetic_element_enemy(
+        "enemy_9037_aceel",
+        "neural",
+        ratio_key="Passive.attack@ep_damage_ratio",
+        ratio=0.4,
+    )
+    raw["skills"] = [
+        {
+            "prefabKey": "PowerAtk",
+            "bb": {"atk_scale": 1.0, "ep_damage_ratio": 0.4},
+        }
+    ]
+    assert enemy_normal_element(raw) == ("neural", pytest.approx(0.4))
+    assert enemy_skills(raw)[0].element == "neural"
+
+
+def test_element_token_inference_maps_burning_to_burn() -> None:
+    raw = _synthetic_element_enemy(
+        "enemy_synthetic_burning",
+        "burning",
+        ratio_key="fire.ep_damage_ratio",
+        ratio=0.1,
+    )
+    assert enemy_normal_element(raw) == ("burn", pytest.approx(0.1))
+
+
+def test_element_token_prefers_token_over_id_map() -> None:
+    raw = _synthetic_element_enemy(
+        "enemy_1161_tidmag",
+        "neural",
+        ratio_key="EpDamage.attack@ep_damage_ratio",
+        ratio=0.5,
+    )
+    assert enemy_normal_element(raw) == ("neural", pytest.approx(0.5))
+
+
+def test_element_token_without_ep_ratio_is_not_attached() -> None:
+    raw = _synthetic_element_enemy("enemy_9007_acelem", "neural")
+    raw["talents"] = {"bb": {}}
+    assert enemy_normal_element(raw) == ("", 0.0)
+    assert enemy_skills(raw) == []
+
+
 def test_enemy_attack_timing_uses_the_clip() -> None:
     from ark_gamer.simulator.effects import enemy_attack_timing
 
@@ -701,3 +928,409 @@ def test_stun_does_not_cause_a_catch_up_attack_burst() -> None:
     assert len(attacks) > 1
     gaps = [b - a for a, b in pairwise(attacks)]
     assert min(gaps) >= 0.5
+
+
+def _run_and_capture(scenario, *, seed: int = 7):
+    bus = HookBus()
+    snapshot: dict[str, list] = {"operators": [], "enemies": []}
+
+    def on_tick(event) -> None:
+        snapshot["operators"] = list(event.get("operators") or [])
+        snapshot["enemies"] = list(event.get("enemies") or [])
+
+    bus.on("tick", on_tick)
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=seed, hooks=bus)
+    return result, snapshot
+
+
+def _by_id(states) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for state in states:
+        key = getattr(state.spec, "operator_id", "") or getattr(state.spec, "enemy_id", "")
+        result[key] = state
+    return result
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="Stronghold data is not installed")
+def test_flame_and_fire_parse_prefixed_duration_and_cooldown() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(DATA)
+    flame = enemy_skills(data.enemies["enemy_1174_duholy"])[0]
+    assert flame.prefab_key == "Flame"
+    assert flame.duration == pytest.approx(7.0)
+    assert flame.cooldown == pytest.approx(10.0)
+    assert flame.applies_to == "operators"
+    assert flame.zone is not None
+    assert flame.zone.follow_source is True
+    assert flame.zone.global_scope is False
+    assert flame.zone.radius == pytest.approx(1.1)
+    assert flame.zone.interval == pytest.approx(0.5)
+    assert flame.zone.element == "burn"
+    assert flame.zone.element_amount == pytest.approx(900.0)
+    assert flame.zone.damage_low == pytest.approx(180.0)
+
+    fire = enemy_skills(data.enemies["enemy_10034_cnvsax"])[0]
+    assert fire.prefab_key == "fire"
+    assert fire.duration == pytest.approx(10.6)
+    assert fire.cooldown == pytest.approx(10.0)
+    assert fire.zone is None
+
+
+def test_synthetic_flame_and_fire_prefixed_keys() -> None:
+    flame_raw = {
+        "stats": {"atk": 500},
+        "talents": {"bb": {"traitAbility.range_radius": 1.1}},
+        "skills": [
+            {
+                "prefabKey": "Flame",
+                "bb": {
+                    "flame[cd].duration": 7,
+                    "flame[cd].cooldown": 10,
+                    "atk_scale": 0.2,
+                    "ep_damage_ratio": 1,
+                    "hit_interval": 0.5,
+                },
+            }
+        ],
+    }
+    flame = enemy_skills(flame_raw)[0]
+    assert flame.duration == pytest.approx(7.0)
+    assert flame.cooldown == pytest.approx(10.0)
+    assert flame.zone is not None
+    assert flame.zone.damage_low == pytest.approx(100.0)
+    assert flame.zone.element == "burn"
+
+    fire_raw = {
+        "skills": [
+            {
+                "prefabKey": "fire",
+                "cooldown": 0,
+                "bb": {
+                    "fire[cd].duration": 10.6,
+                    "fire[cd].cooldown": 10,
+                    "atk_scale": 0.2,
+                },
+            }
+        ]
+    }
+    fire = enemy_skills(fire_raw)[0]
+    assert fire.duration == pytest.approx(10.6)
+    assert fire.cooldown == pytest.approx(10.0)
+    assert fire.zone is None
+
+
+def test_acid_rain_builds_a_global_zone() -> None:
+    raw = {
+        "skills": [
+            {
+                "prefabKey": "AcidRain",
+                "bb": {
+                    "interval": 0.5,
+                    "damage": 75,
+                    "duration": 25,
+                    "attack_speed": -50,
+                },
+            }
+        ]
+    }
+    skill = enemy_skills(raw)[0]
+    assert skill.applies_to == "operators"
+    assert skill.duration == pytest.approx(25.0)
+    assert skill.zone is not None
+    assert skill.zone.global_scope is True
+    assert skill.zone.interval == pytest.approx(0.5)
+    assert skill.zone.damage_low == pytest.approx(75.0)
+    assert skill.zone.attack_speed_debuff == pytest.approx(50.0)
+
+
+def test_negative_blackboard_does_not_buff_the_enemy() -> None:
+    enemy = _enemy("enemy_negative")
+    state = _make_enemy_state(enemy, 0.0)
+    base_atk = state.atk
+    base_interval = state.interval
+    skill = SimEnemySkill(
+        skill_id="negative",
+        prefab_key="UnknownDebuff",
+        atk_pct=-0.5,
+        attack_speed=-30,
+        duration=15,
+    )
+    assert _apply_enemy_buff(state, skill, 0.0) is False
+    assert state.atk == pytest.approx(base_atk)
+    assert state.interval == pytest.approx(base_interval)
+
+
+def test_positive_self_buff_is_unchanged() -> None:
+    enemy = _enemy("enemy_positive")
+    state = _make_enemy_state(enemy, 0.0)
+    base_atk = state.atk
+    base_interval = state.interval
+    skill = SimEnemySkill(
+        skill_id="positive",
+        prefab_key="SelfBuff",
+        atk_pct=0.5,
+        attack_speed=30,
+        duration=10,
+    )
+    assert _apply_enemy_buff(state, skill, 0.0) is True
+    assert state.atk == pytest.approx(base_atk * 1.5)
+    assert state.interval == pytest.approx(base_interval / 1.3)
+    assert state.buff_atk_pct == pytest.approx(0.5)
+
+
+def _debuff_enemy(*skills: SimEnemySkill) -> SimEnemy:
+    enemy = _enemy("enemy_debuff", name="debuff")
+    enemy.speed = 0.0
+    enemy.atk = 0.0
+    enemy.hp = 30000.0
+    enemy.skills = list(skills)
+    return enemy
+
+
+def test_atk_des_weaken_debuffs_the_highest_atk_operator_only() -> None:
+    enemy = _debuff_enemy(
+        SimEnemySkill(
+            skill_id="AtkDesWeaken",
+            prefab_key="AtkDesWeaken",
+            atk_pct=-0.5,
+            duration=25,
+            init_cooldown=0,
+            cooldown=100,
+        )
+    )
+    strong = _operator_at("strong", hp=5000, col=8)
+    weak = _operator_at("weak", hp=5000, col=9)
+    strong.atk = 1000.0
+    weak.atk = 500.0
+    scenario = SimScenario(
+        scenario_id="atk-des-weaken",
+        life=28,
+        max_time_s=1.0,
+        auto_cast_skills=False,
+        operators=[strong, weak],
+        enemies=[enemy],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    operators = _by_id(snapshot["operators"])
+    enemies = _by_id(snapshot["enemies"])
+    assert operators["strong"].atk_debuff_mult == pytest.approx(0.5)
+    assert operators["weak"].atk_debuff_mult == pytest.approx(1.0)
+    assert enemies["enemy_debuff"].atk == pytest.approx(0.0)
+    assert enemies["enemy_debuff"].buff_attack_speed == 0.0
+    assert "enemy-skill:AtkDesWeaken" in result.applied_effects
+
+
+def test_roar_debuffs_operators_not_the_enemy() -> None:
+    enemy = _debuff_enemy(
+        SimEnemySkill(
+            skill_id="Roar",
+            prefab_key="Roar",
+            attack_speed=-30,
+            duration=15,
+            init_cooldown=0,
+            cooldown=100,
+        )
+    )
+    one = _operator_at("one", hp=5000, col=8)
+    two = _operator_at("two", hp=5000, col=9)
+    scenario = SimScenario(
+        scenario_id="roar",
+        life=28,
+        max_time_s=1.0,
+        auto_cast_skills=False,
+        operators=[one, two],
+        enemies=[enemy],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    operators = _by_id(snapshot["operators"])
+    state = _by_id(snapshot["enemies"])["enemy_debuff"]
+    assert operators["one"].aspd_debuff == pytest.approx(30.0)
+    assert operators["two"].aspd_debuff == pytest.approx(30.0)
+    assert state.atk == pytest.approx(0.0)
+    assert state.interval == pytest.approx(state.base_interval)
+    assert "enemy-skill:Roar" in result.applied_effects
+
+
+def test_acid_rain_is_global_true_damage_and_aspd() -> None:
+    enemy = _debuff_enemy(
+        SimEnemySkill(
+            skill_id="AcidRain",
+            prefab_key="AcidRain",
+            duration=2,
+            init_cooldown=0,
+            cooldown=100,
+            zone=SimEnemyDeathZone(
+                radius=0.0,
+                duration=2,
+                interval=0.5,
+                damage_low=75,
+                damage_high=75,
+                damage_type="true",
+                attack_speed_debuff=50,
+                global_scope=True,
+            ),
+        )
+    )
+    near = _operator_at("near", hp=5000, col=8)
+    far = _operator_at("far", hp=5000, col=2)
+    scenario = SimScenario(
+        scenario_id="acid-rain",
+        life=28,
+        max_time_s=1.5,
+        auto_cast_skills=False,
+        operators=[near, far],
+        enemies=[enemy],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    operators = _by_id(snapshot["operators"])
+    for operator in (operators["near"], operators["far"]):
+        assert operator.aspd_debuff == pytest.approx(50.0)
+        assert operator.hp < 5000.0
+    assert "enemy-skill:AcidRain:zone" in result.applied_effects
+    assert "enemy:zone:aspd-debuff" in result.applied_effects
+    damage = _stats_by_id(result)
+    # 75 true damage per 0.5 s: both operators are hit regardless of distance.
+    assert damage["operator:near"] == pytest.approx(damage["operator:far"])
+
+
+def test_flame_zone_ticks_burn_on_nearby_operators() -> None:
+    enemy = _debuff_enemy(
+        SimEnemySkill(
+            skill_id="Flame",
+            prefab_key="Flame",
+            duration=1.5,
+            init_cooldown=0,
+            cooldown=100,
+            zone=SimEnemyDeathZone(
+                radius=1.1,
+                duration=1.5,
+                interval=0.5,
+                damage_low=100,
+                damage_high=100,
+                damage_type="arts",
+                element="burn",
+                element_amount=500,
+                follow_source=True,
+            ),
+        )
+    )
+    near = _operator_at("near", hp=5000, col=9)
+    far = _operator_at("far", hp=5000, col=2)
+    scenario = SimScenario(
+        scenario_id="flame",
+        life=28,
+        max_time_s=1.2,
+        auto_cast_skills=False,
+        operators=[near, far],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    damage = _stats_by_id(result)
+    assert damage["operator:near"] > 0
+    assert damage.get("operator:far", 0.0) == 0.0
+    assert "enemy-skill:Flame:zone" in result.applied_effects
+    assert "element:burn" in result.applied_effects
+
+
+def test_fear_cage_debuffs_without_healing_the_enemy() -> None:
+    enemy = _debuff_enemy(
+        SimEnemySkill(
+            skill_id="FearCage",
+            prefab_key="FearCage",
+            attack_speed=-70,
+            max_targets=3,
+            init_cooldown=0,
+            cooldown=100,
+            bb={"duration_s": 5, "hp_ratio": 0.3},
+        )
+    )
+    enemy.hp = 1000.0
+    operators = [_operator_at(f"op-{index}", hp=5000, col=8 + index) for index in range(4)]
+    scenario = SimScenario(
+        scenario_id="fear-cage",
+        life=28,
+        max_time_s=1.0,
+        auto_cast_skills=False,
+        operators=operators,
+        enemies=[enemy],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    states = _by_id(snapshot["operators"])
+    assert sum(state.aspd_debuff == pytest.approx(70.0) for state in states.values()) == 3
+    assert _by_id(snapshot["enemies"])["enemy_debuff"].hp == pytest.approx(1000.0)
+    assert "enemy-skill:FearCage:partial" in result.applied_effects
+
+
+def test_fear_cage_parser_does_not_map_hp_ratio_to_heal() -> None:
+    raw = {
+        "skills": [
+            {
+                "prefabKey": "FearCage",
+                "bb": {"max_target": 3, "attack_speed": -70, "hp_ratio": 0.3},
+            }
+        ]
+    }
+    skill = enemy_skills(raw)[0]
+    assert skill.heal_ratio == 0.0
+    assert skill.applies_to == "operators"
+
+
+def test_sand_storm_weakens_lowest_max_hp_operator_and_neighbour() -> None:
+    enemy = _debuff_enemy(
+        SimEnemySkill(
+            skill_id="SandStorm",
+            prefab_key="SandStorm",
+            atk_pct=-0.7,
+            damage=70,
+            duration=15,
+            init_cooldown=0,
+            cooldown=100,
+        )
+    )
+    target = _operator_at("target", hp=3000, col=9)
+    neighbour = _operator_at("neighbour", hp=5000, col=8)
+    far = _operator_at("far", hp=6000, col=2)
+    scenario = SimScenario(
+        scenario_id="sand-storm",
+        life=28,
+        max_time_s=1.0,
+        auto_cast_skills=False,
+        operators=[target, neighbour, far],
+        enemies=[enemy],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    operators = _by_id(snapshot["operators"])
+    enemies = _by_id(snapshot["enemies"])
+    assert operators["target"].atk_debuff_mult == pytest.approx(0.3)
+    assert operators["neighbour"].atk_debuff_mult == pytest.approx(0.3)
+    assert operators["far"].atk_debuff_mult == pytest.approx(1.0)
+    assert operators["target"].dot_damage == pytest.approx(70.0)
+    assert operators["target"].dot_damage_type == "arts"
+    assert enemies["enemy_debuff"].atk == pytest.approx(0.0)
+    assert "enemy-skill:SandStorm" in result.applied_effects
+
+
+def test_bound_is_reported_as_unsupported() -> None:
+    enemy = _debuff_enemy(
+        SimEnemySkill(
+            skill_id="Bound",
+            prefab_key="Bound",
+            init_cooldown=0,
+            cooldown=100,
+        )
+    )
+    operator = _operator_at("op", hp=5000, col=8)
+    scenario = SimScenario(
+        scenario_id="bound",
+        life=28,
+        max_time_s=1.0,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    assert "enemy-skill:Bound:unsupported" in result.applied_effects
+    state = _by_id(snapshot["operators"])["op"]
+    assert state.atk_debuff_mult == pytest.approx(1.0)
+    assert state.aspd_debuff == pytest.approx(0.0)

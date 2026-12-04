@@ -25,6 +25,10 @@ SUPPORTED_BAND_BUFF_KEYS = frozenset(
         "round_start_bond_check_gain_layer",
         "round_start_gain_coin_by_bond_char_chess_buy",
         "buy_bond_char_gain_coin",
+        "shop_up_bond_refresh_once",
         "skill_gain_bond_char",
+        "skill_next_equip_buy_discount",
+        "skill_refresh_shop_bond_char",
+        "skill_remove_gain_bond_char",
     }
 )

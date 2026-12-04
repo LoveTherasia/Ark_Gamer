@@ -18,6 +18,7 @@ from ark_gamer.simulator.scenario import (
     SimRedeployAction,
     SimRetreatAction,
     SimScenario,
+    SimShield,
     SimSkill,
     SimSkillAction,
 )
@@ -550,6 +551,72 @@ def test_enemy_rebirth_switches_form() -> None:
     result = DeterministicBattleSimulator().simulate_scenario(scenario)
     assert "enemy:rebirth:form2" in result.applied_effects
     assert result.kills[0].count == 1
+
+
+def test_enemy_self_rebirth_reuses_own_spec_once() -> None:
+    enemy = _enemy(hp=100, speed=0, path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)])
+    enemy.rebirth = SimEnemyRebirth(key="", hp_ratio=0.5)
+    scenario = SimScenario(
+        scenario_id="self-rebirth",
+        life=5,
+        max_time_s=2.0,
+        operators=[_operator(atk=100, interval=0.1)],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert result.applied_effects.count("enemy:rebirth:enemy") == 1
+    assert result.kills[0].count == 1
+    assert result.surviving_enemies == 0
+
+
+def test_enemy_hit_shield_absorbs_one_damage_instance() -> None:
+    enemy = _enemy(hp=100, speed=0, path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)])
+    enemy.shields = [SimShield(hits=1, damage_types=["phys", "arts"], group="Shield")]
+    amounts: list[float] = []
+    bus = HookBus()
+    bus.on(
+        "damaged",
+        lambda event: (
+            amounts.append(float(event["amount"]))
+            if getattr(getattr(event.get("target"), "spec", None), "enemy_id", "") == "enemy"
+            else None
+        ),
+    )
+    scenario = SimScenario(
+        scenario_id="hit-shield",
+        life=5,
+        max_time_s=0.5,
+        operators=[_operator(atk=100, interval=0.1)],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert "shield:absorb" in result.applied_effects
+    assert amounts[:2] == [0.0, 100.0]
+    assert result.kills[0].count == 1
+
+
+def test_enemy_flat_shield_absorbs_amount_before_hp() -> None:
+    enemy = _enemy(hp=1000, speed=0, path=[GridPosition(row=0, col=2), GridPosition(row=0, col=1)])
+    enemy.shields = [SimShield(amount=150)]
+    amounts: list[float] = []
+    bus = HookBus()
+    bus.on(
+        "damaged",
+        lambda event: (
+            amounts.append(float(event["amount"]))
+            if getattr(getattr(event.get("target"), "spec", None), "enemy_id", "") == "enemy"
+            else None
+        ),
+    )
+    scenario = SimScenario(
+        scenario_id="flat-shield",
+        life=5,
+        max_time_s=0.35,
+        operators=[_operator(atk=100, interval=0.1)],
+        enemies=[enemy],
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, hooks=bus)
+    assert amounts[:3] == [0.0, 50.0, 100.0]
 
 
 def test_enemy_death_explosion_damages_operator() -> None:

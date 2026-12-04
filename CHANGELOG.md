@@ -114,6 +114,12 @@
 - 坚忍公式：`min_attack_speed` / `min_hp_ratio` 按损失生命线性提升，阈值处吃满。
 - 战栗：`not_combat` 在折桠技能开启、维娜首次伤害、锏暴击时施加。
 - 装备/盟约经济：备战随机装备、池抽卡、刷新返币、商店升级折扣与装备消耗钩子。
+- 敌人技能多目标：`max_targets` / `batch_max_target` fan-out，按 blocker/HP/aggro 排序去重。
+- 元素附着：从 `<$ba.dt.*>` token 推断 burn/neural/apoptosis/erosion，替换硬编码白名单。
+- 敌人技能 zone：`Flame` 跟随源燃烧区、`AcidRain` 全局真伤区，tick 附加 ASPD/ATK/元素。
+- 操作员减益方向：`AtkDesWeaken` / `Roar` / `SandStorm` / `FearCage` / `AcidRain` 不再错误作用于敌人自身。
+- 复活/护盾适配器：`Reborn.*` / `reborn.*`、`M0Shield.init_shield_hp_ratio`、`Shield.block_damage_cnt`、`shield.dynamic`。
+- DeathRattle 大小写归一化，修复 `DeathRattle.enemy_key` 被丢弃。
 - 新增 `ark-gamer task` 持久化任务清单：`init/next/done/block/status --require-complete`，配合 `AGENTS.md` 作为多步骤工作的闭环。
 - 依赖移动时间的敌人技能/复活测试窗口按官方移速调整（`max_time_s` 4 → 6）。
 
@@ -123,7 +129,7 @@
 - 技能/天赋矩阵 5/5 在容差内，3/5 伤害完全一致；总绝对伤害误差 1114.0。
 - 装备/盟约矩阵 7/7 在容差内，4/7 伤害完全一致；总绝对伤害误差 3460.4。
 - 敌人特殊技能首轮：`BornBugs` 召唤与枯朽之种自爆、`stuncombat` 第 N 次普攻眩晕、眩晕后补攻击修复、`CrossAttack`、`boomb`、远程停步、元素附着、`DeathEye`、`Cannon`、`PollutedRangedAtk` 已接入；整体攻击序列仍有差距。
-- 测试增至 473 项（安装上游数据后）。
+- 测试增至 510 项（安装上游数据后）。
 
 ## [0.3.1] - 2026-11-22
 

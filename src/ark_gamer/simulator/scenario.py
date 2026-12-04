@@ -170,6 +170,8 @@ class SimEnemySkill(SchemaModel):
     duration: float = Field(default=0.0, ge=0)
     atk_scale: float = Field(default=1.0, ge=0)
     max_targets: int = Field(default=1, ge=1)
+    # ``bb.batch_max_target``: cross-lane cap for one skill resolution.
+    batch_max_target: int = Field(default=0, ge=0)
     hit_times: int = Field(default=1, ge=1)
     stun: float = Field(default=0.0, ge=0)
     freeze: float = Field(default=0.0, ge=0)
@@ -196,6 +198,11 @@ class SimEnemySkill(SchemaModel):
     aoe_radius: float = Field(default=0.0, ge=0)
     aoe_ratio: float = Field(default=1.0, ge=0, le=1)
     shield_ratio: float = Field(default=0.0, ge=0)
+    # A skill can leave a lingering zone (Flame, AcidRain) instead of only
+    # resolving one hit against its current target.
+    zone: SimEnemyDeathZone | None = None
+    # ``"operators"`` marks a hostile debuff skill; ``"enemy"`` a self-buff.
+    applies_to: str = ""
     bb: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -602,7 +609,7 @@ class SimEnemyDeathSpawn(SchemaModel):
 
 
 class SimEnemyDeathZone(SchemaModel):
-    """A pollution/element zone left where an enemy died."""
+    """A pollution/element zone left where an enemy died or cast a skill."""
 
     radius: float = Field(default=1.0, ge=0)
     duration: float = Field(default=0.0, ge=0)
@@ -610,6 +617,17 @@ class SimEnemyDeathZone(SchemaModel):
     damage_low: float = Field(default=0.0, ge=0)
     damage_high: float = Field(default=0.0, ge=0)
     damage_type: str = "true"
+    # ``attack_speed``/``atk`` blackboard values are negative for hostile
+    # debuffs; the engine stores the positive ASPD magnitude and the signed
+    # ATK percentage respectively.
+    attack_speed_debuff: float = Field(default=0.0, ge=0)
+    atk_pct: float = 0.0
+    element: str = ""
+    element_amount: float = Field(default=0.0, ge=0)
+    # A Flame zone is centred on the enemy that created it.
+    follow_source: bool = False
+    # AcidRain covers every operator, independent of position.
+    global_scope: bool = False
 
 
 class SimEnemyRevive(SchemaModel):

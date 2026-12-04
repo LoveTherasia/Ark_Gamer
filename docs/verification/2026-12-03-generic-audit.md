@@ -16,19 +16,19 @@
 ## 2. 当前分布
 
 ```text
-unsupported: 407 键 / 762 条
+unsupported: 403 键 / 756 条
   ├─ 通用约 150 键 / 277 条
-  └─ 专属约 257 键 / 485 条
+  └─ 专属约 253 键 / 479 条
 
-partial: 402 键 / 1706 条
-  ├─ 通用约 236 键 / 1224 条
-  └─ 专属约 166 键 / 482 条
+partial: 395 键 / 1690 条
+  ├─ 通用约 230 键 / 1210 条
+  └─ 专属约 165 键 / 480 条
 ```
 
 因此剩余内容中：
 
-- **通用族约 386 键 / 1501 条**
-- **专属族约 423 键 / 967 条**
+- **通用族约 380 键 / 1487 条**
+- **专属族约 418 键 / 959 条**
 
 `partial` 里通用参数占比很高，主要是 `prob` / `interval` / `duration` /
 `cnt` / `hp_ratio` / `sp` / `range_radius` / `max_stack_cnt` 等被多个来源
@@ -85,6 +85,19 @@ partial: 402 键 / 1706 条
 - **敌人周期叠层**
   - `SkillTrigger.interval` / `max_stack_cnt`
   - `ForeverEnhance.atk_add` / `move_speed_add`
+- **敌人技能多目标**
+  - `max_targets` / `batch_max_target` fan-out
+- **元素 token 推断**
+  - `<$ba.dt.*>` → burn/neural/apoptosis/erosion
+- **敌人技能 zone**
+  - `Flame` / `AcidRain` / 前缀 duration/cooldown
+- **操作员减益方向**
+  - `AtkDesWeaken` / `Roar` / `SandStorm` / `FearCage` / `AcidRain`
+- **复活/护盾适配器**
+  - `Reborn.*` / `reborn.*`
+  - `M0Shield.init_shield_hp_ratio` / `Shield.block_damage_cnt` / `shield.dynamic`
+- **DeathRattle 大小写**
+  - `DeathRattle.enemy_key` 归一化
 - **敌人多目标普攻**
   - `Passive.attack@max_target` / `batch_max_target`
 - **敌人技能起手延迟**
@@ -122,7 +135,7 @@ partial: 402 键 / 1706 条
 ## 5. 验证
 
 ```text
-pytest: 473 passed
+pytest: 510 passed
 ruff check: All checks passed
 ruff format --check: 210 files already formatted
 ```

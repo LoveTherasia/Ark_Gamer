@@ -73,6 +73,19 @@ MAX_ROUND_LIFE_LOSS = 10
 ENEMY_MOVE_SCALE = 0.5
 # Enemy ranged shots use the upstream "enemy" projectile speed (tiles/s).
 ENEMY_PROJECTILE_SPEED = 10.0
+# Skills whose blackboard negative stats debuff operators instead of the enemy.
+OPERATOR_DEBUFF_SKILLS: frozenset[str] = frozenset(
+    {
+        "AcidRain",
+        "AtkDesWeaken",
+        "Bound",
+        "FearCage",
+        "Roar",
+        "SandStorm",
+    }
+)
+# Enemy skills that leave a lingering zone rather than resolving a single hit.
+ENEMY_ZONE_SKILLS: frozenset[str] = frozenset({"AcidRain", "Flame"})
 OPERATOR_PROJECTILE_SPEEDS: dict[str, float] = {
     "arrow": 14.0,
     "bolt": 11.0,
@@ -237,6 +250,8 @@ class _OperatorState:
     aspd_bonus_until: float = -1.0
     aspd_debuff: float = 0.0
     aspd_debuff_until: float = -1.0
+    atk_debuff_mult: float = 1.0
+    atk_debuff_until: float = -1.0
     stack_aspd: float = 0.0
     # Generic 坚忍 fallback parsed from talent blackboards (min_attack_speed /
     # min_hp_ratio).  Kit Talent.hp_aspd_* overrides these when present.
@@ -1175,6 +1190,55 @@ def _enemy_target(
     )
 
 
+def _enemy_skill_targets(
+    enemy: _EnemyState,
+    primary: _OperatorState,
+    skill: SimEnemySkill,
+    operators: list[_OperatorState],
+) -> list[_OperatorState]:
+    """Fan one enemy skill out to ``max_targets`` distinct operators.
+
+    The single-target path is unchanged when the cap is 1.  Extra targets use
+    normal-attack reach and ordering (a blocker first, then the highest-HP
+    operators by aggro).  Area skills already fan out through ``aoe_radius``,
+    so they stay on the primary target to avoid double-hitting the same unit.
+    """
+
+    limit = max(1, skill.max_targets)
+    if skill.batch_max_target > 0:
+        limit = min(limit, skill.batch_max_target)
+    if limit <= 1 or skill.aoe_radius > 0:
+        return [primary]
+
+    def in_reach(ally: _OperatorState) -> bool:
+        if _enemy_target_in_range(enemy, ally):
+            return True
+        return enemy.spec.apply_way != "MELEE" and enemy.spec.range_radius <= 0
+
+    candidates = [
+        ally
+        for ally in operators
+        if ally is not primary and ally.hp > 0 and not ally.spec.untargetable and in_reach(ally)
+    ]
+    candidates.sort(
+        key=lambda ally: (
+            0 if enemy.blocked_by is ally else 1,
+            -ally.hp,
+            ally.spec.aggro_seq,
+        )
+    )
+    targets = [primary]
+    seen = {id(primary)}
+    for ally in candidates:
+        if id(ally) in seen:
+            continue
+        targets.append(ally)
+        seen.add(id(ally))
+        if len(targets) >= limit:
+            break
+    return targets
+
+
 def _bb_with_layers(effect: SimEffect) -> dict[str, float]:
     """Expand layer-scaled bond fields into engine-friendly keys."""
 
@@ -1813,31 +1877,44 @@ def _expire_enemy_buff(state: _EnemyState, time_s: float) -> None:
 
 
 def _apply_enemy_buff(state: _EnemyState, skill: SimEnemySkill, time_s: float) -> bool:
+    """Apply only positive self-buffs to the enemy.
+
+    Negative ``atk``/``attack_speed`` blackboard values are hostile debuffs
+    aimed at operators (Roar, SandStorm, ...).  They must never be folded into
+    the enemy's own stats; unknown negative prefabs are simply skipped.
+    """
+
+    atk_pct = max(0.0, skill.atk_pct)
+    def_pct = max(0.0, skill.def_pct)
+    max_hp_pct = max(0.0, skill.max_hp_pct)
+    attack_speed = max(0.0, skill.attack_speed)
+    move_speed = skill.move_speed if skill.move_speed > 1.0 else 1.0
+    damage_resistance = max(0.0, skill.damage_resistance)
     has_buff = (
-        skill.atk_pct != 0
-        or skill.def_pct != 0
-        or skill.max_hp_pct != 0
-        or skill.attack_speed != 0
-        or skill.move_speed != 1.0
-        or skill.damage_resistance != 0
+        atk_pct != 0
+        or def_pct != 0
+        or max_hp_pct != 0
+        or attack_speed != 0
+        or move_speed != 1.0
+        or damage_resistance != 0
     )
     if not has_buff:
         return False
     if state.buff_until >= 0:
         _expire_enemy_buff(state, time_s)
     state.buff_until = time_s + frame_seconds(max(0.05, skill.duration or 0.05))
-    state.buff_atk_pct = skill.atk_pct
-    state.buff_def_pct = skill.def_pct
-    state.buff_attack_speed = skill.attack_speed
-    state.buff_move_speed = skill.move_speed
-    state.buff_damage_resistance = skill.damage_resistance
-    state.atk = state.base_atk * (1.0 + skill.atk_pct)
-    state.defense = state.base_defense * (1.0 + skill.def_pct)
-    state.max_hp = state.base_max_hp * (1.0 + skill.max_hp_pct)
+    state.buff_atk_pct = atk_pct
+    state.buff_def_pct = def_pct
+    state.buff_attack_speed = attack_speed
+    state.buff_move_speed = move_speed
+    state.buff_damage_resistance = damage_resistance
+    state.atk = state.base_atk * (1.0 + atk_pct)
+    state.defense = state.base_defense * (1.0 + def_pct)
+    state.max_hp = state.base_max_hp * (1.0 + max_hp_pct)
     state.hp = min(state.hp, state.max_hp)
-    state.speed = state.base_speed * skill.move_speed
-    state.interval = state.base_interval / max(0.1, 1.0 + skill.attack_speed / 100.0)
-    state.damage_taken_mult = state.base_damage_taken_mult * max(0.0, 1.0 - skill.damage_resistance)
+    state.speed = state.base_speed * move_speed
+    state.interval = state.base_interval / max(0.1, 1.0 + attack_speed / 100.0)
+    state.damage_taken_mult = state.base_damage_taken_mult * max(0.0, 1.0 - damage_resistance)
     return True
 
 
@@ -2417,6 +2494,14 @@ def _operator_defense(state: _OperatorState, time_s: float) -> float:
     if state.spec.guard_def_pct > 0 and not _skill_is_active(state, time_s):
         guard = state.spec.guard_def_pct
     return state.defense * (1.0 + guard + state.aura_def_pct)
+
+
+def _operator_atk_mult(state: _OperatorState, time_s: float) -> float:
+    """Outgoing-damage multiplier from hostile ATK weaken effects."""
+
+    if time_s + 1e-9 < state.atk_debuff_until:
+        return max(0.0, state.atk_debuff_mult)
+    return 1.0
 
 
 def _operator_damage_taken_mult(state: _OperatorState) -> float:
@@ -4968,6 +5053,170 @@ class DeterministicBattleSimulator:
                         combat_events.add("enemy-skill:PollutedRangedAtk:tick")
             return True
 
+        def _living_operators() -> list[_OperatorState]:
+            return [operator for operator in operators if operator.hp > 0]
+
+        def _weaken_operator_atk(
+            target: _OperatorState,
+            pct: float,
+            until: float,
+            time_s: float,
+        ) -> None:
+            multiplier = max(0.0, 1.0 + pct)
+            if time_s + 1e-9 < target.atk_debuff_until:
+                target.atk_debuff_mult = min(target.atk_debuff_mult, multiplier)
+            else:
+                target.atk_debuff_mult = multiplier
+            target.atk_debuff_until = max(target.atk_debuff_until, until)
+            combat_events.add("enemy-skill:operator-atk-weaken")
+
+        def _weaken_operator_aspd(
+            target: _OperatorState,
+            amount: float,
+            until: float,
+        ) -> None:
+            if amount <= 0:
+                return
+            target.aspd_debuff = max(target.aspd_debuff, amount)
+            target.aspd_debuff_until = max(target.aspd_debuff_until, until)
+            combat_events.add("enemy-skill:operator-aspd-debuff")
+
+        def apply_operator_debuff_skill(
+            enemy: _EnemyState,
+            skill: SimEnemySkill,
+            time_s: float,
+        ) -> bool:
+            """Resolve a hostile operator debuff skill (never a self-buff)."""
+
+            prefab = skill.prefab_key
+            candidates = _living_operators()
+            if prefab == "Bound":
+                # Needs the launched-armor state; report without applying.
+                combat_events.add("enemy-skill:Bound:unsupported")
+                return True
+            if prefab == "AtkDesWeaken":
+                if not candidates:
+                    return False
+                target = max(candidates, key=lambda operator: operator.atk)
+                until = time_s + frame_seconds(max(0.0, skill.duration))
+                _weaken_operator_atk(
+                    target,
+                    skill.atk_pct if skill.atk_pct < 0 else -0.5,
+                    until,
+                    time_s,
+                )
+                combat_events.add("enemy-skill:AtkDesWeaken")
+                return True
+            if prefab == "Roar":
+                if not candidates:
+                    return False
+                until = time_s + frame_seconds(max(0.0, skill.duration))
+                amount = (
+                    -skill.attack_speed if skill.attack_speed < 0 else skill.attack_speed or 30.0
+                )
+                for operator in candidates:
+                    _weaken_operator_aspd(operator, amount, until)
+                combat_events.add("enemy-skill:Roar")
+                return True
+            if prefab == "SandStorm":
+                if not candidates:
+                    return False
+                target = min(candidates, key=lambda operator: operator.max_hp)
+                until = time_s + frame_seconds(max(0.0, skill.duration))
+                row = target.spec.position.row
+                col = target.spec.position.col
+                for operator in candidates:
+                    distance = max(
+                        abs(operator.spec.position.row - row),
+                        abs(operator.spec.position.col - col),
+                    )
+                    if operator is not target and distance > 1.0 + 1e-9:
+                        continue
+                    _weaken_operator_atk(
+                        operator,
+                        skill.atk_pct if skill.atk_pct < 0 else -0.7,
+                        until,
+                        time_s,
+                    )
+                    if skill.damage > 0:
+                        operator.dot_damage = max(operator.dot_damage, skill.damage)
+                        operator.dot_damage_type = "arts"
+                        operator.dot_until = max(operator.dot_until, until)
+                        operator.dot_interval = 1.0
+                        operator.dot_source = enemy
+                        combat_events.add("status:bleeding")
+                combat_events.add("enemy-skill:SandStorm")
+                return True
+            if prefab == "FearCage":
+                if not candidates:
+                    return False
+                duration = skill.duration
+                if duration <= 0:
+                    duration = max(0.0, float(skill.bb.get("duration_s") or 0.0))
+                until = time_s + frame_seconds(duration or 5.0)
+                amount = -skill.attack_speed if skill.attack_speed < 0 else 70.0
+                count = max(1, min(len(candidates), skill.max_targets or 3))
+                for operator in rng.sample(candidates, count):
+                    _weaken_operator_aspd(operator, amount, until)
+                # The enemy is not healed; full cage/bleed remains unimplemented.
+                combat_events.add("enemy-skill:FearCage:partial")
+                return True
+            return False
+
+        def spawn_skill_zone(
+            enemy: _EnemyState,
+            skill: SimEnemySkill,
+            time_s: float,
+        ) -> bool:
+            zone = skill.zone
+            if zone is None:
+                return False
+            death_zones.append(
+                (
+                    enemy,
+                    enemy.row,
+                    enemy.col,
+                    time_s + frame_seconds(max(0.0, zone.duration)),
+                    time_s,
+                    zone,
+                )
+            )
+            combat_events.add(f"enemy-skill:{skill.prefab_key or skill.skill_id}:zone")
+            return True
+
+        def schedule_operator_debuff(
+            enemy: _EnemyState,
+            time_s: float,
+        ) -> bool:
+            """Tick hostile debuff/zone skills that never need a normal strike."""
+
+            if _enemy_hard_disabled(enemy, time_s):
+                return False
+            for index, skill in enumerate(enemy.spec.skills):
+                prefab = skill.prefab_key
+                if prefab not in OPERATOR_DEBUFF_SKILLS and prefab not in ENEMY_ZONE_SKILLS:
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    continue
+                if skill.sp_cost > 0 and enemy.skill_sp[index] <= skill.sp_cost:
+                    continue
+                if prefab in ENEMY_ZONE_SKILLS:
+                    applied = spawn_skill_zone(enemy, skill, time_s)
+                else:
+                    applied = apply_operator_debuff_skill(enemy, skill, time_s)
+                if not applied:
+                    # No valid target yet: retry soon instead of consuming the cooldown.
+                    enemy.skill_next[index] = time_s + frame_seconds(0.5)
+                    continue
+                zone_duration = skill.zone.duration if skill.zone is not None else 0.0
+                enemy.skill_next[index] = (
+                    time_s
+                    + frame_seconds(max(skill.duration, zone_duration))
+                    + frame_seconds(max(0.0, skill.cooldown))
+                )
+                return True
+            return False
+
         def choose_enemy_skill(
             enemy: _EnemyState,
             time_s: float,
@@ -4988,6 +5237,8 @@ class DeterministicBattleSimulator:
                     "InvisibleCombat",
                     "ShieldBurst",
                     "ShieldBurstReborn",
+                    *OPERATOR_DEBUFF_SKILLS,
+                    *ENEMY_ZONE_SKILLS,
                 }:
                     # Scheduled from the tick loop so they can fire at their own
                     # range, not only when a normal melee attack is about to happen.
@@ -5006,16 +5257,17 @@ class DeterministicBattleSimulator:
                     or skill.fear > 0
                     or skill.damage > 0
                     or skill.hit_times > 1
+                    or skill.max_targets > 1
                     or skill.summon_key is not None
                     or skill.prefab_key == "PollutedRangedAtk"
                 )
                 buff_capable = (
-                    skill.atk_pct != 0
-                    or skill.def_pct != 0
-                    or skill.max_hp_pct != 0
-                    or skill.attack_speed != 0
-                    or skill.move_speed != 1.0
-                    or skill.damage_resistance != 0
+                    skill.atk_pct > 0
+                    or skill.def_pct > 0
+                    or skill.max_hp_pct > 0
+                    or skill.attack_speed > 0
+                    or skill.move_speed > 1.0
+                    or skill.damage_resistance > 0
                     or skill.heal_ratio > 0
                     or skill.shield_ratio > 0
                     or skill.prefab_key == "InvisibleShield"
@@ -5131,144 +5383,163 @@ class DeterministicBattleSimulator:
                 or skill.fear > 0
                 or skill.damage > 0
                 or skill.hit_times > 1
+                or skill.max_targets > 1
             )
             if not attack_capable:
                 return buffed or summoned
             damage_type = skill.damage_type or enemy.spec.damage_type
-            took_damage = False
-            for _ in range(skill.hit_times):
-                if target.hp <= 0:
-                    break
-                if target.spec.dodge > 0 and rng.random() < min(1.0, target.spec.dodge):
-                    combat_events.add("dodge:all")
-                    continue
-                raw = _enemy_attack_power(enemy, time_s) * skill.atk_scale + skill.damage
-                pen = _attacker_penetration(enemy)
-                damage = _damage(
-                    raw,
-                    _operator_defense(target, time_s),
-                    _operator_res(target, time_s),
-                    damage_type,
-                    target.spec.element_res,
-                    def_ignore_flat=pen[0],
-                    def_ignore_pct=pen[1],
-                    res_ignore_flat=pen[2],
-                    res_ignore_pct=pen[3],
-                )
-                damage *= _operator_damage_taken_mult(target)
-                damage *= _elemental_scale(target, damage_type)
-                had_shield = target.shield > 0
-                hp_damage, absorbed = _incoming_injury(
-                    target,
-                    damage,
-                    damage_type,
-                    time_s,
-                    rng,
-                    combat_events,
-                    ignore_dodge=True,
-                )
-                target.hp -= hp_damage
-                record_operator_damage_taken(target, hp_damage)
-                record_enemy_damage(enemy, hp_damage)
-                took_damage = took_damage or hp_damage > 0 or absorbed > 0
-                element_ratio = float(skill.bb.get("ep_damage_ratio") or 0.0)
-                if skill.element and element_ratio > 0:
-                    apply_element_gauge(
-                        target,
-                        skill.element,
-                        _enemy_attack_power(enemy, time_s) * element_ratio,
-                        time_s,
+            skill_targets = _enemy_skill_targets(enemy, target, skill, operators)
+            if len(skill_targets) > 1:
+                combat_events.add("enemy-skill:multi-target")
+            for skill_target in skill_targets:
+                took_damage = False
+                for _ in range(skill.hit_times):
+                    if skill_target.hp <= 0:
+                        break
+                    if skill_target.spec.dodge > 0 and rng.random() < min(
+                        1.0, skill_target.spec.dodge
+                    ):
+                        combat_events.add("dodge:all")
+                        continue
+                    raw = _enemy_attack_power(enemy, time_s) * skill.atk_scale + skill.damage
+                    pen = _attacker_penetration(enemy)
+                    damage = _damage(
+                        raw,
+                        _operator_defense(skill_target, time_s),
+                        _operator_res(skill_target, time_s),
+                        damage_type,
+                        skill_target.spec.element_res,
+                        def_ignore_flat=pen[0],
+                        def_ignore_pct=pen[1],
+                        res_ignore_flat=pen[2],
+                        res_ignore_pct=pen[3],
                     )
-                if skill.aoe_radius > 0:
-                    for ally in operators:
-                        if ally is target or ally.hp <= 0:
-                            continue
-                        distance = math.hypot(
-                            ally.spec.position.row - target.spec.position.row,
-                            ally.spec.position.col - target.spec.position.col,
+                    damage *= _operator_damage_taken_mult(skill_target)
+                    damage *= _elemental_scale(skill_target, damage_type)
+                    had_shield = skill_target.shield > 0
+                    hp_damage, absorbed = _incoming_injury(
+                        skill_target,
+                        damage,
+                        damage_type,
+                        time_s,
+                        rng,
+                        combat_events,
+                        ignore_dodge=True,
+                    )
+                    skill_target.hp -= hp_damage
+                    record_operator_damage_taken(skill_target, hp_damage)
+                    record_enemy_damage(enemy, hp_damage)
+                    took_damage = took_damage or hp_damage > 0 or absorbed > 0
+                    element_ratio = float(skill.bb.get("ep_damage_ratio") or 0.0)
+                    if skill.element and element_ratio > 0:
+                        apply_element_gauge(
+                            skill_target,
+                            skill.element,
+                            _enemy_attack_power(enemy, time_s) * element_ratio,
+                            time_s,
                         )
-                        if distance <= skill.aoe_radius + 1e-9:
-                            damage_operator(
-                                enemy,
-                                ally,
-                                raw * skill.aoe_ratio,
-                                damage_type,
-                                time_s,
+                    if skill.aoe_radius > 0:
+                        for ally in operators:
+                            if ally is skill_target or ally.hp <= 0:
+                                continue
+                            distance = math.hypot(
+                                ally.spec.position.row - skill_target.spec.position.row,
+                                ally.spec.position.col - skill_target.spec.position.col,
                             )
-                            combat_events.add("enemy-skill:aoe")
-                reflect = target.kit.talent if target.kit is not None else None
-                if (
-                    hp_damage > 0
-                    and reflect is not None
-                    and reflect.damage_reflect_scale > 0
-                    and (not reflect.damage_reflect_requires_shield or had_shield)
-                ):
-                    damage_enemy(
-                        target,
+                            if distance <= skill.aoe_radius + 1e-9:
+                                damage_operator(
+                                    enemy,
+                                    ally,
+                                    raw * skill.aoe_ratio,
+                                    damage_type,
+                                    time_s,
+                                )
+                                combat_events.add("enemy-skill:aoe")
+                    reflect = skill_target.kit.talent if skill_target.kit is not None else None
+                    if (
+                        hp_damage > 0
+                        and reflect is not None
+                        and reflect.damage_reflect_scale > 0
+                        and (not reflect.damage_reflect_requires_shield or had_shield)
+                    ):
+                        damage_enemy(
+                            skill_target,
+                            enemy,
+                            skill_target.atk
+                            * reflect.damage_reflect_scale
+                            * _operator_atk_mult(skill_target, time_s),
+                            reflect.damage_reflect_type,
+                            time_s,
+                        )
+                        combat_events.add("talent:damage-reflect")
+                    active_kit = _active_kit(skill_target, time_s)
+                    if (
+                        active_kit is not None
+                        and active_kit.min_hp > 0
+                        and skill_target.hp < active_kit.min_hp
+                    ):
+                        skill_target.hp = active_kit.min_hp
+                        combat_events.add("skill:min-hp")
+                kit = skill_target.kit
+                talent = kit.talent if kit else None
+                if took_damage and talent is not None and talent.on_damaged_debuff is not None:
+                    _apply_enemy_debuff(
                         enemy,
-                        target.atk * reflect.damage_reflect_scale,
-                        reflect.damage_reflect_type,
+                        talent.on_damaged_debuff,
                         time_s,
+                        rng,
+                        combat_events,
                     )
-                    combat_events.add("talent:damage-reflect")
-                active_kit = _active_kit(target, time_s)
+                active_kit = _active_kit(skill_target, time_s)
                 if (
-                    active_kit is not None
-                    and active_kit.min_hp > 0
-                    and target.hp < active_kit.min_hp
+                    took_damage
+                    and active_kit is not None
+                    and active_kit.counter_on_damaged_scale > 0
                 ):
-                    target.hp = active_kit.min_hp
-                    combat_events.add("skill:min-hp")
-            kit = target.kit
-            talent = kit.talent if kit else None
-            if took_damage and talent is not None and talent.on_damaged_debuff is not None:
-                _apply_enemy_debuff(
-                    enemy,
-                    talent.on_damaged_debuff,
-                    time_s,
-                    rng,
-                    combat_events,
-                )
-            active_kit = _active_kit(target, time_s)
-            if took_damage and active_kit is not None and active_kit.counter_on_damaged_scale > 0:
-                counter = target.defense * active_kit.counter_on_damaged_scale
-                counter = _damage(
-                    counter,
-                    _enemy_defense(enemy, time_s),
-                    enemy.res,
-                    "phys",
-                    enemy.spec.element_res,
-                )
-                counter *= enemy.damage_taken_mult
-                damage_enemy(target, enemy, counter, "phys", time_s)
-                combat_events.add("kit:counter")
-            if skill.stun > 0 and rng.random() < skill.stun_prob:
-                target.stun_until = max(target.stun_until, time_s + skill.stun)
-                combat_events.add("status:stun")
-            if skill.freeze > 0 and rng.random() < skill.stun_prob:
-                target.freeze_until = max(target.freeze_until, time_s + skill.freeze)
-                combat_events.add("status:freeze")
-            if skill.sleep > 0 and rng.random() < skill.stun_prob:
-                target.sleep_until = max(target.sleep_until, time_s + skill.sleep)
-                combat_events.add("status:sleep")
-            if skill.fear > 0 and rng.random() < skill.stun_prob:
-                target.fear_until = max(target.fear_until, time_s + skill.fear)
-                combat_events.add("status:fear")
-            if skill.slow > 0 and rng.random() < skill.stun_prob:
-                _apply_slow(target, time_s, skill.slow, skill.slow_mult)
-                combat_events.add("status:slow")
-            if skill.cold > 0 and rng.random() < skill.stun_prob:
-                if time_s + 1e-9 < target.cold_until:
-                    target.freeze_until = max(target.freeze_until, time_s + skill.cold)
+                    counter = skill_target.defense * active_kit.counter_on_damaged_scale
+                    counter = _damage(
+                        counter,
+                        _enemy_defense(enemy, time_s),
+                        enemy.res,
+                        "phys",
+                        enemy.spec.element_res,
+                    )
+                    counter *= enemy.damage_taken_mult
+                    damage_enemy(skill_target, enemy, counter, "phys", time_s)
+                    combat_events.add("kit:counter")
+                if skill.stun > 0 and rng.random() < skill.stun_prob:
+                    skill_target.stun_until = max(skill_target.stun_until, time_s + skill.stun)
+                    combat_events.add("status:stun")
+                if skill.freeze > 0 and rng.random() < skill.stun_prob:
+                    skill_target.freeze_until = max(
+                        skill_target.freeze_until, time_s + skill.freeze
+                    )
                     combat_events.add("status:freeze")
-                else:
-                    target.cold_until = max(target.cold_until, time_s + skill.cold)
-                    combat_events.add("status:cold")
-            if skill.levitate > 0 and rng.random() < skill.stun_prob:
-                target.levitate_until = max(target.levitate_until, time_s + skill.levitate)
-                combat_events.add("status:levitate")
-            if target.hp <= 1e-9:
-                handle_lethal(target, enemy, time_s)
+                if skill.sleep > 0 and rng.random() < skill.stun_prob:
+                    skill_target.sleep_until = max(skill_target.sleep_until, time_s + skill.sleep)
+                    combat_events.add("status:sleep")
+                if skill.fear > 0 and rng.random() < skill.stun_prob:
+                    skill_target.fear_until = max(skill_target.fear_until, time_s + skill.fear)
+                    combat_events.add("status:fear")
+                if skill.slow > 0 and rng.random() < skill.stun_prob:
+                    _apply_slow(skill_target, time_s, skill.slow, skill.slow_mult)
+                    combat_events.add("status:slow")
+                if skill.cold > 0 and rng.random() < skill.stun_prob:
+                    if time_s + 1e-9 < skill_target.cold_until:
+                        skill_target.freeze_until = max(
+                            skill_target.freeze_until, time_s + skill.cold
+                        )
+                        combat_events.add("status:freeze")
+                    else:
+                        skill_target.cold_until = max(skill_target.cold_until, time_s + skill.cold)
+                        combat_events.add("status:cold")
+                if skill.levitate > 0 and rng.random() < skill.stun_prob:
+                    skill_target.levitate_until = max(
+                        skill_target.levitate_until, time_s + skill.levitate
+                    )
+                    combat_events.add("status:levitate")
+                if skill_target.hp <= 1e-9:
+                    handle_lethal(skill_target, enemy, time_s)
             return True
 
         def advance_pending_skill(enemy: _EnemyState, time_s: float) -> bool:
@@ -5831,7 +6102,12 @@ class DeterministicBattleSimulator:
                 0.05,
                 _current_interval(source, time_s) * skill_kit.counter_interval_ratio,
             )
-            amount = source.atk * skill_kit.counter_scale * source.damage_mult
+            amount = (
+                source.atk
+                * skill_kit.counter_scale
+                * source.damage_mult
+                * _operator_atk_mult(source, time_s)
+            )
             amount = _damage(
                 amount,
                 _enemy_defense(target, time_s),
@@ -5891,7 +6167,13 @@ class DeterministicBattleSimulator:
             for victim in list(victims):
                 if victim not in enemies:
                     continue
-                amount = source.atk * burst.atk_scale * source.damage_mult * crit
+                amount = (
+                    source.atk
+                    * burst.atk_scale
+                    * source.damage_mult
+                    * crit
+                    * _operator_atk_mult(source, time_s)
+                )
                 amount = _damage(
                     amount,
                     _enemy_defense(victim, time_s),
@@ -6362,7 +6644,7 @@ class DeterministicBattleSimulator:
                 damage_enemy(
                     target,
                     enemy,
-                    target.atk * talent.damage_reflect_scale,
+                    target.atk * talent.damage_reflect_scale * _operator_atk_mult(target, time_s),
                     talent.damage_reflect_type,
                     time_s,
                 )
@@ -6810,12 +7092,15 @@ class DeterministicBattleSimulator:
                     if aura.aura_sp_recovery > 0:
                         _gain_sp(ally, aura.aura_sp_recovery * dt, time_s)
 
-            # Enemy death pollution zones tick on allies before regeneration.
+            # Enemy death/skill zones tick on allies before regeneration.
             for entry in list(death_zones):
                 source, row, col, until, next_tick, zone = entry
                 if time_s > until + 1e-9:
                     death_zones.remove(entry)
                     continue
+                if zone.follow_source and source in enemies and source.hp > 0:
+                    row = source.row
+                    col = source.col
                 guard = 0
                 while time_s + 1e-9 >= next_tick and guard < 8:
                     guard += 1
@@ -6827,7 +7112,7 @@ class DeterministicBattleSimulator:
                             operator.spec.position.row - row,
                             operator.spec.position.col - col,
                         )
-                        if distance > zone.radius + 1e-9:
+                        if not zone.global_scope and distance > zone.radius + 1e-9:
                             continue
                         amount = zone.damage_high if operator.spec.flying else zone.damage_low
                         if amount > 0:
@@ -6837,6 +7122,28 @@ class DeterministicBattleSimulator:
                                 amount,
                                 zone.damage_type,
                                 time_s,
+                            )
+                        if zone.attack_speed_debuff > 0:
+                            operator.aspd_debuff = max(
+                                operator.aspd_debuff, zone.attack_speed_debuff
+                            )
+                            operator.aspd_debuff_until = max(operator.aspd_debuff_until, until)
+                            combat_events.add("enemy:zone:aspd-debuff")
+                        if zone.atk_pct < 0:
+                            weaken = max(0.0, 1.0 + zone.atk_pct)
+                            if time_s + 1e-9 < operator.atk_debuff_until:
+                                operator.atk_debuff_mult = min(operator.atk_debuff_mult, weaken)
+                            else:
+                                operator.atk_debuff_mult = weaken
+                            operator.atk_debuff_until = max(operator.atk_debuff_until, until)
+                            combat_events.add("enemy:zone:atk-weaken")
+                        if zone.element and zone.element_amount > 0:
+                            apply_element_gauge(
+                                operator,
+                                zone.element,
+                                zone.element_amount,
+                                time_s,
+                                source,
                             )
                     combat_events.add("enemy:death-zone-tick")
                 death_zones[death_zones.index(entry)] = (
@@ -7016,7 +7323,9 @@ class DeterministicBattleSimulator:
                             damage_enemy(
                                 zone.source,
                                 enemy,
-                                zone.source.atk * zone.scale,
+                                zone.source.atk
+                                * zone.scale
+                                * _operator_atk_mult(zone.source, time_s),
                                 zone.damage_type,
                                 time_s,
                             )
@@ -7135,6 +7444,8 @@ class DeterministicBattleSimulator:
                     continue
                 advance_pollution(enemy, time_s)
                 advance_chimera(enemy, time_s)
+                if schedule_operator_debuff(enemy, time_s):
+                    continue
                 if advance_pending_skill(enemy, time_s):
                     continue
                 if advance_shield_burst(enemy, time_s):
@@ -7832,6 +8143,7 @@ class DeterministicBattleSimulator:
                 attack = (operator.base_atk + operator.static_atk_flat + atk_flat) * (
                     1.0 + operator.static_atk_pct + atk_pct
                 )
+                attack *= _operator_atk_mult(operator, time_s)
                 if (
                     operator.arcane_max > 0
                     and operator.arcane_step_interval > 0
@@ -8386,7 +8698,9 @@ class DeterministicBattleSimulator:
                             damage_enemy(
                                 operator,
                                 target,
-                                operator.atk * talent.extra_arts_on_hit_scale,
+                                operator.atk
+                                * talent.extra_arts_on_hit_scale
+                                * _operator_atk_mult(operator, time_s),
                                 "arts",
                                 time_s,
                             )

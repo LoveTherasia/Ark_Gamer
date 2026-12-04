@@ -29,7 +29,9 @@ from .effects import (
     enemy_normal_element,
     enemy_normal_target_caps,
     enemy_projectile_boom_effect,
+    enemy_rebirth_effect,
     enemy_revive_effect,
+    enemy_shield_effects,
     enemy_skills,
     enemy_stack_effect,
     enemy_talent_effects,
@@ -560,6 +562,7 @@ def build_scenario_from_observation(
         stats = enemy_record.get("stats") or {}
         path = _lane_for_gate(lanes, preview.get("gate"))
         atk_value = float(preview.get("atk_now") or preview.get("atk") or stats.get("atk") or 0)
+        enemy_hp = float(preview.get("hp_now") or preview.get("hp") or stats.get("maxHp") or 1)
         death_explosion, death_zone, death_spawns = enemy_death_effects(
             enemy_record, attack=atk_value
         )
@@ -571,11 +574,12 @@ def build_scenario_from_observation(
                 enemy_id=enemy_key,
                 name=str(preview.get("name") or enemy_key),
                 rank=str(enemy_record.get("rank") or "NORMAL").upper(),
-                hp=float(preview.get("hp_now") or preview.get("hp") or stats.get("maxHp") or 1),
+                hp=enemy_hp,
                 atk=atk_value,
                 defense=float(preview.get("def") or stats.get("def") or 0),
                 res=float(preview.get("res") or stats.get("res") or 0),
                 element_res=float(preview.get("element_res") or stats.get("elementDmgRes") or 0),
+                shields=enemy_shield_effects(enemy_record, max_hp=enemy_hp),
                 weight=max(0, int(stats.get("massLevel") or 0)),
                 block_weight=max(
                     1,
@@ -630,6 +634,7 @@ def build_scenario_from_observation(
                 aura=enemy_aura_effect(enemy_record),
                 token_only=bool(enemy_record.get("tokenOnly")),
                 confinement=enemy_confinement_effect(enemy_record),
+                rebirth=enemy_rebirth_effect(enemy_record),
                 revive=enemy_revive_effect(enemy_record),
                 stack=enemy_stack_effect(enemy_record),
                 charge=enemy_charge_effect(enemy_record),
@@ -659,6 +664,7 @@ def build_scenario_from_observation(
                 continue
             stats = record.get("stats") or {}
             attack = float(stats.get("atk") or 0)
+            enemy_hp = float(stats.get("maxHp") or 1)
             explosion, zone, spawns = enemy_death_effects(record, attack=attack)
             talent_bb = (record.get("talents") or {}).get("bb") or {}
             boom_interval, normal_hits = enemy_normal_attack_profile(record)
@@ -667,11 +673,12 @@ def build_scenario_from_observation(
                 enemy_id=key,
                 name=str(record.get("name") or key),
                 rank=str(record.get("rank") or "NORMAL").upper(),
-                hp=float(stats.get("maxHp") or 1),
+                hp=enemy_hp,
                 atk=attack,
                 defense=float(stats.get("def") or 0),
                 res=float(stats.get("res") or 0),
                 element_res=float(stats.get("elementDmgRes") or 0),
+                shields=enemy_shield_effects(record, max_hp=enemy_hp),
                 block_weight=max(
                     1,
                     int(
@@ -699,6 +706,7 @@ def build_scenario_from_observation(
                 aura=enemy_aura_effect(record),
                 token_only=bool(record.get("tokenOnly")),
                 confinement=enemy_confinement_effect(record),
+                rebirth=enemy_rebirth_effect(record),
                 revive=enemy_revive_effect(record),
                 stack=enemy_stack_effect(record),
                 charge=enemy_charge_effect(record),

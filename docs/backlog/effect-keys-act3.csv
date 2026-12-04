@@ -49,7 +49,6 @@ unsupported,Expose.weak[limit],2,enemy.talent
 unsupported,OrigAura.sp_recover_ratio,2,enemy.talent
 unsupported,Passive.attack@batch_max_target,2,enemy.talent
 unsupported,Passive.max_stack_cnt,2,enemy.talent
-unsupported,Reborn.invincible,2,enemy.talent
 unsupported,Summon.cnt,2,enemy.talent
 unsupported,add_times,2,chess.skill
 unsupported,ammo_recover,2,chess.skill
@@ -222,7 +221,6 @@ unsupported,projectile_extend_max,2,chess.talent
 unsupported,projectile_move_speed,2,chess.skill
 unsupported,radius,2,item
 unsupported,random_birth_delay,2,chess.skill
-unsupported,reborn.invincible,2,enemy.talent
 unsupported,remaining_time,2,chess.skill
 unsupported,shelter_hold_duration,2,chess.skill
 unsupported,shield_cnt,2,chess.skill
@@ -283,7 +281,6 @@ unsupported,Init.max_offset_per_second,1,enemy.talent
 unsupported,Init.move_step,1,enemy.talent
 unsupported,InitEat.cnt,1,enemy.talent
 unsupported,Light.mass_level,1,enemy.talent
-unsupported,M0Shield.init_shield_hp_ratio,1,enemy.talent
 unsupported,Madness.attack@max_cnt,1,enemy.talent
 unsupported,Madness.enemy_smdeer_mad[attack].max_cnt,1,enemy.talent
 unsupported,Mode.mode,1,enemy.talent
@@ -367,7 +364,6 @@ unsupported,heal_per_stack,1,bond
 unsupported,hitWall.value,1,enemy.talent
 unsupported,hp_per_stack,1,bond
 unsupported,hp_ratio_offset,1,enemy.skill
-unsupported,in_shop,1,band
 unsupported,inside.ability_range_forward_extend,1,enemy.talent
 unsupported,killed.value,1,enemy.talent
 unsupported,lv_up,1,band
@@ -440,7 +436,6 @@ partial,max,7,band;item
 partial,atk_base,6,bond;chess.skill
 partial,attack@cold,6,chess.skill
 partial,attack@duration,6,chess.skill;chess.talent
-partial,reborn.duration,6,enemy.talent
 partial,1.ep_damage_ratio,5,enemy.talent
 partial,1.hp_ratio,5,enemy.talent
 partial,aura.ep_damage_ratio,5,enemy.talent
@@ -462,7 +457,6 @@ partial,trait_scale,4,chess.skill
 partial,1.dynamic,3,enemy.talent
 partial,1.interval,3,enemy.talent
 partial,Driver.sp,3,enemy.talent
-partial,Reborn.duration,3,enemy.talent
 partial,SelfFear.speed_duration,3,enemy.talent
 partial,atk_scale_base,3,bond;chess.talent
 partial,aura.range_radius,3,enemy.talent
@@ -637,7 +631,6 @@ partial,p_force,2,chess.skill
 partial,pasngr_s_1.sluggish,2,chess.skill
 partial,pasngr_t_1[enhance].duration,2,chess.talent
 partial,peak_performance.hp_ratio,2,chess.talent
-partial,price,2,band
 partial,resistance_scale,2,chess.talent
 partial,robrta_s_2[recharge].cnt,2,chess.skill
 partial,s1_atk,2,chess.skill
@@ -646,7 +639,6 @@ partial,s3_atk_scale,2,chess.skill
 partial,same_wave_repeat_damage_scale,2,chess.skill
 partial,scale_bonus,2,chess.talent
 partial,scale_delta_to_one,2,chess.skill
-partial,shield.dynamic,2,enemy.talent
 partial,shield_atk_scale,2,chess.skill
 partial,shield_scale,2,chess.skill
 partial,shield_scale_skill,2,chess.skill
@@ -724,14 +716,11 @@ partial,Passive.interval,1,enemy.talent
 partial,Passive.range_radius,1,enemy.talent
 partial,Passive.sp,1,enemy.talent
 partial,Poison.attack@duration,1,enemy.talent
-partial,Reborn.hp_ratio,1,enemy.talent
 partial,ReturnToDust.range_radius,1,enemy.talent
 partial,RotateDamage.attack@range_radius,1,enemy.talent
 partial,RotateDamage.interval,1,enemy.talent
 partial,Rush.enemy_mmstck_t[trigger].interval,1,enemy.talent
 partial,Rush.mhboar_t[trigger].interval,1,enemy.talent
-partial,Shield.block_damage_cnt,1,enemy.talent
-partial,Shield.max_block_damage_cnt,1,enemy.talent
 partial,Stun.duration,1,enemy.talent
 partial,Summon.duration,1,enemy.talent
 partial,SwitchMode.interval,1,enemy.talent

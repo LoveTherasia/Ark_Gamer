@@ -21,10 +21,12 @@ from .scenario import (
     SimEnemyDeathExplosion,
     SimEnemyDeathSpawn,
     SimEnemyDeathZone,
+    SimEnemyRebirth,
     SimEnemyRevive,
     SimEnemySkill,
     SimEnemyStack,
     SimSargonBond,
+    SimShield,
     SimSkill,
     SimTokenSpawn,
     SimUrsusBond,
@@ -41,6 +43,31 @@ def _numeric_bb(raw: Any) -> dict[str, float]:
         if isinstance(value, (int, float)):
             result[str(key)] = float(value)
     return result
+
+
+def _ci_lookup(raw: Any, key: str) -> Any | None:
+    """Case-insensitive blackboard read (``DeathRattle`` vs ``deathrattle``).
+
+    Enemy data spells several namespaces with inconsistent casing.  Only the
+    lookup is case-insensitive: the stored values are returned unchanged.
+    """
+
+    if not isinstance(raw, dict):
+        return None
+    if key in raw:
+        return raw[key]
+    target = key.lower()
+    for name, value in raw.items():
+        if str(name).lower() == target:
+            return value
+    return None
+
+
+def _ci_number(raw: Any, key: str, default: float = 0.0) -> float:
+    value = _ci_lookup(raw, key)
+    return (
+        float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else default
+    )
 
 
 def _damage_type(*, desc: str, fallback: str | None = None) -> str | None:
@@ -781,6 +808,87 @@ def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
     return effects
 
 
+_ELEMENT_TOKEN_RE = re.compile(r"<\$ba\.dt\.([a-z_]+)>")
+_ELEMENT_TOKEN_ALIASES = {"burning": "burn"}
+_KNOWN_ELEMENT_TOKENS = frozenset({"burn", "neural", "apoptosis", "erosion"})
+_ELEMENT_RATIO_KEYS = (
+    "empty.attack@ep_damage_ratio",
+    "EpDamage.attack@ep_damage_ratio",
+    "epdamage.attack@ep_damage_ratio",
+    "combat.attack@ep_damage_ratio",
+    "inside.attack@ep_damage_ratio",
+    "pow.attack@ep_damage_ratio_normal",
+    "pow.attack@ep_damage_ratio",
+    "EpDamage.ep_damage_ratio",
+    "ep.ep_damage_ratio",
+    "Passive.attack@ep_damage_ratio",
+    "attack@ep_damage_ratio",
+    "ep_damage_ratio",
+)
+
+
+def enemy_element_tokens(enemy_raw: dict[str, Any]) -> list[str]:
+    """Return recognised ``<$ba.dt.*>`` element tokens from ability text.
+
+    Only tokens the engine can execute are returned.  ``burning`` is the data
+    spelling of the simulator's ``burn`` element; ``element`` is a generic
+    marker and is intentionally ignored.
+    """
+
+    tokens: list[str] = []
+
+    def add_text(value: Any) -> None:
+        if not isinstance(value, str):
+            return
+        for raw_token in _ELEMENT_TOKEN_RE.findall(value):
+            element = _ELEMENT_TOKEN_ALIASES.get(raw_token, raw_token)
+            if element in _KNOWN_ELEMENT_TOKENS and element not in tokens:
+                tokens.append(element)
+
+    for ability in enemy_raw.get("abilities") or []:
+        if isinstance(ability, dict):
+            add_text(ability.get("textRaw"))
+            add_text(ability.get("descRaw"))
+    add_text(enemy_raw.get("descRaw"))
+    return tokens
+
+
+def _has_ep_damage_ratio(bb: dict[str, float]) -> bool:
+    return any("ep_damage_ratio" in key.rsplit(".", 1)[-1] for key in bb)
+
+
+def _enemy_ep_damage_ratio(bb: dict[str, float]) -> float | None:
+    ratio = _first_number(bb, *_ELEMENT_RATIO_KEYS)
+    if ratio is None:
+        candidates = {
+            round(value, 6)
+            for key, value in bb.items()
+            if "ep_damage_ratio" in key.rsplit(".", 1)[-1] and value > 0
+        }
+        if len(candidates) == 1:
+            ratio = candidates.pop()
+    return None if ratio is None else max(0.0, float(ratio))
+
+
+def _enemy_element(
+    enemy_raw: dict[str, Any],
+    *,
+    ratio_bb: dict[str, float],
+    by_id: dict[str, str],
+) -> str:
+    """Infer an enemy element from tokens, falling back to the hand-authored map.
+
+    A token alone is not enough: the data also has to carry an
+    ``ep_damage_ratio``-family key, otherwise the enemy is not actually an
+    element carrier.
+    """
+
+    tokens = enemy_element_tokens(enemy_raw)
+    if tokens:
+        return tokens[0] if _has_ep_damage_ratio(ratio_bb) else ""
+    return by_id.get(str(enemy_raw.get("key") or ""), "")
+
+
 # Hand-authored enemy content whose element attachment is not spelled out in
 # bbStr (server/sim/content/enemies/special.js).
 ENEMY_ELEMENT_BY_ID = {
@@ -837,32 +945,15 @@ ENEMY_NORMAL_ELEMENT_BY_ID = {
 def enemy_normal_element(enemy_raw: dict[str, Any]) -> tuple[str, float]:
     """(element, ratio) attached by this enemy's normal attack, if any."""
 
-    element = ENEMY_NORMAL_ELEMENT_BY_ID.get(str(enemy_raw.get("key") or ""), "")
+    bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+    element = _enemy_element(
+        enemy_raw,
+        ratio_bb=bb,
+        by_id=ENEMY_NORMAL_ELEMENT_BY_ID,
+    )
     if not element:
         return "", 0.0
-    bb = (enemy_raw.get("talents") or {}).get("bb") or {}
-    ratio = _first_number(
-        bb,
-        "empty.attack@ep_damage_ratio",
-        "EpDamage.attack@ep_damage_ratio",
-        "epdamage.attack@ep_damage_ratio",
-        "combat.attack@ep_damage_ratio",
-        "inside.attack@ep_damage_ratio",
-        "pow.attack@ep_damage_ratio_normal",
-        "pow.attack@ep_damage_ratio",
-        "EpDamage.ep_damage_ratio",
-        "ep.ep_damage_ratio",
-        "attack@ep_damage_ratio",
-        "ep_damage_ratio",
-    )
-    if ratio is None:
-        candidates = {
-            round(value, 6)
-            for key, value in bb.items()
-            if key.rsplit(".", 1)[-1].endswith("ep_damage_ratio") and value > 0
-        }
-        if len(candidates) == 1:
-            ratio = candidates.pop()
+    ratio = _enemy_ep_damage_ratio(bb)
     return element, max(0.0, float(ratio or 0.0))
 
 
@@ -1003,6 +1094,133 @@ def enemy_revive_effect(enemy_raw: dict[str, Any]) -> SimEnemyRevive | None:
     )
 
 
+def enemy_rebirth_effect(enemy_raw: dict[str, Any]) -> SimEnemyRebirth | None:
+    """Parse a self-rebirth from ``reborn.*`` / ``Reborn.*`` talent keys.
+
+    The data carries two spellings of the same mechanic.  ``Reborn.hp_ratio``
+    is the HP ratio the enemy stands up with; when it is absent the upstream
+    ``reborn()`` default is full HP (1.0), unlike the form-switch default on
+    ``SimEnemyRebirth``.  ``reborn.duration`` is the rebirth/telegraph window
+    before standing up and maps to ``delay``; ``reborn.invincible`` is the
+    post-rebirth invulnerability window.
+
+    The rebirth is always a self form switch, so ``key`` stays empty and the
+    engine reuses the enemy's own spec (which also stops after one rebirth via
+    ``rebirth_used``).  Form-only values such as ``reborn.atk``, ``reborn.sp``
+    and the ``[reborn]`` ability prefixes (``AtkUp.enemy_...``) cannot be
+    represented on ``SimEnemyRebirth`` and are intentionally ignored.
+    """
+
+    talents = enemy_raw.get("talents") or {}
+    if not isinstance(talents, dict):
+        return None
+    bb = _numeric_bb(talents.get("bb"))
+    if not any(str(key).lower().startswith("reborn.") for key in bb):
+        return None
+    raw_ratio = _ci_lookup(bb, "Reborn.hp_ratio")
+    hp_ratio = 1.0
+    if (
+        isinstance(raw_ratio, (int, float))
+        and not isinstance(raw_ratio, bool)
+        and 0.0 < float(raw_ratio) <= 1.0
+    ):
+        hp_ratio = float(raw_ratio)
+    return SimEnemyRebirth(
+        key="",
+        hp_ratio=hp_ratio,
+        delay=max(0.0, _ci_number(bb, "reborn.duration")),
+        invulnerable=max(0.0, _ci_number(bb, "reborn.invincible")),
+    )
+
+
+def enemy_shield_effects(
+    enemy_raw: dict[str, Any],
+    *,
+    max_hp: float | None = None,
+) -> list[SimShield]:
+    """Parse the enemy shield layers the engine can execute from spawn.
+
+    ``max_hp`` lets the scenario builders pass the already-scaled enemy HP;
+    without it the record's base ``stats.maxHp`` is used.
+
+    Supported keys:
+
+    * ``M0Shield.init_shield_hp_ratio`` — HP-ratio barrier (any damage).
+    * ``Shield.max_block_damage_cnt`` / ``Shield.block_damage_cnt`` — the
+      native phys/arts count shield (``hits``; upstream grants the max count).
+    * ``shield.dynamic`` — the initial arts-only barrier of 1509/1511.
+    * ``RefreshShield.dynamic`` (skill) — the same arts barrier, refreshed by
+      the skill; the initial layer is modelled, the periodic refresh is not.
+    * ``refreshshield.hp_ratio`` (skill or talent) — HP-ratio barrier (any
+      damage) such as 墓碑's periodic shield.
+
+    Deliberately skipped because their semantics are not a spawn-time shield
+    or the engine cannot associate the value with a layer: ``ShieldGen``
+    (unblocked-only damage reduction), ``Shield.max_stack_cnt`` /
+    ``min_stack_cnt`` and the ColdShield/MeltShield stacks (layered cold
+    shield), ``InvisibleShield`` (already modelled as an enemy skill),
+    ``ShieldBurst.dynamic`` (shield + delayed blast skill), ``1.shield_ratio``,
+    and the while-up stat buffs ``M0Shield.damage_resistance`` /
+    ``M0Shield.attack_speed`` / ``shield.max_hp`` / ``shield.attack_speed``
+    (persistent modifiers, not shield amounts).
+    """
+
+    talents = enemy_raw.get("talents") or {}
+    bb = _numeric_bb(talents.get("bb")) if isinstance(talents, dict) else {}
+    stats = enemy_raw.get("stats") or {}
+    hp = (
+        float(max_hp)
+        if isinstance(max_hp, (int, float)) and float(max_hp) > 0
+        else max(0.0, float(stats.get("maxHp") or 0))
+    )
+    shields: list[SimShield] = []
+
+    ratio = _ci_number(bb, "M0Shield.init_shield_hp_ratio")
+    if ratio > 0 and hp > 0:
+        shields.append(SimShield(amount=ratio * hp, group="M0Shield"))
+
+    hits = 0
+    for key in ("Shield.max_block_damage_cnt", "Shield.block_damage_cnt"):
+        value = _ci_lookup(bb, key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            hits = max(hits, int(value))
+    if hits > 0:
+        shields.append(
+            SimShield(
+                hits=hits,
+                damage_types=["phys", "arts"],
+                group="Shield",
+            )
+        )
+
+    skill_shields = [
+        _numeric_bb(skill.get("bb"))
+        for skill in enemy_raw.get("skills") or []
+        if isinstance(skill, dict) and str(skill.get("prefabKey") or "").lower() == "refreshshield"
+    ]
+    dynamic = 0.0
+    for skill_bb in skill_shields:
+        dynamic = max(dynamic, _ci_number(skill_bb, "dynamic"))
+    if dynamic <= 0:
+        dynamic = _ci_number(bb, "shield.dynamic")
+    if dynamic > 0:
+        shields.append(
+            SimShield(
+                amount=dynamic,
+                damage_types=["arts"],
+                group="shield.dynamic",
+            )
+        )
+
+    ratio = max(
+        _ci_number(bb, "refreshshield.hp_ratio"),
+        max((_ci_number(skill_bb, "hp_ratio") for skill_bb in skill_shields), default=0.0),
+    )
+    if ratio > 0 and hp > 0:
+        shields.append(SimShield(amount=ratio * hp, group="refreshshield"))
+    return shields
+
+
 def enemy_confinement_effect(enemy_raw: dict[str, Any]) -> SimEnemyConfinement | None:
     """Parse the prisoner confinement/release state from ``talents.bb``."""
 
@@ -1063,6 +1281,75 @@ def enemy_aura_effect(enemy_raw: dict[str, Any]) -> SimEnemyAura | None:
     )
 
 
+_OPERATOR_DEBUFF_PREFABS = frozenset(
+    {
+        "AcidRain",
+        "AtkDesWeaken",
+        "Bound",
+        "FearCage",
+        "Roar",
+        "SandStorm",
+    }
+)
+_ZONE_PREFABS = frozenset({"AcidRain", "Flame"})
+
+
+def _prefixed_cd_field(bb: dict[str, float], field: str) -> float | None:
+    """Read ``<prefix>[cd].<field>`` when the value is unambiguous.
+
+    Flame/fire store their real duration and cooldown under skill-specific
+    prefixes instead of the generic ``bb.duration``/``raw.cooldown`` slots.
+    """
+
+    suffix = f"[cd].{field}"
+    values = {round(value, 6) for key, value in bb.items() if key.endswith(suffix)}
+    if len(values) == 1:
+        return values.pop()
+    return None
+
+
+def _enemy_skill_zone(
+    enemy_raw: dict[str, Any],
+    prefab: str,
+    bb: dict[str, float],
+    *,
+    duration: float,
+) -> SimEnemyDeathZone | None:
+    """Build the lingering zone for Flame/AcidRain-style skills."""
+
+    stats = enemy_raw.get("stats") or {}
+    attack = max(0.0, float(stats.get("atk") or 0.0))
+    if prefab == "Flame":
+        talent_bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+        scale = max(0.0, float(bb.get("atk_scale") or 0.0))
+        amount = attack * scale
+        element_amount = attack * max(0.0, float(bb.get("ep_damage_ratio") or 0.0))
+        return SimEnemyDeathZone(
+            radius=max(0.0, float(talent_bb.get("traitAbility.range_radius") or 1.1)),
+            duration=max(0.0, duration),
+            interval=max(0.05, float(bb.get("hit_interval") or 0.5)),
+            damage_low=amount,
+            damage_high=amount,
+            damage_type="arts",
+            element="burn" if element_amount > 0 else "",
+            element_amount=element_amount,
+            follow_source=True,
+        )
+    if prefab == "AcidRain":
+        amount = max(0.0, float(bb.get("damage") or 0.0))
+        return SimEnemyDeathZone(
+            radius=0.0,
+            duration=max(0.0, duration),
+            interval=max(0.05, float(bb.get("interval") or 0.5)),
+            damage_low=amount,
+            damage_high=amount,
+            damage_type="true",
+            attack_speed_debuff=max(0.0, -float(bb.get("attack_speed") or 0.0)),
+            global_scope=True,
+        )
+    return None
+
+
 def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
     """Convert enemy skill records into timed attack/buff descriptors."""
 
@@ -1078,6 +1365,19 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
             summon_key = None
         atk_scale = float(bb.get("atk_scale") or bb.get("damage_scale") or 1.0)
         prefab = str(raw.get("prefabKey") or raw.get("skillId") or "")
+        prefixed_duration = _prefixed_cd_field(bb, "duration")
+        prefixed_cooldown = _prefixed_cd_field(bb, "cooldown")
+        duration = max(
+            0.0,
+            float(raw.get("duration") or bb.get("duration") or prefixed_duration or 0.0),
+        )
+        cooldown = max(0.0, float(raw.get("cooldown") or prefixed_cooldown or 0.0))
+        zone = _enemy_skill_zone(enemy_raw, prefab, bb, duration=duration)
+        applies_to = (
+            "operators"
+            if prefab in _OPERATOR_DEBUFF_PREFABS or prefab in _ZONE_PREFABS
+            else "enemy"
+        )
         # Hand-authored content keys whose summon target is not in bbStr.
         # 枯朽萃聚使徒's BornBugs spawns 3 枯朽之种 (enemy_1269_nhfly).
         special_summons = {
@@ -1112,6 +1412,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
             max_targets = max(max_targets, 3)
         if prefab in double_target_prefabs:
             max_targets = max(max_targets, 2)
+        batch_max_target = max(0, int(bb.get("batch_max_target") or 0))
         hit_times = int(bb.get("times") or 1)
         if prefab in triple_prefabs:
             hit_times = max(hit_times, 3)
@@ -1136,22 +1437,28 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
         levitate = float(bb.get("levitate") or bb.get("attack@levitate") or 0.0)
         prob = float(bb.get("prob") or bb.get("attack@prob") or 1.0)
         move_speed = float(bb.get("move_speed") or 1.0)
-        element = ENEMY_ELEMENT_BY_ID.get(str(enemy_raw.get("key") or ""), "")
+        talent_bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+        element = _enemy_element(
+            enemy_raw,
+            ratio_bb={**talent_bb, **bb},
+            by_id=ENEMY_ELEMENT_BY_ID,
+        )
         initial_sp = max(0, int(raw.get("spCost") or 0)) if prefab == "PollutedRangedAtk" else 0
         result.append(
             SimEnemySkill(
                 skill_id=str(raw.get("skillId") or raw.get("prefabKey") or f"enemy-skill-{index}"),
                 prefab_key=str(raw.get("prefabKey") or ""),
                 name=str(raw.get("name") or raw.get("prefabKey") or ""),
-                cooldown=max(0.0, float(raw.get("cooldown") or 0.0)),
+                cooldown=cooldown,
                 init_cooldown=max(0.0, float(raw.get("initCooldown") or 0.0)),
                 cast_delay=max(0.0, float(bb.get("delay") or 0.0)),
                 priority=int(raw.get("priority") or 0),
                 sp_cost=max(0, int(raw.get("spCost") or 0)),
                 initial_sp=initial_sp,
-                duration=max(0.0, float(raw.get("duration") or bb.get("duration") or 0.0)),
+                duration=duration,
                 atk_scale=max(0.0, atk_scale),
                 max_targets=max(1, max_targets),
+                batch_max_target=batch_max_target,
                 hit_times=max(1, hit_times),
                 aoe_radius=aoe_radius,
                 aoe_ratio=aoe_ratio,
@@ -1172,7 +1479,10 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                 attack_speed=float(bb.get("attack_speed") or 0.0),
                 move_speed=max(0.01, move_speed),
                 damage_resistance=min(1.0, max(0.0, float(bb.get("damage_resistance") or 0.0))),
-                heal_ratio=max(0.0, float(bb.get("hp_ratio") or 0.0)),
+                # FearCage's ``hp_ratio`` is a cage/bleed parameter, not a heal.
+                heal_ratio=(
+                    0.0 if prefab == "FearCage" else max(0.0, float(bb.get("hp_ratio") or 0.0))
+                ),
                 summon_key=summon_key,
                 summon_count=(
                     special_summon[1]
@@ -1180,6 +1490,8 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                     else max(1, int(bb.get("count") or bb.get("cnt") or 1))
                 ),
                 element=element,
+                zone=zone,
+                applies_to=applies_to,
                 bb=bb,
             )
         )
@@ -1200,24 +1512,43 @@ def enemy_death_effects(
     ``DeadSpawn`` is the death-spawn archetype (the refactor's ``kitDeathSpawn``);
     ``DeadBoom`` is 沸泉's death blast.  The blast applies an ASPD debuff that is
     not modeled here, so it is reported as a partial execution by coverage.
+    Death-spawn namespaces are matched case-insensitively: the data uses both
+    ``deathrattle.*`` and ``DeathRattle.enemy_key`` for the same mechanic.
     """
 
     talents = enemy_raw.get("talents") or {}
     if not isinstance(talents, dict):
-        return None, []
+        return None, None, []
     bb = _numeric_bb(talents.get("bb"))
     strings = talents.get("bbStr") or {}
     if not isinstance(strings, dict):
         strings = {}
     spawns: list[SimEnemyDeathSpawn] = []
 
-    def add_spawn(prefix: str, default_count: int = 1, default_delay: float = 0.0) -> None:
-        key = strings.get(f"{prefix}.enemy_key")
-        if not isinstance(key, str) or not key:
+    def add_spawn(
+        prefixes: str | tuple[str, ...],
+        default_count: int = 1,
+        default_delay: float = 0.0,
+    ) -> None:
+        names = (prefixes,) if isinstance(prefixes, str) else prefixes
+        key = None
+        matched_prefix = ""
+        for prefix in names:
+            for name, value in strings.items():
+                if str(name).lower() == f"{prefix}.enemy_key".lower() and isinstance(value, str):
+                    key = value
+                    matched_prefix = str(name).rsplit(".", 1)[0]
+                    break
+            if key:
+                break
+        if not key:
             return
-        count = int(bb.get(f"{prefix}.cnt", default_count) + bb.get(f"{prefix}.cnt_add", 0.0))
-        delay = max(0.0, float(bb.get(f"{prefix}.delay", default_delay)))
-        offset_bound = max(0.0, float(bb.get(f"{prefix}.offset_bound", 0.0)))
+        count = int(
+            _ci_number(bb, f"{matched_prefix}.cnt", default_count)
+            + _ci_number(bb, f"{matched_prefix}.cnt_add", 0.0)
+        )
+        delay = max(0.0, _ci_number(bb, f"{matched_prefix}.delay", default_delay))
+        offset_bound = max(0.0, _ci_number(bb, f"{matched_prefix}.offset_bound", 0.0))
         if count > 0:
             spawns.append(
                 SimEnemyDeathSpawn(
@@ -1230,8 +1561,8 @@ def enemy_death_effects(
 
     add_spawn("DeadSpawn", default_delay=0.0)
     # Sarkaz child soldiers and mechanics replace themselves on death.
-    add_spawn("deathrattle", default_count=1, default_delay=1.0)
-    add_spawn("Attack", default_count=1, default_delay=1.0)
+    add_spawn(("deathrattle", "DeathRattle"), default_count=1, default_delay=1.0)
+    add_spawn(("Attack", "attack"), default_count=1, default_delay=1.0)
     explosion = None
     death_zone = None
     if any(key.startswith("PollutedDie.") for key in bb):

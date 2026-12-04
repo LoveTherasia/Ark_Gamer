@@ -26,7 +26,9 @@ from .effects import (
     enemy_normal_element,
     enemy_normal_target_caps,
     enemy_projectile_boom_effect,
+    enemy_rebirth_effect,
     enemy_revive_effect,
+    enemy_shield_effects,
     enemy_skills,
     enemy_stack_effect,
     enemy_talent_effects,
@@ -363,6 +365,7 @@ def build_wave_scenario(
         normal_targets, normal_batch_max_target = enemy_normal_target_caps(raw)
         attack_element, attack_element_ratio = enemy_normal_element(raw)
         death_explosion, death_zone, death_spawns = enemy_death_effects(raw, attack=scaled_atk)
+        enemy_hp = float(stats.get("maxHp") or 1) * scale["hp"]
         talent_bb = (raw.get("talents") or {}).get("bb") or {}
         block_weight = max(
             1,
@@ -379,11 +382,12 @@ def build_wave_scenario(
                 name=str(raw.get("name") or key),
                 owner_player_id=owner_player_id,
                 rank=str(raw.get("rank") or "NORMAL").upper(),
-                hp=float(stats.get("maxHp") or 1) * scale["hp"],
+                hp=enemy_hp,
                 atk=scaled_atk,
                 defense=float(stats.get("def") or 0),
                 res=float(stats.get("res") or 0),
                 element_res=float(stats.get("elementDmgRes") or 0),
+                shields=enemy_shield_effects(raw, max_hp=enemy_hp),
                 weight=max(0, int(stats.get("massLevel") or 0)),
                 block_weight=block_weight,
                 blocker_block_bonus=blocker_block_bonus,
@@ -419,6 +423,7 @@ def build_wave_scenario(
                 aura=enemy_aura_effect(raw),
                 token_only=bool(raw.get("tokenOnly")),
                 confinement=enemy_confinement_effect(raw),
+                rebirth=enemy_rebirth_effect(raw),
                 revive=enemy_revive_effect(raw),
                 stack=enemy_stack_effect(raw),
                 charge=enemy_charge_effect(raw),
@@ -444,6 +449,7 @@ def build_wave_scenario(
                 continue
             stats = raw.get("stats") or {}
             attack = float(stats.get("atk") or 0) * scale["atk"]
+            enemy_hp = float(stats.get("maxHp") or 1) * scale["hp"]
             attack_windup, attack_rest = enemy_attack_timing(raw)
             boom_interval, normal_hits = enemy_normal_attack_profile(raw)
             normal_targets, normal_batch_max_target = enemy_normal_target_caps(raw)
@@ -455,11 +461,12 @@ def build_wave_scenario(
                 name=str(raw.get("name") or key),
                 owner_player_id=owner_player_id,
                 rank=str(raw.get("rank") or "NORMAL").upper(),
-                hp=float(stats.get("maxHp") or 1) * scale["hp"],
+                hp=enemy_hp,
                 atk=attack,
                 defense=float(stats.get("def") or 0),
                 res=float(stats.get("res") or 0),
                 element_res=float(stats.get("elementDmgRes") or 0),
+                shields=enemy_shield_effects(raw, max_hp=enemy_hp),
                 block_weight=max(
                     1,
                     int(
@@ -491,6 +498,7 @@ def build_wave_scenario(
                 aura=enemy_aura_effect(raw),
                 token_only=bool(raw.get("tokenOnly")),
                 confinement=enemy_confinement_effect(raw),
+                rebirth=enemy_rebirth_effect(raw),
                 revive=enemy_revive_effect(raw),
                 stack=enemy_stack_effect(raw),
                 charge=enemy_charge_effect(raw),

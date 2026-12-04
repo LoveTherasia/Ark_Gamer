@@ -92,6 +92,11 @@ class MatchPlayer:
     band_pending_grants: int = 0
     band_bought_round: int = 0
     band_gain_counts: dict[int, int] = field(default_factory=dict)
+    band_bond_refreshes: int = 0
+    band_bond_refresh_bond: str = ""
+    band_bond_refresh_count: int = 0
+    equip_discount_amount: int = 0
+    equip_discount_uses: int = 0
     item_round_coins: int = 0
     bond_layer_coins: dict[str, int] = field(default_factory=dict)
     bond_discount_tier: dict[str, int] = field(default_factory=dict)
@@ -1172,30 +1177,139 @@ class MatchSimulator:
             deployable_tiles=player.deployable_tiles,
         )
         if result.get("ok"):
-            self._apply_command_grants(player, effect_id)
+            self._apply_command_grants(player, effect_id, target)
         return result
 
-    def _apply_command_grants(self, player: MatchPlayer, effect_id: str) -> None:
+    @staticmethod
+    def _command_params(buff: dict[str, Any]) -> dict[str, Any]:
+        params: dict[str, Any] = {}
+        bb = buff.get("bb")
+        if isinstance(bb, dict):
+            params.update(bb)
+        bb_str = buff.get("bbStr")
+        if isinstance(bb_str, dict):
+            params.update(bb_str)
+        return params
+
+    def _apply_command_grants(
+        self,
+        player: MatchPlayer,
+        effect_id: str,
+        target: dict[str, Any] | None = None,
+    ) -> None:
         row = self.commands.by_effect.get(effect_id) or {}
         for buff in row.get("buffs") or []:
-            if not isinstance(buff, dict) or str(buff.get("key") or "") != "skill_gain_bond_char":
+            if not isinstance(buff, dict):
                 continue
-            params: dict[str, Any] = {}
-            bb = buff.get("bb")
-            if isinstance(bb, dict):
-                params.update(bb)
-            bb_str = buff.get("bbStr")
-            if isinstance(bb_str, dict):
-                params.update(bb_str)
-            bond = str(params.get("bond") or "")
-            if not bond:
-                continue
-            count = max(1, int(params.get("count") or 1))
-            for _ in range(min(10, count)):
-                chess_id = self._roll_bond_chess(bond, player.shop.level)
-                if chess_id is None:
-                    break
-                self.add_chess(player.player_id, chess_id)
+            key = str(buff.get("key") or "")
+            params = self._command_params(buff)
+            if key == "skill_gain_bond_char":
+                bond = str(params.get("bond") or "")
+                if not bond:
+                    continue
+                count = max(1, int(params.get("count") or 1))
+                for _ in range(min(10, count)):
+                    chess_id = self._roll_bond_chess(bond, player.shop.level)
+                    if chess_id is None:
+                        break
+                    self.add_chess(player.player_id, chess_id)
+            elif key == "skill_refresh_shop_bond_char":
+                self._command_refresh_bond(player, params)
+            elif key == "skill_remove_gain_bond_char":
+                self._command_remove_gain_bond(player, params, target or {})
+            elif key == "skill_next_equip_buy_discount":
+                amount = max(0, int(params.get("count") or 0))
+                times = max(1, int(params.get("times") or 1))
+                if amount > 0:
+                    player.equip_discount_amount = amount
+                    player.equip_discount_uses = times
+
+    def _command_refresh_bond(
+        self,
+        player: MatchPlayer,
+        params: dict[str, Any],
+    ) -> None:
+        """杜遥夜's command: refresh the shop, guaranteeing bond chess."""
+
+        bond = str(params.get("bond") or "")
+        if not bond:
+            return
+        result = self.refresh_shop(player.player_id)
+        if not result.get("ok"):
+            return
+        replaced = self._ensure_shop_bond(
+            player,
+            bond,
+            max(1, int(params.get("count") or 1)),
+        )
+        self.record_event(
+            "band:skill-refresh-bond",
+            player_id=player.player_id,
+            bond=bond,
+            replaced=replaced,
+        )
+
+    def _command_remove_gain_bond(
+        self,
+        player: MatchPlayer,
+        params: dict[str, Any],
+        target: dict[str, Any],
+    ) -> None:
+        """Remove one own or shop chess and swap in a lower-tier bond chess."""
+
+        bond = str(params.get("bond") or "")
+        if not bond:
+            return
+        if int(params.get("in_shop") or 0) == 1:
+            slot_index = target.get("slot")
+            if not isinstance(slot_index, int) or not (0 <= slot_index < len(player.shop.slots)):
+                return
+            slot = player.shop.slots[slot_index]
+            if slot is None or slot.kind != "chess":
+                return
+            raw = self.data.chess.get(slot.item_id) or {}
+            tier = max(1, min(6, int(raw.get("tier") or 1)))
+            chess_id = self._roll_bond_chess(bond, tier)
+            if chess_id is None:
+                return
+            player.shop.slots[slot_index] = ShopSlot(
+                "chess",
+                chess_id,
+                self.economy.chess_price(chess_id),
+                frozen=player.shop.frozen,
+            )
+            self.record_event(
+                "band:skill-shop-swap-bond",
+                player_id=player.player_id,
+                bond=bond,
+                removed=slot.item_id,
+                chess_id=chess_id,
+            )
+            return
+        uid = target.get("uid")
+        if not isinstance(uid, int):
+            return
+        inventory = self._inventory(player)
+        piece = inventory.find(uid)
+        if piece is None or not piece.is_chess:
+            return
+        raw = self.data.chess.get(piece.piece_id) or {}
+        tier = max(1, min(6, int(raw.get("tier") or 1)))
+        chess_id = self._roll_bond_chess(bond, tier)
+        if chess_id is None:
+            return
+        inventory.remove(uid)
+        player.operators.pop(uid, None)
+        if player.roster is not None:
+            player.roster.operators.pop(uid, None)
+        self.add_chess(player.player_id, chess_id)
+        self.record_event(
+            "band:skill-remove-gain-bond",
+            player_id=player.player_id,
+            bond=bond,
+            removed=piece.piece_id,
+            chess_id=chess_id,
+        )
 
     # ------------------------------------------------------------------ economy / inventory
     def _band_hooks(self, player: MatchPlayer) -> BandHooks | None:
@@ -1418,6 +1532,16 @@ class MatchSimulator:
             if bond_discount > 0:
                 base_price = price if price is not None else slot_row.price
                 price = max(0, base_price - bond_discount)
+        item_discounted = False
+        if (
+            slot_row is not None
+            and slot_row.kind == "item"
+            and player.equip_discount_uses > 0
+            and player.equip_discount_amount > 0
+        ):
+            base_price = price if price is not None else slot_row.price
+            price = max(0, base_price - player.equip_discount_amount)
+            item_discounted = True
         result = self.economy.buy(
             player,
             slot,
@@ -1425,6 +1549,16 @@ class MatchSimulator:
             self._inventory(player),
             price_override=price,
         )
+        if result.get("ok") and item_discounted:
+            player.equip_discount_uses = max(0, player.equip_discount_uses - 1)
+            if player.equip_discount_uses == 0:
+                player.equip_discount_amount = 0
+            self.record_event(
+                "band:equip-buy-discount",
+                player_id=player_id,
+                item_id=slot_row.item_id if slot_row is not None else "",
+                price=int(result.get("price") or 0),
+            )
         if (
             result.get("ok")
             and hooks is not None
@@ -1462,14 +1596,76 @@ class MatchSimulator:
                 if coins:
                     self.add_funds(player_id, coins)
                     self.record_event("band:refresh-coin", player_id=player_id, coins=coins)
+            if player.band_bond_refreshes > 0 and player.band_bond_refresh_bond:
+                player.band_bond_refreshes -= 1
+                replaced = self._ensure_shop_bond(
+                    player,
+                    player.band_bond_refresh_bond,
+                    player.band_bond_refresh_count,
+                )
+                self.record_event(
+                    "band:bond-refresh",
+                    player_id=player_id,
+                    bond=player.band_bond_refresh_bond,
+                    replaced=replaced,
+                )
             self._after_bond_refresh(player, was_free=bool(result.get("free")))
         return result
+
+    def _ensure_shop_bond(self, player: MatchPlayer, bond: str, need: int) -> int:
+        """Replace non-matching shop chess until ``need`` of ``bond`` are present."""
+
+        slots = player.shop.slots
+
+        def has_bond(slot: ShopSlot | None) -> bool:
+            if slot is None or slot.kind != "chess":
+                return False
+            raw = self.data.chess.get(slot.item_id) or {}
+            return bond in (raw.get("bonds") or [])
+
+        have = sum(1 for slot in slots if has_bond(slot))
+        replaced = 0
+        for index, slot in enumerate(slots):
+            if have >= max(1, need):
+                break
+            if slot is None or slot.kind != "chess" or has_bond(slot):
+                continue
+            chess_id = self._roll_bond_chess(bond, player.shop.level)
+            if chess_id is None:
+                break
+            slots[index] = ShopSlot(
+                "chess",
+                chess_id,
+                self.economy.chess_price(chess_id),
+                frozen=player.shop.frozen,
+            )
+            have += 1
+            replaced += 1
+        return replaced
 
     def freeze_shop(self, player_id: str) -> bool:
         return self.economy.toggle_freeze(self.player(player_id))
 
     def level_up_shop(self, player_id: str) -> dict[str, Any]:
-        return self.economy.level_up(self.player(player_id))
+        player = self.player(player_id)
+        result = self.economy.level_up(player)
+        if result.get("ok"):
+            hooks = self._band_hooks(player)
+            if hooks is not None:
+                granted = hooks.shop_up_bond_refresh(player.shop.level)
+                if granted is not None:
+                    bond, count = granted
+                    player.band_bond_refreshes += 1
+                    player.band_bond_refresh_bond = bond
+                    player.band_bond_refresh_count = count
+                    self.record_event(
+                        "band:shop-up-bond-refresh",
+                        player_id=player_id,
+                        level=player.shop.level,
+                        bond=bond,
+                        count=count,
+                    )
+        return result
 
     def sell_piece(self, player_id: str, uid: int) -> dict[str, Any]:
         player = self.player(player_id)

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from ark_gamer.schemas.common import GridPosition
@@ -11,6 +14,8 @@ from ark_gamer.simulator.effects import (
     enemy_death_effects,
     enemy_normal_attack_profile,
     enemy_normal_target_caps,
+    enemy_rebirth_effect,
+    enemy_shield_effects,
     enemy_skills,
     kjerag_giant_spawn,
     skill_from_record,
@@ -1742,3 +1747,148 @@ def test_not_combat_is_skill_start_tremble_only() -> None:
         }
     )
     assert unrelated.tremble_duration == pytest.approx(0.0)
+
+
+def test_enemy_rebirth_effect_parses_both_spellings() -> None:
+    uppercase = enemy_rebirth_effect(
+        {
+            "talents": {
+                "bb": {
+                    "Reborn.duration": 5,
+                    "Reborn.hp_ratio": 0.5,
+                    "Reborn.invincible": 10,
+                }
+            }
+        }
+    )
+    assert uppercase is not None
+    assert uppercase.key == ""
+    assert uppercase.hp_ratio == pytest.approx(0.5)
+    assert uppercase.delay == pytest.approx(5.0)
+    assert uppercase.invulnerable == pytest.approx(10.0)
+
+    lowercase = enemy_rebirth_effect(
+        {"talents": {"bb": {"reborn.duration": 3, "reborn.invincible": 0}}}
+    )
+    assert lowercase is not None
+    # The upstream reborn() default is full HP when no hp_ratio is given.
+    assert lowercase.hp_ratio == pytest.approx(1.0)
+    assert lowercase.delay == pytest.approx(3.0)
+
+    assert enemy_rebirth_effect({"talents": {"bb": {"AtkUp.atk": 0.5}}}) is None
+
+
+def test_enemy_shield_effects_parse_spawn_shields() -> None:
+    shields = enemy_shield_effects(
+        {
+            "stats": {"maxHp": 1000},
+            "talents": {
+                "bb": {
+                    "M0Shield.init_shield_hp_ratio": 0.05,
+                    "Shield.block_damage_cnt": 0,
+                    "Shield.max_block_damage_cnt": 1,
+                }
+            },
+        }
+    )
+    assert [(shield.amount, shield.hits) for shield in shields] == [
+        (pytest.approx(50.0), 0),
+        (0.0, 1),
+    ]
+    assert shields[1].damage_types == ["phys", "arts"]
+
+    flat = enemy_shield_effects(
+        {
+            "stats": {"maxHp": 1000},
+            "skills": [{"prefabKey": "RefreshShield", "bb": {"dynamic": 500}}],
+        }
+    )
+    assert len(flat) == 1
+    assert flat[0].amount == pytest.approx(500.0)
+    assert flat[0].damage_types == ["arts"]
+
+    # A skill's dynamic value wins over the talent-level initial barrier.
+    deduped = enemy_shield_effects(
+        {
+            "stats": {"maxHp": 1000},
+            "talents": {"bb": {"shield.dynamic": 400}},
+            "skills": [{"prefabKey": "RefreshShield", "bb": {"dynamic": 500}}],
+        }
+    )
+    assert [shield.amount for shield in deduped] == [pytest.approx(500.0)]
+
+    ratio = enemy_shield_effects(
+        {
+            "stats": {"maxHp": 1000},
+            "skills": [{"prefabKey": "refreshshield", "bb": {"hp_ratio": 0.1}}],
+        },
+        max_hp=2000,
+    )
+    assert [shield.amount for shield in ratio] == [pytest.approx(200.0)]
+    assert enemy_shield_effects({"stats": {"maxHp": 1000}}) == []
+
+
+def test_enemy_death_effects_match_spawn_namespaces_case_insensitively() -> None:
+    _, _, spawns = enemy_death_effects(
+        {
+            "talents": {
+                "bb": {
+                    "deathrattle.delay": 0.2,
+                    "deathrattle.cnt": 2,
+                    "deathrattle.offset_bound": 0.3,
+                },
+                "bbStr": {"DeathRattle.enemy_key": "enemy_child"},
+            }
+        }
+    )
+    assert [(spawn.key, spawn.count, spawn.delay, spawn.offset_bound) for spawn in spawns] == [
+        ("enemy_child", 2, pytest.approx(0.2), pytest.approx(0.3))
+    ]
+
+    _, _, attack_spawns = enemy_death_effects(
+        {
+            "talents": {
+                "bb": {"attack.delay": 0.4, "attack.cnt": 1},
+                "bbStr": {"Attack.enemy_key": "enemy_attack_child"},
+            }
+        }
+    )
+    assert [(spawn.key, spawn.delay) for spawn in attack_spawns] == [
+        ("enemy_attack_child", pytest.approx(0.4))
+    ]
+
+
+REAL_ENEMIES = (
+    Path(__file__).resolve().parents[1]
+    / ".external"
+    / "Stronghold-Protocol"
+    / "data"
+    / "versions"
+    / "act3autochess-v3_1"
+    / "enemies.json"
+)
+
+
+@pytest.mark.skipif(not REAL_ENEMIES.exists(), reason="Stronghold data not synced")
+def test_enemy_rebirth_and_shield_records_match_real_data() -> None:
+    records = json.loads(REAL_ENEMIES.read_text(encoding="utf-8"))
+
+    rebirth = enemy_rebirth_effect(records["enemy_1539_reid"])
+    assert rebirth is not None
+    assert rebirth.key == ""
+    assert rebirth.hp_ratio == pytest.approx(0.5)
+    assert rebirth.delay == pytest.approx(5.0)
+
+    barrier = enemy_shield_effects(records["enemy_10127_rkmbst_2"])
+    assert [shield.amount for shield in barrier] == [pytest.approx(0.05 * 27500)]
+    assert barrier[0].hits == 0
+
+    hit_shield = enemy_shield_effects(records["enemy_1249_lysdb_2"])
+    assert [(shield.amount, shield.hits) for shield in hit_shield] == [(0.0, 1)]
+
+    arts_barrier = enemy_shield_effects(records["enemy_1511_mdrock"])
+    assert [shield.amount for shield in arts_barrier] == [pytest.approx(5500.0)]
+    assert arts_barrier[0].damage_types == ["arts"]
+
+    _, _, spawns = enemy_death_effects(records["enemy_1162_magmot"])
+    assert [spawn.key for spawn in spawns] == ["enemy_1161_tidmag"]
