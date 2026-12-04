@@ -491,6 +491,12 @@ class _EnemyState:
     # ``Passive.*`` unblocked pulse / speed ramp scheduling.
     passive_next: float = -1.0
     speed_ramp_next: float = -1.0
+    # ``Mode_*_Passive`` three-form boss state (physical / arts hits, blocked).
+    mode_phys_hits: int = 0
+    mode_magic_hits: int = 0
+    mode_form: str = ""
+    mode_forms_applied: set[str] = field(default_factory=set)
+    mode_origin_speed: float = 0.0
     # Blower device: movement multiplier from the airflow direction, reset each tick.
     device_speed_mult: float = 1.0
     # Terrain (mire/deepsea) layer: recalculated each frame from the current tile.
@@ -2160,6 +2166,7 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         base_speed=spec.speed * speed_mult,
         base_interval=released_interval,
         base_max_hp=max_hp,
+        mode_origin_speed=spec.speed * speed_mult,
         refraction_res_active=refraction_res > 0,
         refraction_hp_lost=False,
         base_damage_taken_mult=max(0.0, damage_taken_mult),
@@ -2386,6 +2393,96 @@ def _enemy_move_multiplier(state: _EnemyState, time_s: float) -> float:
     multiplier *= max(0.0, state.terrain_move_mult)
     multiplier *= max(0.0, state.rage_move_mult)
     return multiplier
+
+
+def _apply_enemy_mode(
+    enemy: _EnemyState,
+    mode: str,
+    time_s: float,
+    events: set[str],
+) -> bool:
+    """Apply one ``Mode_*_Passive`` form, once per form.
+
+    Absolute fields replace the base/current stat; a zero value means the data
+    omitted the field and the stat is preserved (``Mode_Youling_Passive`` is
+    entirely zero).  ``move_speed`` is a delta on the spawn speed.
+    """
+
+    modes = enemy.spec.modes
+    if modes is None or mode in enemy.mode_forms_applied:
+        return False
+    stats = getattr(modes, mode, None)
+    if stats is None:
+        return False
+    enemy.mode_forms_applied.add(mode)
+    enemy.mode_form = mode
+    if stats.max_hp > 0:
+        enemy.max_hp = stats.max_hp
+        enemy.base_max_hp = stats.max_hp
+        enemy.hp = min(enemy.hp, enemy.max_hp)
+    if stats.atk > 0:
+        enemy.atk = stats.atk
+        enemy.base_atk = stats.atk
+    if stats.defense > 0:
+        enemy.defense = stats.defense
+        enemy.base_defense = stats.defense
+    if stats.res > 0:
+        enemy.res = min(100.0, stats.res)
+        enemy.base_res = min(100.0, stats.res)
+    if stats.attack_interval > 0:
+        enemy.interval = stats.attack_interval
+        enemy.base_interval = stats.attack_interval
+    if stats.move_speed != 0:
+        enemy.base_speed = max(0.0, enemy.mode_origin_speed + stats.move_speed)
+        enemy.speed = enemy.base_speed
+    events.add(f"enemy:mode:{mode}")
+    return True
+
+
+def _maybe_switch_enemy_mode(
+    enemy: _EnemyState,
+    time_s: float,
+    events: set[str],
+) -> None:
+    modes = enemy.spec.modes
+    if modes is None:
+        return
+    if (
+        modes.physical is not None
+        and modes.phys_hits > 0
+        and enemy.mode_phys_hits >= modes.phys_hits
+        and _apply_enemy_mode(enemy, "physical", time_s, events)
+    ):
+        return
+    if (
+        modes.arts is not None
+        and modes.magic_hits > 0
+        and enemy.mode_magic_hits >= modes.magic_hits
+        and _apply_enemy_mode(enemy, "arts", time_s, events)
+    ):
+        return
+    if modes.blocked is not None and enemy.blocked_by is not None:
+        _apply_enemy_mode(enemy, "blocked", time_s, events)
+
+
+def _record_enemy_mode_hit(
+    enemy: _EnemyState,
+    damage_type: str,
+    time_s: float,
+    events: set[str],
+) -> None:
+    """Count one physical/arts hit and evaluate the mode thresholds."""
+
+    if enemy.spec.modes is None:
+        return
+    kind = damage_type.lower()
+    if kind in {"phys", "physical"}:
+        enemy.mode_phys_hits += 1
+    elif kind in {"arts", "magic"}:
+        enemy.mode_magic_hits += 1
+    else:
+        return
+    _maybe_switch_enemy_mode(enemy, time_s, events)
 
 
 def _enemy_interval(state: _EnemyState) -> float:
@@ -6950,6 +7047,8 @@ class DeterministicBattleSimulator:
                 combat_events,
             )
             applied = min(hp_damage, max(0.0, target.hp))
+            if source is not None and (hp_damage > 0 or _absorbed > 0):
+                _record_enemy_mode_hit(target, damage_type, time_s, combat_events)
             target.hp -= applied
             if applied > 0:
                 apply_first_damage_tremble(source, target, time_s)
@@ -7215,6 +7314,8 @@ class DeterministicBattleSimulator:
                 combat_events,
             )
             applied = min(hp_damage, max(0.0, target.hp))
+            if source is not None and (hp_damage > 0 or _absorbed > 0):
+                _record_enemy_mode_hit(target, projectile.damage_type, time_s, combat_events)
             target.hp -= applied
             if applied > 0 and source is not None:
                 apply_first_damage_tremble(source, target, time_s)
@@ -9641,6 +9742,7 @@ class DeterministicBattleSimulator:
                     enemy.blocked_by = operator
                     operator.blocked.append(enemy)
                     _sync_cell_stats(operator)
+                    _maybe_switch_enemy_mode(enemy, time_s, combat_events)
                     break
 
             for operator in operators:
@@ -10312,6 +10414,13 @@ class DeterministicBattleSimulator:
                                 combat_events,
                             )
                             applied = min(hp_damage, max(0.0, target.hp))
+                            if operator is not None and (hp_damage > 0 or _absorbed > 0):
+                                _record_enemy_mode_hit(
+                                    target,
+                                    hit_damage_type,
+                                    time_s,
+                                    combat_events,
+                                )
                             target.hp -= applied
                             if applied > 0:
                                 apply_first_damage_tremble(operator, target, time_s)

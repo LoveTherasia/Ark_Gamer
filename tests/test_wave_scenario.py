@@ -56,6 +56,13 @@ def _data_dir(tmp_path: Path) -> Path:
                     "moveSpeed": 1,
                     "motion": "WALK",
                 },
+                "talents": {
+                    "bb": {
+                        "Passive.magic_max_count": 4,
+                        "Mode_Shushi_Passive.max_hp": 2000,
+                        "Mode_Shushi_Passive.base_attack_time": 3,
+                    }
+                },
             },
             "enemy_fly": {
                 "name": "飞行敌人",
@@ -115,6 +122,12 @@ def test_wave_scenario_multi_route_and_gate(tmp_path: Path) -> None:
     paths = {enemy.path[0].key() for enemy in scenario.enemies}
     assert paths == {"9,10", "12,10"}
     assert any(enemy.flying for enemy in scenario.enemies)
+    walk = next(enemy for enemy in scenario.enemies if not enemy.flying)
+    assert walk.modes is not None
+    assert walk.modes.magic_hits == 4
+    assert walk.modes.arts is not None
+    assert walk.modes.arts.max_hp == 2000
+    assert walk.modes.arts.attack_interval == 3
     assert "5,5" in scenario.ranged_deployable_tiles
     assert scenario.tile_specials["5,5"] == "waterPlatform"
     result = DeterministicBattleSimulator().simulate_scenario(scenario)

@@ -10,6 +10,7 @@ from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import (
     DeterministicBattleSimulator,
     _apply_enemy_buff,
+    _apply_enemy_mode,
     _apply_post_damage_effects,
     _apply_status,
     _current_interval,
@@ -18,6 +19,7 @@ from ark_gamer.simulator.deterministic import (
     _enemy_target,
     _make_enemy_state,
     _make_operator_state,
+    _record_enemy_mode_hit,
 )
 from ark_gamer.simulator.effects import (
     bond_effect,
@@ -36,8 +38,10 @@ from ark_gamer.simulator.effects import (
 from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.kits import OnHitStatus
 from ark_gamer.simulator.scenario import (
+    ModeStatSet,
     SimEnemy,
     SimEnemyDeathZone,
+    SimEnemyModeSet,
     SimEnemySkill,
     SimOperator,
     SimScenario,
@@ -2383,3 +2387,131 @@ def test_chinese_only_element_text_rescues_burn_ratio() -> None:
     # Unequipped text must not turn names/flavour words into elements.
     for key in ("enemy_1513_dekght", "enemy_2005_axetro", "enemy_9013_acstmk"):
         assert enemy_element_text_tokens(data.enemies[key]) == [], key
+
+
+def _mode_set() -> SimEnemyModeSet:
+    return SimEnemyModeSet(
+        physical=ModeStatSet(
+            max_hp=4000,
+            atk=500,
+            defense=250,
+            res=20,
+            attack_interval=1.3,
+            move_speed=-0.55,
+        ),
+        arts=ModeStatSet(
+            max_hp=2000,
+            atk=300,
+            defense=200,
+            res=30,
+            attack_interval=3.0,
+            move_speed=-0.4,
+        ),
+        blocked=ModeStatSet(),
+        phys_hits=4,
+        magic_hits=4,
+    )
+
+
+def test_enemy_mode_switches_after_four_physical_hits() -> None:
+    enemy = _enemy("enemy_mode", name="转译基底")
+    enemy.hp = 30000
+    enemy.atk = 100
+    enemy.speed = 0.3
+    enemy.attack_interval = 5.0
+    enemy.modes = _mode_set()
+    operator = _operator_at(
+        "op",
+        atk=100,
+        row=9,
+        col=8,
+        range_tiles=[
+            GridPosition(row=9, col=8),
+            GridPosition(row=9, col=9),
+            GridPosition(row=9, col=10),
+        ],
+    )
+    operator.attack_interval = 0.3
+    scenario = SimScenario(
+        scenario_id="enemy-mode-physical",
+        life=10,
+        max_time_s=12,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy:mode:physical" in result.applied_effects
+
+
+def test_enemy_mode_switches_when_blocked() -> None:
+    enemy = _enemy("enemy_mode_blocked")
+    enemy.hp = 30000
+    enemy.atk = 0
+    enemy.speed = 0.5
+    enemy.modes = _mode_set()
+    operator = _operator_at("blocker", row=9, col=8, hp=5000)
+    operator.block = 1
+    scenario = SimScenario(
+        scenario_id="enemy-mode-blocked",
+        life=10,
+        max_time_s=12,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7)
+    assert "enemy:mode:blocked" in result.applied_effects
+
+
+def test_enemy_mode_magic_and_zero_block_form_keep_base_stats() -> None:
+    enemy = _enemy("enemy_mode_unit")
+    enemy.atk = 100
+    enemy.defense = 450
+    enemy.res = 40
+    enemy.speed = 1.0
+    enemy.attack_interval = 1.0
+    enemy.modes = _mode_set()
+    state = _make_enemy_state(enemy, 0.0)
+
+    events: set[str] = set()
+    for _ in range(4):
+        _record_enemy_mode_hit(state, "arts", 0.0, events)
+    assert state.mode_form == "arts"
+    assert state.atk == pytest.approx(300.0)
+    assert state.defense == pytest.approx(200.0)
+    assert state.res == pytest.approx(30.0)
+    assert state.max_hp == pytest.approx(2000.0)
+    assert state.interval == pytest.approx(3.0)
+    assert state.base_speed == pytest.approx(0.6)
+
+    # ``Mode_Youling_Passive`` is all zero: the form is selected but the
+    # current stats must not be wiped.
+    enemy.speed = 0.3
+    enemy.attack_interval = 5.0
+    state = _make_enemy_state(enemy, 0.0)
+    _apply_enemy_mode(state, "blocked", 0.0, events)
+    assert state.mode_form == "blocked"
+    assert state.atk == pytest.approx(100.0)
+    assert state.defense == pytest.approx(450.0)
+    assert state.res == pytest.approx(40.0)
+    assert state.max_hp == pytest.approx(30000.0)
+    assert state.interval == pytest.approx(5.0)
+    assert state.base_speed == pytest.approx(0.3)
+
+
+def test_enemy_mode_does_not_reapply_the_same_form() -> None:
+    enemy = _enemy("enemy_mode_repeat")
+    enemy.atk = 100
+    enemy.modes = _mode_set()
+    state = _make_enemy_state(enemy, 0.0)
+    events: set[str] = set()
+    for _ in range(4):
+        _record_enemy_mode_hit(state, "phys", 0.0, events)
+    assert state.mode_form == "physical"
+    assert "enemy:mode:physical" in events
+    state.atk = 123.0
+    for _ in range(4):
+        _record_enemy_mode_hit(state, "phys", 0.0, events)
+    assert state.atk == pytest.approx(123.0)
+    assert state.mode_forms_applied == {"physical"}

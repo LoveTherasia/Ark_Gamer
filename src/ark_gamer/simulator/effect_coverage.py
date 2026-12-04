@@ -72,6 +72,7 @@ SUPPORTED_OPERATOR_KEYS = {
     # Selected-skill fields.
     "atk_scale",
     "attack@atk_scale",
+    "attack@aoe_atk_scale",
     "max_target",
     "attack@max_target",
     "times",
@@ -286,6 +287,8 @@ SUPPORTED_BOND_LAYER_KEYS = frozenset(
         "magic_res_base",
         "magic_res_per_stack",
         "ex_damage_scale_base",
+        # ``deterministic._bb_with_layers`` reads the bond-layer base ATK.
+        "atk_base",
     }
 )
 
@@ -346,6 +349,16 @@ _ENEMY_GATED_EXECUTED = frozenset(
         "shield.dynamic",
         "Passive.attack@max_target",
         "Passive.attack@batch_max_target",
+        # ``enemy_conditional_stats`` reads the HP-gated ATK pair and the
+        # per-hit DEF/RES decay family; these keys were previously blocked by
+        # their namespace prefix.
+        "atkup.atk",
+        "Atkup.atk",
+        "AtkUp.atk",
+        "atkup.hp_ratio",
+        "def_reduce.def",
+        "def_reduce.magic_resistance",
+        "def_reduce.max_stack_cnt",
         # Enemy auras executed by ``enemy_aura_effect`` / ``enemy_trait_effect``.
         "defup.def",
         "defup.range_radius",
@@ -406,6 +419,22 @@ _REFRACTING_OTHER_EXECUTED_KEYS = frozenset(
     }
 )
 
+# 转译基底·α: the three ``Mode_*_Passive`` forms are selected by the physical /
+# arts hit counters and by being blocked.  ``mass_level`` has no engine field
+# and ``Mode_Fuchou_Anger.atk`` has no documented semantics, so both stay out.
+_MODE_EXECUTED_KEYS = frozenset(
+    f"Mode_{mode}_Passive.{field}"
+    for mode in ("Fuchou", "Shushi", "Youling")
+    for field in (
+        "max_hp",
+        "atk",
+        "def",
+        "magic_resistance",
+        "move_speed",
+        "base_attack_time",
+    )
+)
+
 # Iberia bond slow keys executed by ``deterministic._apply_bond_slow`` on every
 # member hit: ``max_stack_cnt`` caps the stacks, ``speed_duration`` refreshes
 # them and ``move_speed`` is the per-stack multiplier delta.  Lethania's
@@ -424,8 +453,10 @@ _IBERIA_SLOW_EXECUTED_KEYS = frozenset(
 #   Passive.atk / .def / .attack_speed / .max_stack_cnt — 家族灭迹人 only
 #     enables them inside the un-modelled ``清算时刻`` mode state.
 #   Passive.sp — 扎罗's 血债账款 resource is mode-specific and not simulated.
-#   Passive.phy_max_count / .magic_max_count — 转译基底's 4-hit transform is
-#     not modelled (the same limit as Mode_* / ChangeTo*).
+#   Mode_Fuchou_Anger.atk — 转译基底's anger form has no documented parameter
+#     semantics; the three Passive mode blocks are executed by
+#     ``deterministic._apply_enemy_mode``.  The ``ChangeTo*`` skills still have
+#     no target-form mapping in the record and stay partial.
 #   Passive.attack@atk_scale / .projectile_range — 假想敌 隐秘核心's empowered
 #     attack scaling / chain jumps are event-mode mechanics; the shipped
 #     atk_scale is 1 and the chain has no modelled stack source.
@@ -561,6 +592,7 @@ def _enemy_runtime_override(enemy: dict[str, Any], key: str) -> CoverageStatus |
     from .effects import (
         enemy_conditional_stats,
         enemy_enhance_effect,
+        enemy_mode_effect,
         enemy_normal_element,
         enemy_normal_target_caps,
         enemy_rebirth_effect,
@@ -603,6 +635,11 @@ def _enemy_runtime_override(enemy: dict[str, Any], key: str) -> CoverageStatus |
     if not isinstance(bb, dict):
         return None
     lower_keys = {str(name).lower() for name in bb}
+
+    if key in _MODE_EXECUTED_KEYS:
+        # The record must carry the mode block; a bare synthetic key does not
+        # prove the state machine exists.
+        return "supported" if enemy_mode_effect(enemy) is not None else None
 
     if key in _STONE_EXECUTED_KEYS:
         return "supported" if enemy_stone_effect(enemy) is not None else None

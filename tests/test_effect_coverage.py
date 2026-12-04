@@ -286,9 +286,6 @@ def test_enemy_gated_namespaces_are_not_reported_as_supported(tmp_path: Path) ->
         "refracting.attack_speed",
         "stone.def",
         "stone.magic_resistance",
-        "def_reduce.def",
-        "def_reduce.magic_resistance",
-        "atkup.atk",
         "atkup.atk_scale",
         "enhance.atk",
         "enhance.def",
@@ -299,6 +296,10 @@ def test_enemy_gated_namespaces_are_not_reported_as_supported(tmp_path: Path) ->
     # Spawn-time shield keys really are executed.
     assert keys["M0Shield.init_shield_hp_ratio"]["status"] == "supported"
     assert keys["Shield.block_damage_cnt"]["status"] == "supported"
+    # ``enemy_conditional_stats`` consumes these namespaced keys directly.
+    assert keys["def_reduce.def"]["status"] == "supported"
+    assert keys["def_reduce.magic_resistance"]["status"] == "supported"
+    assert keys["atkup.atk"]["status"] == "supported"
 
 
 def test_presentation_and_duplicate_fields_are_triaged_explicitly(tmp_path: Path) -> None:
@@ -498,6 +499,44 @@ def test_executed_band_and_item_economy_keys_mark_their_fields_supported(
     keys = {row["key"]: row for row in report["keys"]}
     assert keys["lv_up"]["status"] == "supported"
     assert keys["count"]["status"] == "supported"
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_act3_mode_forms_and_scaling_alias_statuses() -> None:
+    report = effect_coverage(ACT3_DATA)
+    keys = {row["key"]: row for row in report["keys"]}
+    for key in (
+        "Mode_Fuchou_Passive.atk",
+        "Mode_Fuchou_Passive.max_hp",
+        "Mode_Fuchou_Passive.def",
+        "Mode_Fuchou_Passive.magic_resistance",
+        "Mode_Fuchou_Passive.move_speed",
+        "Mode_Fuchou_Passive.base_attack_time",
+        "Mode_Shushi_Passive.atk",
+        "Mode_Youling_Passive.atk",
+    ):
+        assert keys[key]["status"] == "supported", key
+    # No documented semantics / no engine field.
+    assert keys["Mode_Fuchou_Anger.atk"]["status"] == "partial"
+    assert keys["Mode_Fuchou_Passive.mass_level"]["status"] == "unsupported"
+    # ``attack@aoe_atk_scale`` is consumed as ``splash_ratio``; ``atk_base`` is
+    # only executed on the bond source, so the chess.skill occurrence keeps the
+    # combined status partial.
+    assert keys["attack@aoe_atk_scale"]["status"] == "supported"
+    assert keys["atk_base"]["status"] == "partial"
+    for key in (
+        "atkup.atk",
+        "Atkup.atk",
+        "AtkUp.atk",
+        "atkup.hp_ratio",
+        "def_reduce.def",
+        "def_reduce.magic_resistance",
+        "def_reduce.max_stack_cnt",
+    ):
+        assert keys[key]["status"] == "supported", key
+    # Unread variants stay outside the executed whitelist.
+    assert keys["atkup.atk_scale"]["status"] == "partial"
+    assert keys["def_reduce.change1_stack_cnt"]["status"] == "partial"
 
 
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")

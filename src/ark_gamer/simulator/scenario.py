@@ -818,6 +818,32 @@ class SimEnemyTeleport(SchemaModel):
     to: GridPosition
 
 
+class ModeStatSet(SchemaModel):
+    """One enemy mode's absolute stat replacement values.
+
+    A value of 0 means "keep the current/base stat": ``Mode_Youling_Passive``
+    is all zero and must not wipe the enemy's stats.  ``move_speed`` is the only
+    delta field (base movement speed + delta).
+    """
+
+    max_hp: float = Field(default=0.0, ge=0)
+    atk: float = Field(default=0.0, ge=0)
+    defense: float = Field(default=0.0, ge=0)
+    res: float = Field(default=0.0, ge=0, le=100)
+    attack_interval: float = Field(default=0.0, ge=0)
+    move_speed: float = 0.0
+
+
+class SimEnemyModeSet(SchemaModel):
+    """Three-way boss form switch (``Mode_*_Passive`` + ``Passive.*_max_count``)."""
+
+    physical: ModeStatSet | None = None
+    arts: ModeStatSet | None = None
+    blocked: ModeStatSet | None = None
+    phys_hits: int = Field(default=0, ge=0)
+    magic_hits: int = Field(default=0, ge=0)
+
+
 class SimEnemy(SchemaModel):
     enemy_id: str = Field(min_length=1)
     name: str = ""
@@ -935,6 +961,7 @@ class SimEnemy(SchemaModel):
     enhance: SimEnemyEnhance | None = None
     triggerrage: SimEnemyTriggerRage | None = None
     teleports: list[SimEnemyTeleport] = Field(default_factory=list)
+    modes: SimEnemyModeSet | None = None
 
     @model_validator(mode="after")
     def _path_is_contiguous(self) -> SimEnemy:

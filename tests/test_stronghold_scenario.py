@@ -43,7 +43,14 @@ def test_builds_scenario_from_observation_shape(tmp_path: Path) -> None:
                     "res": 0,
                     "bat": 1.5,
                     "moveSpeed": 1,
-                }
+                },
+                "talents": {
+                    "bb": {
+                        "Passive.phy_max_count": 4,
+                        "Mode_Fuchou_Passive.atk": 500,
+                        "Mode_Fuchou_Passive.move_speed": -0.55,
+                    }
+                },
             }
         },
     )
@@ -97,5 +104,10 @@ def test_builds_scenario_from_observation_shape(tmp_path: Path) -> None:
     assert scenario.operators[0].range_tiles[1].key() == "9,4"
     assert scenario.enemies[0].hp == 750
     assert scenario.enemies[0].atk == 70
+    assert scenario.enemies[0].modes is not None
+    assert scenario.enemies[0].modes.phys_hits == 4
+    assert scenario.enemies[0].modes.physical is not None
+    assert scenario.enemies[0].modes.physical.atk == 500
+    assert scenario.enemies[0].modes.physical.move_speed == -0.55
     assert scenario.enemies[0].path[0].key() == "9,10"
     assert len(scenario.enemies[0].path) == 9

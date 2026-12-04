@@ -21,6 +21,7 @@ from ark_gamer.simulator.effects import (
     doc_bond_spec,
     enemy_conditional_stats,
     enemy_death_effects,
+    enemy_mode_effect,
     enemy_normal_attack_profile,
     enemy_normal_target_caps,
     enemy_rebirth_effect,
@@ -1861,6 +1862,53 @@ def test_enemy_stat_bb_keeps_only_unconditional_stats() -> None:
     assert conditional["refraction_res"] == pytest.approx(70.0)
     for key in ("def", "max_hp", "atk", "attack_speed", "move_speed", "range_radius"):
         assert key not in conditional
+
+
+def test_enemy_mode_effect_parses_three_forms_without_enemy_id() -> None:
+    raw = {
+        "talents": {
+            "bb": {
+                "Passive.phy_max_count": 4,
+                "Passive.magic_max_count": 4,
+                "Mode_Fuchou_Anger.atk": 1,
+                "Mode_Fuchou_Passive.max_hp": 4000,
+                "Mode_Fuchou_Passive.atk": 500,
+                "Mode_Fuchou_Passive.def": 250,
+                "Mode_Fuchou_Passive.magic_resistance": 20,
+                "Mode_Fuchou_Passive.move_speed": -0.55,
+                "Mode_Fuchou_Passive.base_attack_time": 1.3,
+                "Mode_Shushi_Passive.max_hp": 2000,
+                "Mode_Shushi_Passive.atk": 300,
+                "Mode_Shushi_Passive.def": 200,
+                "Mode_Shushi_Passive.magic_resistance": 30,
+                "Mode_Shushi_Passive.move_speed": -0.4,
+                "Mode_Shushi_Passive.base_attack_time": 3,
+                "Mode_Youling_Passive.max_hp": 0,
+                "Mode_Youling_Passive.atk": 0,
+                "Mode_Youling_Passive.def": 0,
+                "Mode_Youling_Passive.magic_resistance": 0,
+                "Mode_Youling_Passive.move_speed": 0,
+                "Mode_Youling_Passive.base_attack_time": 0,
+            }
+        }
+    }
+    modes = enemy_mode_effect(raw)
+    assert modes is not None
+    assert modes.phys_hits == 4
+    assert modes.magic_hits == 4
+    assert modes.physical is not None
+    assert modes.physical.max_hp == pytest.approx(4000.0)
+    assert modes.physical.atk == pytest.approx(500.0)
+    assert modes.physical.defense == pytest.approx(250.0)
+    assert modes.physical.res == pytest.approx(20.0)
+    assert modes.physical.attack_interval == pytest.approx(1.3)
+    assert modes.physical.move_speed == pytest.approx(-0.55)
+    assert modes.arts is not None
+    assert modes.arts.attack_interval == pytest.approx(3.0)
+    assert modes.blocked is not None
+    assert modes.blocked.atk == 0
+    # ``Mode_Fuchou_Anger.atk`` has no semantics and must not create a form.
+    assert enemy_mode_effect({"talents": {"bb": {"Mode_Fuchou_Anger.atk": 1}}}) is None
 
 
 def test_enemy_conditional_stats_parse_low_hp_and_def_decay() -> None:

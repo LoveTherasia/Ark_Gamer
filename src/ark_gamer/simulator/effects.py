@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 from .scenario import (
+    ModeStatSet,
     SimDocBond,
     SimEffect,
     SimEnemyAura,
@@ -22,6 +23,7 @@ from .scenario import (
     SimEnemyDeathSpawn,
     SimEnemyDeathZone,
     SimEnemyEnhance,
+    SimEnemyModeSet,
     SimEnemyPassive,
     SimEnemyRebirth,
     SimEnemyRevive,
@@ -917,6 +919,66 @@ def enemy_conditional_stats(enemy_raw: dict[str, Any]) -> dict[str, float | int]
             threshold if threshold is not None and 0.0 < threshold <= 1.0 else 0.5
         )
     return result
+
+
+_MODE_PREFIXES = {
+    "physical": "mode_fuchou_passive.",
+    "arts": "mode_shushi_passive.",
+    "blocked": "mode_youling_passive.",
+}
+_MODE_FIELDS = {
+    "max_hp": "max_hp",
+    "atk": "atk",
+    "defense": "def",
+    "res": "magic_resistance",
+    "attack_interval": "base_attack_time",
+    "move_speed": "move_speed",
+}
+
+
+def _mode_stat_set(bb: dict[str, float], prefix: str) -> ModeStatSet | None:
+    """Read one ``Mode_*_Passive`` block, or ``None`` when it is absent.
+
+    The block is considered present when the record carries any key with the
+    prefix, even if every value is 0 (``Mode_Youling_Passive``); the caller
+    still needs the blocked switch to fire.
+    """
+
+    lower = {key.lower(): value for key, value in bb.items()}
+    if not any(key.startswith(prefix) for key in lower):
+        return None
+    values = {field: lower.get(prefix + key, 0.0) for field, key in _MODE_FIELDS.items()}
+    return ModeStatSet(**values)
+
+
+def enemy_mode_effect(enemy_raw: dict[str, Any]) -> SimEnemyModeSet | None:
+    """Parse the 转译基底 three-form mode machine.
+
+    Physical hits / arts hits / being blocked each select a ``Mode_*_Passive``
+    stat block; ``Passive.phy_max_count`` / ``Passive.magic_max_count`` are the
+    hit thresholds.  ``Mode_Fuchou_Anger.atk`` has no documented semantics and
+    is intentionally not read.  The parser is keyed on the mode namespaces, not
+    on an enemy id, so any record carrying the same family is handled.
+    """
+
+    talents = enemy_raw.get("talents") or {}
+    if not isinstance(talents, dict):
+        return None
+    bb = _numeric_bb(talents.get("bb"))
+    physical = _mode_stat_set(bb, _MODE_PREFIXES["physical"])
+    arts = _mode_stat_set(bb, _MODE_PREFIXES["arts"])
+    blocked = _mode_stat_set(bb, _MODE_PREFIXES["blocked"])
+    phys_hits = _ci_value(bb, "Passive.phy_max_count")
+    magic_hits = _ci_value(bb, "Passive.magic_max_count")
+    if physical is None and arts is None and blocked is None:
+        return None
+    return SimEnemyModeSet(
+        physical=physical,
+        arts=arts,
+        blocked=blocked,
+        phys_hits=max(0, int(phys_hits or 0)),
+        magic_hits=max(0, int(magic_hits or 0)),
+    )
 
 
 def enemy_stone_effect(enemy_raw: dict[str, Any]) -> SimEnemyStone | None:
