@@ -9,6 +9,12 @@ from ..data.stronghold_data import StrongholdData
 from .inventory import Inventory, Piece
 from .pool import base_chess_id, is_golden
 
+# Official per-bond layer cap: the client's ``MAX_GARRISON_STACK`` is 999 and
+# every gain is clamped to the room left (0 at the cap, never lowered).  This
+# is the bond-layer cap; the ``max_stack_cnt`` of the Iberia enemy slow is a
+# battle debuff cap and is unrelated.
+BOND_LAYER_CAP = 999
+
 
 @dataclass
 class BondState:
@@ -214,14 +220,16 @@ class BondSystem:
         *,
         require_active: bool = False,
         active: bool = False,
-        cap: int = 999,
+        cap: int = BOND_LAYER_CAP,
     ) -> int:
         if require_active and not active:
             return 0
         if bond_id not in self.data.bonds or count <= 0:
             return 0
         before = int(layers.get(bond_id, 0))
-        room = max(0, cap - before)
+        # ``cap <= 0`` means unlimited, matching the reference helper.
+        limit = cap if cap > 0 else before + int(count)
+        room = max(0, limit - before)
         added = min(room, int(count))
         if added:
             layers[bond_id] = before + added

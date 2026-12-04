@@ -3,6 +3,13 @@
 Ported from the bundled Stronghold-Protocol 0.4.0 reference implementation
 (``server/sim/content/bonds/addon/meta.js``).  Only hooks the Python match can
 execute are modeled; battle-side bond effects stay in ``simulator.effects``.
+
+The helpers at the bottom project the battle-side numbers that the reference
+battle implementation reads (``server/sim/content/bonds/regulation.js``:
+``installIberia`` / ``installLethania``).  They deliberately do not claim a
+combat execution path: the deterministic simulator owns that, and until it
+consumes them the corresponding keys stay ``unsupported``/``partial`` in the
+coverage report.
 """
 
 from __future__ import annotations
@@ -12,6 +19,10 @@ from typing import Any
 
 from ..data.bond_keys import SUPPORTED_BOND_BUFF_KEYS
 from ..data.stronghold_data import StrongholdData
+
+# Battle-side blackboard prefixes of the two season bonds handled below.
+_IBERIA_SPEED = "act3autochess_bond_eff_iberia[enemy][speed]"
+_LETHANIA = "act3autochess_bond_eff_lethania[enemy]"
 
 
 def _int(value: Any, default: int = 0) -> int:
@@ -127,3 +138,89 @@ class BondHooks:
         """From this many layers every manual refresh forces a shop-tier chess."""
 
         return max(0, _int(self._buff("bond_layer_shop_same_tier").get("layer"), 0))
+
+    # ------------------------------------------------------------------ battle-side parameters
+    # The reference battle installers read these fields from the same
+    # ``env_gbuff_new`` records.  ``bond_keys.SUPPORTED_BOND_BUFF_KEYS`` only
+    # lists the prep keys, so coverage keeps these honest until the simulator
+    # consumes the projections below.
+
+    def _merged_bb(self) -> dict[str, Any]:
+        """All buff blackboards of this bond, later records winning."""
+
+        merged: dict[str, Any] = {}
+        for buff in self.buffs:
+            merged.update(buff.bb)
+        return merged
+
+    def _battle_value(self, *keys: str, default: float) -> float:
+        """First present key among ``keys`` (prefixed then unprefixed)."""
+
+        bb = self._merged_bb()
+        for key in keys:
+            if key in bb:
+                return _float(bb[key], default)
+        return default
+
+    def iberia_slow(self) -> tuple[int, float, float]:
+        """``(stack cap, duration seconds, move-speed delta per stack)``.
+
+        ``speed.max_stack_cnt`` caps the slow stacks an enemy can carry and
+        ``speed.speed_duration`` refreshes the debuff on every hit; the move
+        multiplier is ``max(0, 1 + move_speed * stacks)`` (reference
+        ``installIberia``).  This is an enemy-side battle input, not a bond
+        layer cap.
+        """
+
+        cap = max(0, _int(self._battle_value(f"{_IBERIA_SPEED}.max_stack_cnt", default=20)))
+        duration = max(0.0, self._battle_value(f"{_IBERIA_SPEED}.speed_duration", default=10.0))
+        move = self._battle_value(f"{_IBERIA_SPEED}.move_speed", default=-0.04)
+        return cap, duration, move
+
+    def iberia_slow_multiplier(self, stacks: int) -> float:
+        """Move multiplier after ``stacks`` slow stacks, clamped by the cap."""
+
+        cap, _duration, move = self.iberia_slow()
+        effective = min(cap, max(0, int(stacks)))
+        return max(0.0, 1.0 + move * effective)
+
+    def lethania_attack_bonus(self, layers: int) -> float:
+        """ATK bonus of a Lethania member: ``atk_base + atk_per_stack * layers``."""
+
+        base = self._battle_value(f"{_LETHANIA}.atk_base", "atk_base", default=0.0)
+        per_stack = self._battle_value(f"{_LETHANIA}.atk_per_stack", "atk_per_stack", default=0.0)
+        return base + per_stack * max(0, int(layers))
+
+    def lethania_power_count(self) -> int:
+        """Distinct-member threshold that unlocks the upgraded summons."""
+
+        return max(
+            0,
+            _int(
+                self._battle_value(
+                    f"{_LETHANIA}.power_bond_char_cnt", "power_bond_char_cnt", default=0
+                )
+            ),
+        )
+
+    def lethania_big_prob(self, layers: int) -> float:
+        """Chance of the big summon: ``min(max, base + per_stack * layers)``.
+
+        Requires the ally-summon probability roll, which the deterministic
+        simulator does not implement yet.
+        """
+
+        base = self._battle_value(f"{_LETHANIA}.big_prob_base", "big_prob_base", default=0.0)
+        per_stack = self._battle_value(
+            f"{_LETHANIA}.big_prob_per_stack", "big_prob_per_stack", default=0.0
+        )
+        cap = self._battle_value(f"{_LETHANIA}.big_prob_max", "big_prob_max", default=1.0)
+        return max(0.0, min(cap, base + per_stack * max(0, int(layers))))
+
+    def lethania_summon_caps(self) -> tuple[int, int]:
+        """Living-summon caps without / with the member threshold reached."""
+
+        return (
+            max(0, _int(self._battle_value(f"{_LETHANIA}.summon_cnt_max_1", default=10))),
+            max(0, _int(self._battle_value(f"{_LETHANIA}.summon_cnt_max_2", default=20))),
+        )

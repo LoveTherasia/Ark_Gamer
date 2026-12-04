@@ -290,3 +290,22 @@ def test_equipment_item_keys_are_reported_supported() -> None:
         ("cold", {"prob": 0.2, "cold": 1.5}),
     ):
         assert _item_key_status({"bb": bb}, key) == "supported", key
+
+
+def test_lethania_atk_base_uses_the_generic_bond_layer_path() -> None:
+    """Lethania's base attack is already executed as ``atk_base + per_stack * layers``.
+
+    The engine expands the unprefixed bond fields; ``big_prob_*`` and the ally
+    summoning itself have no execution path and stay unsupported.
+    """
+
+    bond = SimEffect(
+        source_id="lethaniaShip",
+        name="莱塔尼亚",
+        kind="bond",
+        layers=10,
+        bb={"atk_base": 0.3, "atk_per_stack": 0.01},
+    )
+    assert _bb_with_layers(bond)["atk"] == pytest.approx(0.4)
+    state = _make_operator_state(_operator(bonds=[bond]))
+    assert state.atk == pytest.approx(140.0)

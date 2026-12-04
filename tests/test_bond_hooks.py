@@ -7,6 +7,7 @@ import pytest
 
 from ark_gamer.data import load_stronghold_data
 from ark_gamer.meta.bond_hooks import BondHooks
+from ark_gamer.meta.bonds import BOND_LAYER_CAP
 from ark_gamer.meta.match import MatchPlayer, MatchSimulator
 from ark_gamer.meta.pool import chess_tier
 
@@ -77,6 +78,10 @@ BONDS = {
 def _data() -> object:
     base = load_stronghold_data(ACT3_DATA)
     return replace(base, chess=CHESS, bonds=BONDS)
+
+
+def _real_data() -> object:
+    return load_stronghold_data(ACT3_DATA)
 
 
 def _match(seed: int = 1) -> MatchSimulator:
@@ -158,3 +163,45 @@ def test_mira_grants_free_refresh_and_forces_shop_tier() -> None:
         slot for slot in player.shop.slots if slot is not None and slot.kind == "chess"
     )
     assert chess_tier(match.data, chess_slot.item_id) == player.shop.level
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_bond_layers_stop_at_official_cap() -> None:
+    match = _match()
+    _place(match, "c1")
+    player = match.player("p1")
+    player.bond_layers["deputShip"] = BOND_LAYER_CAP - 3
+
+    assert match.add_bond_layers("p1", "deputShip", 10) == 3
+    assert player.bond_layers["deputShip"] == BOND_LAYER_CAP
+    assert match.add_bond_layers("p1", "deputShip", 10) == 0
+    assert player.bond_layers["deputShip"] == BOND_LAYER_CAP
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_iberia_slow_projection_matches_official_data() -> None:
+    hooks = BondHooks(_real_data(), "iberiaShip")  # type: ignore[arg-type]
+    cap, duration, move = hooks.iberia_slow()
+    assert cap == 20
+    assert duration == pytest.approx(10.0)
+    assert move == pytest.approx(-0.04)
+
+    assert hooks.iberia_slow_multiplier(0) == pytest.approx(1.0)
+    assert hooks.iberia_slow_multiplier(10) == pytest.approx(0.6)
+    # ``max_stack_cnt`` clamps the debuff stacks at 20: 1 - 0.04 * 20.
+    assert hooks.iberia_slow_multiplier(1_000) == pytest.approx(0.2)
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_lethania_attack_threshold_and_big_probability_projections() -> None:
+    hooks = BondHooks(_real_data(), "lethaniaShip")  # type: ignore[arg-type]
+    assert hooks.lethania_attack_bonus(0) == pytest.approx(0.3)
+    assert hooks.lethania_attack_bonus(10) == pytest.approx(0.4)
+    assert hooks.lethania_power_count() == 6
+    assert hooks.lethania_summon_caps() == (10, 20)
+
+    # ``big_prob_*`` is the big-summon roll; no summoner exists in the engine
+    # yet, so this stays a projection only.
+    assert hooks.lethania_big_prob(0) == pytest.approx(0.3)
+    assert hooks.lethania_big_prob(100) == pytest.approx(0.4)
+    assert hooks.lethania_big_prob(10_000) == pytest.approx(1.0)
