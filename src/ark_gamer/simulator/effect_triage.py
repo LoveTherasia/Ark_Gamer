@@ -34,6 +34,16 @@ _NOT_APPLICABLE = frozenset(
         # Band scope filter (apply the sibling buff only to golden autochess
         # units); it carries no numeric combat effect of its own.
         "filter_autochess_golden",
+        # Pure presentation / audio / range-display flags.  The engine reads the
+        # named combat field elsewhere; these numbers only feed the client.
+        "audio_trigger_cnt",
+        "talent_override_rangeid_flag",
+        "fake.b",
+        "fake_cost",
+        "fake_interval",
+        # A zero-valued empty namespace left in enemy_1437 data; it does not
+        # name any field and cannot carry an effect.
+        "0.",
         # No neutral miner/creep units exist in the lane simulator; these
         # fields only feed that absent subsystem. block_mcreep_cnt itself is
         # implemented as the enemy's block weight.
@@ -44,6 +54,12 @@ _NOT_APPLICABLE = frozenset(
 
 _PARTIAL = frozenset(
     {
+        # Conditional enemy spawn parameters under the ``0.`` namespace
+        # (enemy_1436/1437 death-spawn rolls); the trigger layer is not modeled.
+        "0.cnt",
+        "0.offset_bound",
+        "0.prob1",
+        "0.prob2",
         "1.block_damage_max_times",
         "1.damage_atk_scale",
         "1.scale_attribute",
@@ -268,6 +284,10 @@ def effect_triage(key: str) -> CoverageStatus | None:
     """Explicit disposition for a remaining damage/element key."""
 
     if key in _NOT_APPLICABLE:
+        return "not_applicable"
+    if key.endswith(".display"):
+        # Client-only display number; the combat value is carried by a sibling
+        # field or by the named handler.
         return "not_applicable"
     if key in _PARTIAL:
         return "partial"

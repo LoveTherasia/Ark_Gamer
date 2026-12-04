@@ -99,6 +99,10 @@ class EquipmentSystem:
                 player.item_round_coins = int(getattr(player, "item_round_coins", 0) or 0) + count
             elif key == "use_equip_take_shop":
                 self._take_shop_chess(player, inventory, max(1, int(bb.get("count") or 1)), rng)
+            elif key == "equip_use_deploy":
+                limit = max(0, int(bb.get("count") or 0))
+                if limit:
+                    inventory.board_size = max(inventory.board_size, limit)
             elif key == "equip_destory_first_bond_char":
                 self._grant_first_bond(player, inventory, operator, bb, rng=rng, pool=pool)
 

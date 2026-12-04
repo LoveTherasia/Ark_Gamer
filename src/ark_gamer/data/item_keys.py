@@ -13,6 +13,7 @@ SUPPORTED_ITEM_BUFF_KEYS = frozenset(
         "equip_destory_first_bond_char",
         "equip_destory_gain_coin",
         "equip_destory_gain_random_coin",
+        "equip_use_deploy",
         "equip_use_main_bond",
         "gain_coin_when_round_start",
         "prep_end_act_bond",

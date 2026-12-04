@@ -27,12 +27,21 @@ CHESS = {
     "c1": {"tier": 1, "bonds": ["alpha"], "visible": True},
     "c2": {"tier": 2, "bonds": ["beta"], "visible": True},
     "c3": {"tier": 2, "bonds": ["alpha"], "visible": True},
+    "c4": {"tier": 3, "bonds": ["gamma"], "visible": True},
 }
 
 BONDS = {
     "alpha": {"bondId": "alpha", "activeCount": 1, "thresholds": [1], "weight": 10, "buffs": []},
     "beta": {
         "bondId": "beta",
+        "activeCount": 1,
+        "thresholds": [1],
+        "weight": 10,
+        "noStack": True,
+        "buffs": [],
+    },
+    "gamma": {
+        "bondId": "gamma",
         "activeCount": 1,
         "thresholds": [1],
         "weight": 10,
@@ -141,7 +150,11 @@ def test_shop_up_bond_refresh_hook_parses_lvlist() -> None:
     assert {
         "buy_bond_char_cnt_gain_equip",
         "shop_up_bond_refresh_once",
+        "skill_cost_grow_per_use",
+        "skill_cost_reduce_on_buy_bond",
+        "skill_gain_all_shop_char",
         "skill_refresh_shop_bond_char",
+        "skill_refresh_shop_high_tier",
         "skill_remove_gain_bond_char",
         "skill_next_equip_buy_discount",
         "skill_sell_char_bond_layer",
@@ -339,3 +352,114 @@ def test_skill_sell_char_bond_layer_sells_and_adds_tier_layers() -> None:
     assert inventory.find(first) is None
     assert first not in player.operators
     assert player.bond_layers["alpha"] == 1
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_skill_gain_all_shop_char_moves_every_chess_out_of_shop() -> None:
+    data = _data(
+        skill=_skill(
+            "aceffect_test_gain_all",
+            "skill_gain_all_shop_char",
+            {},
+        )
+    )
+    match, player = _prep_match(data, 14)
+    player.shop.slots = [
+        ShopSlot("chess", "c1", 2),
+        ShopSlot("item", "i_test", 2),
+        ShopSlot("chess", "c2", 3),
+    ]
+    inventory = match._inventory(player)
+    before = len(inventory.all_chess())
+
+    view = match.command_view("p1")
+    assert view is not None and view["usable"]
+    result = match.use_command("p1", str(view["effect_id"]), {})
+    assert result["ok"], result
+    assert len(inventory.all_chess()) == before + 2
+    assert player.shop.slots[0] is None
+    assert player.shop.slots[1] is not None
+    assert player.shop.slots[2] is None
+    assert {piece.piece_id for piece in inventory.all_chess()} >= {"c1", "c2"}
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_skill_refresh_shop_high_tier_guarantees_level_plus_one(monkeypatch) -> None:
+    data = _data(
+        skill=_skill(
+            "aceffect_test_high_tier",
+            "skill_refresh_shop_high_tier",
+            {"count": 1, "lv_up": 1},
+        )
+    )
+    match, player = _prep_match(data, 15)
+    assert match.level_up_shop("p1")["ok"]
+    assert player.shop.level == 2
+    player.shop.slots = [ShopSlot("chess", "c1", 2), ShopSlot("chess", "c1", 2)]
+
+    monkeypatch.setattr(match.economy, "roll_shop", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        match.pool,
+        "roll",
+        lambda *args, **kwargs: "c4" if kwargs.get("tier") == 3 else "c1",
+    )
+
+    view = match.command_view("p1")
+    assert view is not None and view["usable"]
+    result = match.use_command("p1", str(view["effect_id"]), {})
+    assert result["ok"], result
+    assert any(
+        slot is not None
+        and slot.kind == "chess"
+        and (match.data.chess.get(slot.item_id) or {}).get("tier") == 3
+        for slot in player.shop.slots
+    )
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_skill_cost_reduce_on_buy_bond_only_matching_bond() -> None:
+    data = _data(
+        skill=_skill(
+            "aceffect_test_cost_reduce",
+            "skill_cost_reduce_on_buy_bond",
+            {"count": 1},
+            {"bond": "alpha"},
+        )
+    )
+    match, player = _prep_match(data, 16)
+    view = match.command_view("p1")
+    assert view is not None and view["usable"]
+    assert match.use_command("p1", str(view["effect_id"]), {})["ok"]
+    record = player.command.records["aceffect_test_cost_reduce"]
+    assert record.current_cost == 1
+
+    player.funds = 50
+    player.shop.slots = [ShopSlot("chess", "c2", 0)]
+    assert match.buy_slot("p1", 0)["ok"]
+    assert record.current_cost == 1
+
+    player.shop.slots = [ShopSlot("chess", "c1", 0)]
+    assert match.buy_slot("p1", 0)["ok"]
+    assert record.current_cost == 0
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_skill_cost_grow_per_use_raises_command_cost() -> None:
+    data = _data(
+        skill=_skill(
+            "aceffect_test_cost_grow",
+            "skill_cost_grow_per_use",
+            {"count": 2},
+        )
+    )
+    match, player = _prep_match(data, 17)
+    view = match.command_view("p1")
+    assert view is not None and view["usable"]
+    assert view["current_cost"] == 1
+    assert match.use_command("p1", str(view["effect_id"]), {})["ok"]
+
+    view = match.command_view("p1")
+    assert view is not None
+    assert view["current_cost"] == 3
+    assert match.use_command("p1", str(view["effect_id"]), {})["ok"]
+    assert player.command.records["aceffect_test_cost_grow"].current_cost == 5

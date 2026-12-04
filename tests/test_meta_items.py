@@ -79,6 +79,11 @@ ITEMS = {
         "tier": 1,
         "buffs": [{"key": "use_equip_reward_same_tier", "bb": {}}],
     },
+    "i_deploy": {
+        "kind": "consume_on_equip",
+        "tier": 1,
+        "buffs": [{"key": "equip_use_deploy", "bb": {"count": 9}}],
+    },
 }
 
 
@@ -101,6 +106,7 @@ def test_item_keys_are_registered() -> None:
         "use_equip_take_shop",
         "equip_destory_first_bond_char",
         "equip_destory_gain_coin",
+        "equip_use_deploy",
         "equip_use_main_bond",
         "gain_coin_when_round_start",
         "prep_end_act_bond",
@@ -272,3 +278,18 @@ def test_reward_same_tier_item_rolls_tier_when_single_copy(monkeypatch) -> None:
     result = match.equip_item("p1", item.uid, operator)
     assert result["ok"] and result["consumed"]
     assert any(piece.piece_id == "c4" for piece in inventory.all_chess())
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_use_equip_deploy_raises_board_size() -> None:
+    match = _match(9)
+    player = match.player("p1")
+    operator = match.recruit_operator("p1", "c1")
+    assert operator is not None
+    inventory = match._inventory(player)
+    assert inventory.board_size == 8
+
+    item = _give(match, "i_deploy")
+    result = match.equip_item("p1", item.uid, operator)
+    assert result["ok"] and result["consumed"]
+    assert inventory.board_size == 9

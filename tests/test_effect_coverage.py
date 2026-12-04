@@ -266,6 +266,83 @@ def test_enemy_gated_namespaces_are_not_reported_as_supported(tmp_path: Path) ->
     assert keys["Shield.block_damage_cnt"]["status"] == "supported"
 
 
+def test_presentation_and_duplicate_fields_are_triaged_explicitly(tmp_path: Path) -> None:
+    from ark_gamer.simulator.effect_triage import effect_triage
+
+    for key in (
+        "audio_trigger_cnt",
+        "talent_override_rangeid_flag",
+        "fake.b",
+        "fake_cost",
+        "fake_interval",
+        "0.",
+        "mitm_s_2[cost].display",
+    ):
+        assert effect_triage(key) == "not_applicable", key
+    for key in ("0.prob1", "0.prob2", "0.cnt", "0.offset_bound"):
+        assert effect_triage(key) == "partial", key
+    # Guards against a blanket promotion of the most common numeric names.
+    assert effect_triage("cost") is None
+    assert effect_triage("value") is None
+
+    data_dir = _minimal_data(tmp_path)
+    _write(
+        data_dir / "bands.json",
+        {
+            "band_present": {
+                "buffs": [
+                    {"key": "env_gbuff_new_with_verify", "bb": {"audio_trigger_cnt": 3}},
+                    {"key": "env_gbuff_new_with_verify", "bb": {"fake_cost": 11}},
+                ]
+            }
+        },
+    )
+    report = effect_coverage(data_dir)
+    keys = {row["key"]: row for row in report["keys"]}
+    assert keys["audio_trigger_cnt"]["status"] == "not_applicable"
+    assert keys["fake_cost"]["status"] == "not_applicable"
+
+
+def test_executed_band_and_item_economy_keys_mark_their_fields_supported(
+    tmp_path: Path,
+) -> None:
+    data_dir = _minimal_data(tmp_path)
+    _write(
+        data_dir / "items.json",
+        {
+            "item_deploy": {
+                "buffs": [
+                    {
+                        "key": "equip_use_deploy",
+                        "bb": {"count": 9},
+                    }
+                ]
+            }
+        },
+    )
+    _write(
+        data_dir / "bands.json",
+        {
+            "band_economy": {
+                "buffs": [
+                    {"key": "skill_refresh_shop_high_tier", "bb": {"count": 1, "lv_up": 1}},
+                    {"key": "skill_cost_grow_per_use", "bb": {"count": 2}},
+                    {
+                        "key": "skill_cost_reduce_on_buy_bond",
+                        "bb": {"count": 1},
+                        "bbStr": {"bond": "alpha"},
+                    },
+                ]
+            }
+        },
+    )
+
+    report = effect_coverage(data_dir)
+    keys = {row["key"]: row for row in report["keys"]}
+    assert keys["lv_up"]["status"] == "supported"
+    assert keys["count"]["status"] == "supported"
+
+
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
 def test_act3_coverage_does_not_regress() -> None:
     import json

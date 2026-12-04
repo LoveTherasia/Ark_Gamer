@@ -1226,8 +1226,126 @@ class MatchSimulator:
                 if amount > 0:
                     player.equip_discount_amount = amount
                     player.equip_discount_uses = times
+            elif key == "skill_gain_all_shop_char":
+                self._command_gain_all_shop(player)
+            elif key == "skill_refresh_shop_high_tier":
+                self._command_refresh_shop_high_tier(player, params)
             elif key == "skill_sell_char_bond_layer":
                 self._command_sell_bond_layer(player, target or {})
+
+    def _command_gain_all_shop(self, player: MatchPlayer) -> None:
+        """打包速递: move every chess currently offered by the shop into hand."""
+
+        gained = 0
+        for index, slot in enumerate(player.shop.slots):
+            if slot is None or slot.kind != "chess" or slot.sold:
+                continue
+            if not self.add_chess(player.player_id, slot.item_id):
+                continue
+            player.shop.slots[index] = None
+            gained += 1
+        if gained:
+            self.record_event(
+                "band:skill-gain-all-shop",
+                player_id=player.player_id,
+                chess=gained,
+            )
+
+    def _command_refresh_shop_high_tier(
+        self,
+        player: MatchPlayer,
+        params: dict[str, Any],
+    ) -> None:
+        """人才锁定: refresh and guarantee chess one tier above the shop level."""
+
+        result = self.refresh_shop(player.player_id)
+        if not result.get("ok"):
+            return
+        count = max(1, int(params.get("count") or 1))
+        tier = min(6, max(1, player.shop.level) + max(0, int(params.get("lv_up") or 0)))
+        replaced = self._ensure_shop_tier(player, tier, count)
+        self.record_event(
+            "band:skill-refresh-high-tier",
+            player_id=player.player_id,
+            tier=tier,
+            replaced=replaced,
+        )
+
+    def _ensure_shop_tier(self, player: MatchPlayer, tier: int, need: int) -> int:
+        """Replace non-frozen shop chess until ``need`` of ``tier`` are present."""
+
+        slots = player.shop.slots
+
+        def slot_tier(slot: ShopSlot | None) -> int:
+            if slot is None or slot.kind != "chess":
+                return 0
+            raw = self.data.chess.get(slot.item_id) or {}
+            return int(raw.get("tier") or 1)
+
+        present = sum(1 for slot in slots if slot_tier(slot) == tier)
+        missing = max(0, min(10, need) - present)
+        if missing <= 0:
+            return 0
+        candidates = [
+            index
+            for index, slot in enumerate(slots)
+            if slot is not None
+            and slot.kind == "chess"
+            and not slot.sold
+            and not slot.frozen
+            and slot_tier(slot) != tier
+        ]
+        candidates.sort(key=lambda index: (slot_tier(slots[index]), index))
+        replaced = 0
+        for index in candidates[:missing]:
+            chess_id = self.pool.roll(self._shop_rng, tier=tier)
+            if chess_id is None:
+                break
+            slots[index] = ShopSlot(
+                "chess",
+                str(chess_id),
+                self.economy.chess_price(str(chess_id)),
+                frozen=bool(slots[index] and slots[index].frozen),
+            )
+            replaced += 1
+        return replaced
+
+    def _command_reduce_cost_on_buy(self, player: MatchPlayer, chess_id: str) -> int:
+        """乌萨斯: buying a matching bond chess lowers the current command cost."""
+
+        row = self.commands.by_effect.get(player.command.current_effect_id or "")
+        if row is None:
+            return 0
+        effect_id = str(row.get("effectId") or "")
+        record = player.command.records.get(effect_id)
+        if record is None:
+            return 0
+        raw_chess = self.data.chess.get(chess_id) or {}
+        bonds = raw_chess.get("bonds") or []
+        reduced = 0
+        for buff in row.get("buffs") or []:
+            if not isinstance(buff, dict):
+                continue
+            if str(buff.get("key") or "") != "skill_cost_reduce_on_buy_bond":
+                continue
+            params = self._command_params(buff)
+            bond = str(params.get("bond") or "")
+            if bond and bond not in bonds:
+                continue
+            amount = max(0, int(params.get("count") or 0))
+            if amount <= 0:
+                continue
+            before = record.current_cost
+            record.current_cost = max(0.0, before - amount)
+            reduced += int(before - record.current_cost)
+        if reduced:
+            self.record_event(
+                "band:skill-cost-reduce",
+                player_id=player.player_id,
+                chess_id=chess_id,
+                amount=reduced,
+            )
+        return reduced
 
     def _command_sell_bond_layer(
         self,
@@ -1614,6 +1732,7 @@ class MatchSimulator:
                 self.add_funds(player_id, bonus, pending=True)
                 player.band_pending_grants += bonus
             self._apply_buy_bond_equip(player, hooks, slot_row.item_id)
+            self._command_reduce_cost_on_buy(player, slot_row.item_id)
         return result
 
     def _apply_buy_bond_equip(
