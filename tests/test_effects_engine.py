@@ -1142,6 +1142,52 @@ def test_enemy_first_attack_and_headshot_talents() -> None:
     assert state.bleeding_duration == 10.0
 
 
+def test_enemy_bleeding_namespace_configures_on_hit_dot() -> None:
+    from ark_gamer.simulator.deterministic import _make_enemy_state
+
+    effects = enemy_talent_effects(
+        {
+            "talents": {
+                "bb": {
+                    "Bleeding.attack@bleeding_damage": 100.0,
+                    "Bleeding.attack@duration": 10.0,
+                    "Bleeding.interval": 0.5,
+                }
+            }
+        }
+    )
+    assert len(effects) == 1
+    bb = effects[0].bb
+    assert bb["bleeding_damage"] == 100.0
+    assert bb["bleeding_duration"] == 10.0
+    assert bb["bleeding_interval"] == 0.5
+
+    enemy = _enemy(hp=1000.0)
+    enemy.talents = effects
+    state = _make_enemy_state(enemy, 0.0)
+    assert state.bleeding_damage == 100.0
+    assert state.bleeding_duration == 10.0
+    assert state.bleeding_interval == 0.5
+    assert state.bleeding_max_hp_ratio == 0.0
+    # A duration-bearing record is an on-hit bleed, not a self drain.
+    assert state.bleeding_self_next == -1.0
+
+
+def test_enemy_bleeding_hp_ratio_is_self_drain_without_duration() -> None:
+    from ark_gamer.simulator.deterministic import _make_enemy_state
+
+    effects = enemy_talent_effects(
+        {"talents": {"bb": {"Bleeding.hp_ratio": 0.1, "Bleeding.interval": 2.0}}}
+    )
+    enemy = _enemy(hp=1000.0)
+    enemy.talents = effects
+    state = _make_enemy_state(enemy, 5.0)
+    assert state.bleeding_max_hp_ratio == 0.1
+    assert state.bleeding_interval == 2.0
+    # No duration: the summon record drains its own HP every interval.
+    assert state.bleeding_self_next == 7.0
+
+
 def test_enemy_death_effects_read_deathrattle_keys() -> None:
     explosion, _death_zone, spawns = enemy_death_effects(
         {

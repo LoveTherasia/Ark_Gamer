@@ -935,6 +935,39 @@ def enemy_triggerrage_effect(enemy_raw: dict[str, Any]) -> SimEnemyTriggerRage |
     )
 
 
+def _enemy_bleeding_config(raw_bb: dict[str, float]) -> dict[str, float]:
+    """Map the enemy ``Bleeding.*`` namespace onto the engine bleed fields.
+
+    The shipped act3 data uses the prefix for two different mechanics:
+
+    * 逐腐兽 ``Bleeding.attack@bleeding_damage`` + ``Bleeding.attack@duration``:
+      an arts DoT applied to the operator it hits (upstream ``bleed``).
+    * 莱塔尼亚 summon records ``Bleeding.hp_ratio`` + ``Bleeding.interval``:
+      the token loses ``hp_ratio * max_hp`` of its own HP every interval
+      (upstream ``regulation.js``); these records carry no duration.
+
+    ``Bleeding.interval`` drives both the DoT tick period and the self-loss
+    period.  ``Bleeding.hp_ratio`` is also accepted as the per-tick amount of
+    the on-hit DoT when a duration is present, but the current data only uses
+    it with the duration-less summon records.
+    """
+
+    result: dict[str, float] = {}
+    damage = _ci_value(raw_bb, "Bleeding.attack@bleeding_damage")
+    duration = _ci_value(raw_bb, "Bleeding.attack@duration")
+    ratio = _ci_value(raw_bb, "Bleeding.hp_ratio")
+    interval = _ci_value(raw_bb, "Bleeding.interval")
+    if damage is not None:
+        result["bleeding_damage"] = max(0.0, damage)
+    if duration is not None:
+        result["bleeding_duration"] = max(0.0, duration)
+    if ratio is not None:
+        result["bleeding_max_hp_ratio"] = max(0.0, ratio)
+    if interval is not None and interval > 0:
+        result["bleeding_interval"] = interval
+    return result
+
+
 def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
     """Extract numeric enemy talents that the engine can execute."""
 
@@ -944,8 +977,7 @@ def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
         return effects
     bb = _enemy_stat_bb(talents.get("bb"))
     raw_bb = _numeric_bb(talents.get("bb"))
-    if "Bleeding.attack@duration" in raw_bb:
-        bb["bleeding_duration"] = raw_bb["Bleeding.attack@duration"]
+    bb.update(_enemy_bleeding_config(raw_bb))
     # ``Passive.damage_resistance`` is a permanent self modifier (扎罗 0.3);
     # other ``Passive.*`` families are conditional and parsed separately.
     passive_res = _ci_value(raw_bb, "Passive.damage_resistance") or 0.0

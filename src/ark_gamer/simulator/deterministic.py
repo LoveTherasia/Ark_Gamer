@@ -530,6 +530,12 @@ class _EnemyState:
     headshot_sp: float = 0.0
     bleeding_damage: float = 0.0
     bleeding_duration: float = 0.0
+    # ``Bleeding.hp_ratio`` / ``Bleeding.interval``: target max-HP ratio per
+    # tick when a duration is present, or the summon record's own HP loss when
+    # it has no duration (see ``effects._enemy_bleeding_config``).
+    bleeding_max_hp_ratio: float = 0.0
+    bleeding_interval: float = 1.0
+    bleeding_self_next: float = -1.0
     buff_until: float = -1.0
     buff_atk_pct: float = 0.0
     buff_def_pct: float = 0.0
@@ -1957,6 +1963,8 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
     headshot_sp = 0.0
     bleeding_damage = 0.0
     bleeding_duration = 0.0
+    bleeding_max_hp_ratio = 0.0
+    bleeding_interval = 1.0
     for effect in spec.talents:
         for key, value in effect.bb.items():
             if key == "atk":
@@ -2006,6 +2014,10 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
                 bleeding_damage += max(0.0, value)
             elif key == "bleeding_duration":
                 bleeding_duration = max(bleeding_duration, value)
+            elif key == "bleeding_max_hp_ratio":
+                bleeding_max_hp_ratio += max(0.0, value)
+            elif key == "bleeding_interval":
+                bleeding_interval = max(0.05, value)
     interval = spec.attack_interval
     if aspd:
         interval /= max(0.1, 1.0 + aspd / 100.0)
@@ -2073,6 +2085,13 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         headshot_sp=headshot_sp,
         bleeding_damage=max(0.0, bleeding_damage),
         bleeding_duration=max(0.0, bleeding_duration),
+        bleeding_max_hp_ratio=max(0.0, bleeding_max_hp_ratio),
+        bleeding_interval=max(0.05, bleeding_interval),
+        bleeding_self_next=(
+            spawn_at + bleeding_interval
+            if bleeding_max_hp_ratio > 0 and bleeding_duration <= 0 and bleeding_interval > 0
+            else -1.0
+        ),
         row=float(spec.path[0].row),
         col=float(spec.path[0].col),
         skill_sp=[float(skill.initial_sp) for skill in spec.skills],
@@ -7581,19 +7600,24 @@ class DeterministicBattleSimulator:
                     combat_events.add("status:disarm")
                 if enemy.headshot_sp != 0:
                     _gain_sp(target, enemy.headshot_sp, time_s)
-            if hp_damage > 0 and enemy.bleeding_damage > 0 and enemy.bleeding_duration > 0:
-                target.dot_damage = max(target.dot_damage, enemy.bleeding_damage)
+            # ``Bleeding.attack@*`` (逐腐兽): arts DoT applied on every hit.
+            # The flat blackboard damage and an optional max-HP ratio share the
+            # generic ``dot_damage`` / ``dot_interval`` tick path.
+            bleed_tick = enemy.bleeding_damage
+            if enemy.bleeding_max_hp_ratio > 0:
+                bleed_tick += enemy.bleeding_max_hp_ratio * target.max_hp
+            if hp_damage > 0 and bleed_tick > 0 and enemy.bleeding_duration > 0:
+                target.dot_damage = max(target.dot_damage, bleed_tick)
                 target.dot_damage_type = "arts"
                 target.dot_until = max(
                     target.dot_until,
                     time_s + frame_seconds(enemy.bleeding_duration),
                 )
-                if target.dot_until >= time_s:
-                    target.dot_next = min(
-                        target.dot_next if target.dot_next > 0 else time_s + 1.0,
-                        time_s + 1.0,
-                    )
-                target.dot_interval = 1.0
+                target.dot_next = min(
+                    target.dot_next if target.dot_next > 0 else time_s + enemy.bleeding_interval,
+                    time_s + enemy.bleeding_interval,
+                )
+                target.dot_interval = enemy.bleeding_interval
                 target.dot_source = enemy
                 combat_events.add("status:bleeding")
             if enemy.spec.attack_element and enemy.spec.attack_element_ratio > 0:
@@ -7890,6 +7914,30 @@ class DeterministicBattleSimulator:
                     enemy.dot_until = -1.0
                     enemy.dot_source = None
                     enemy.bond_dot_stacks = 0
+                # ``Bleeding.hp_ratio`` without a duration (莱塔尼亚 summon
+                # records 9025/9026): the unit loses its own max-HP ratio on
+                # the ``Bleeding.interval`` period.  Upstream reads these keys
+                # in ``regulation.js`` when the bond builds the token.
+                if (
+                    enemy.bleeding_self_next >= 0
+                    and enemy.hp > 0
+                    and time_s + 1e-9 >= enemy.bleeding_self_next
+                ):
+                    guard = 0
+                    while guard < 16 and enemy.hp > 0 and time_s + 1e-9 >= enemy.bleeding_self_next:
+                        guard += 1
+                        enemy.bleeding_self_next = round(
+                            enemy.bleeding_self_next + enemy.bleeding_interval,
+                            10,
+                        )
+                        enemy.hp = max(
+                            0.0,
+                            enemy.hp - enemy.bleeding_max_hp_ratio * enemy.max_hp,
+                        )
+                        combat_events.add("enemy:bleeding-self")
+                    if enemy.hp <= 1e-9:
+                        kill(enemy)
+                        continue
                 if enemy.hp_regen > 0 and enemy.hp > 0:
                     enemy.hp = min(enemy.max_hp, enemy.hp + enemy.hp_regen * dt)
                 if enemy.downed and time_s + 1e-9 >= enemy.revive_until:

@@ -1957,9 +1957,79 @@ def test_death_boom_cold_rides_the_blast_path() -> None:
     assert "status:cold" in result.applied_effects
 
 
+def test_enemy_bleeding_on_hit_dot_uses_duration_and_interval() -> None:
+    enemy = _enemy("enemy_1270_nhstlk", name="逐腐兽")
+    enemy.hp = 5000.0
+    enemy.atk = 100.0
+    enemy.defense = 0.0
+    enemy.speed = 0.0
+    enemy.attack_interval = 0.5
+    enemy.range_radius = 3.0
+    enemy.apply_way = "RANGED"
+    enemy.damage_type = "phys"
+    enemy.talents = enemy_talent_effects(
+        {
+            "talents": {
+                "bb": {
+                    "Bleeding.attack@bleeding_damage": 100.0,
+                    "Bleeding.attack@duration": 10.0,
+                    "Bleeding.interval": 0.5,
+                }
+            }
+        }
+    )
+    scenario = SimScenario(
+        scenario_id="bleeding-on-hit",
+        life=28,
+        max_time_s=2.0,
+        auto_cast_skills=False,
+        operators=[_operator_at("op", hp=5000, col=8, defense=0)],
+        enemies=[enemy],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    state = _by_id(snapshot["operators"])["op"]
+    assert state.dot_damage == pytest.approx(100.0)
+    assert state.dot_interval == pytest.approx(0.5)
+    assert state.dot_until > 0
+    assert "status:bleeding" in result.applied_effects
+
+
+def test_enemy_bleeding_hp_ratio_drains_its_own_hp_every_interval() -> None:
+    enemy = _enemy("enemy_9025_aclts", name="“一个小节”")
+    enemy.hp = 1000.0
+    enemy.atk = 0.0
+    enemy.speed = 0.0
+    enemy.talents = enemy_talent_effects(
+        {"talents": {"bb": {"Bleeding.hp_ratio": 0.1, "Bleeding.interval": 2.0}}}
+    )
+    scenario = SimScenario(
+        scenario_id="bleeding-self-drain",
+        life=28,
+        max_time_s=5.0,
+        auto_cast_skills=False,
+        operators=[],
+        enemies=[enemy],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    state = _by_id(snapshot["enemies"])["enemy_9025_aclts"]
+    # Two ticks at t=2 and t=4 remove 10% of max HP each.
+    assert state.hp == pytest.approx(800.0)
+    assert "enemy:bleeding-self" in result.applied_effects
+
+
 def test_death_boom_key_coverage() -> None:
     from ark_gamer.simulator.effect_coverage import _classify_enemy
 
     assert _classify_enemy("boom.cold") == "supported"
     # 烹泉's extra ASPD tick is inert in current data and not modeled.
     assert _classify_enemy("DeadBoom.interval") == "partial"
+
+
+def test_bleeding_and_headshot_trap_key_coverage() -> None:
+    from ark_gamer.simulator.effect_coverage import _classify_enemy
+
+    assert _classify_enemy("Bleeding.attack@duration") == "supported"
+    assert _classify_enemy("Bleeding.hp_ratio") == "supported"
+    assert _classify_enemy("Bleeding.interval") == "supported"
+    # Headshot trap damage needs an enemy-vs-device hit path.
+    assert _classify_enemy("shotbuff.attack@headshot_trapdamage") == "partial"

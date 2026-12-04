@@ -220,6 +220,11 @@ SUPPORTED_ENEMY_KEYS = {
     "headshot_sp",
     "bleeding_damage",
     "bleeding_duration",
+    # Enemy ``Bleeding.*`` namespace executed by ``effects.enemy_talent_effects``:
+    # 逐腐兽's on-hit arts DoT and the duration-less 9025/9026 self max-HP loss.
+    "Bleeding.attack@duration",
+    "Bleeding.hp_ratio",
+    "Bleeding.interval",
     "atk_add",
     "move_speed_add",
     "base_attack_time",
@@ -242,6 +247,10 @@ PARTIAL_ENEMY_KEYS = {
     "dynamic",
     "projectile_delay_time",
     "projectile_life_time",
+    # 寻路者阵地破坏者 / 信使: a headshot deals extra arts damage to a
+    # device ("冰淇淋机").  The lane engine has no enemy-vs-device headshot
+    # path, so only the headshot scale/disarm/SP part is executed.
+    "shotbuff.attack@headshot_trapdamage",
 }
 
 # Top-level bond fields read by the hand-authored bond specs or expanded by
