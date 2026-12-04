@@ -2093,3 +2093,88 @@ def test_enemy_rebirth_and_shield_records_match_real_data() -> None:
 
     _, _, spawns = enemy_death_effects(records["enemy_1162_magmot"])
     assert [spawn.key for spawn in spawns] == ["enemy_1161_tidmag"]
+
+
+@pytest.mark.skipif(not REAL_ENEMIES.exists(), reason="Stronghold data not synced")
+def test_enemy_attack_channels_match_real_data() -> None:
+    records = json.loads(REAL_ENEMIES.read_text(encoding="utf-8"))
+
+    # 自制投石机: three stones 0.3 s apart.  The data's 0.5 projectile_range is
+    # the 入戏-only radius, so the generic 1.5 splash is used.
+    catapult = records["enemy_10162_mnctpt"]
+    assert enemy_normal_attack_profile(catapult) == (pytest.approx(0.0), 3)
+    catapult_bb = enemy_talent_effects(catapult)[0].bb
+    assert catapult_bb["normal_attack_volley_times"] == 3
+    assert catapult_bb["normal_attack_volley_interval"] == pytest.approx(0.3)
+    assert catapult_bb["normal_attack_volley_radius"] == pytest.approx(1.5)
+
+    # 陷落雪祀: three total targets, per-jump 0.85 decay, 1.6-tile jumps and
+    # the data's freeze key executed as the upstream cold status.
+    snow = records["enemy_2050_smsha"]
+    snow_bb = enemy_talent_effects(snow)[0].bb
+    assert snow_bb["normal_attack_chain_targets"] == 3
+    assert snow_bb["normal_attack_chain_scale"] == pytest.approx(0.85)
+    assert snow_bb["normal_attack_chain_radius"] == pytest.approx(1.6)
+    assert snow_bb["normal_attack_cold"] == pytest.approx(4.5)
+
+    # 萨卡兹子裔轰击者: delayed physical shell.
+    shell = records["enemy_1361_dthrow"]
+    shell_bb = enemy_talent_effects(shell)[0].bb
+    assert shell_bb["normal_attack_shell_delay"] == pytest.approx(4.0)
+    assert shell_bb["normal_attack_shell_radius"] == pytest.approx(1.1)
+
+    # 假想敌：械: Summon.attack@hit_times is the number of extra jumps.
+    mech = records["enemy_9029_acfnc_2"]
+    mech_bb = enemy_talent_effects(mech)[0].bb
+    assert mech_bb["normal_attack_chain_jumps"] == 2
+    assert mech_bb["normal_attack_chain_scale"] == pytest.approx(0.8)
+    assert mech_bb["normal_attack_chain_radius"] == pytest.approx(2.5)
+
+
+@pytest.mark.skipif(not REAL_ENEMIES.exists(), reason="Stronghold data not synced")
+def test_enemy_talent_state_applies_attack_and_summon_params() -> None:
+    records = json.loads(REAL_ENEMIES.read_text(encoding="utf-8"))
+    enemy = _enemy(hp=1000)
+    enemy.talents = enemy_talent_effects(records["enemy_10162_mnctpt"])
+    state = _make_enemy_state(enemy, 0.0)
+    assert state.normal_volley_times == 3
+    assert state.normal_volley_interval == pytest.approx(0.3)
+    assert state.normal_volley_radius == pytest.approx(1.5)
+
+    snow = _enemy(hp=1000)
+    snow.talents = enemy_talent_effects(records["enemy_2050_smsha"])
+    snow_state = _make_enemy_state(snow, 0.0)
+    assert snow_state.normal_chain_targets == 3
+    assert snow_state.normal_cold == pytest.approx(4.5)
+
+    shell = _enemy(hp=1000)
+    shell.talents = enemy_talent_effects(records["enemy_1361_dthrow"])
+    shell_state = _make_enemy_state(shell, 0.0)
+    assert shell_state.normal_shell_delay == pytest.approx(4.0)
+    assert shell_state.normal_shell_radius == pytest.approx(1.1)
+
+
+@pytest.mark.skipif(not REAL_ENEMIES.exists(), reason="Stronghold data not synced")
+def test_summon_death_count_debuff_and_hp_ratio() -> None:
+    records = json.loads(REAL_ENEMIES.read_text(encoding="utf-8"))
+
+    # Bone defender: Summon.cnt is the number of blood ambers left on death.
+    _, _, spawns = enemy_death_effects(records["enemy_1363_spnshd_2"])
+    assert [(spawn.key, spawn.count) for spawn in spawns] == [("enemy_1367_dseed", 2)]
+
+    enemy = _enemy(hp=1000)
+    enemy.talents = enemy_talent_effects(records["enemy_1363_spnshd_2"])
+    state = _make_enemy_state(enemy, 0.0)
+    assert state.taken_aspd_debuff == pytest.approx(40.0)
+    assert state.taken_aspd_debuff_duration == pytest.approx(5.0)
+
+    # 假想敌：胄's summoned drone spawns with half max HP.
+    boss_skills = enemy_skills(records["enemy_9013_acstmk_2"])
+    summon = next(skill for skill in boss_skills if skill.prefab_key == "2")
+    assert summon.summon_key == "enemy_1005_yokai"
+    assert summon.summon_hp_ratio == pytest.approx(0.5)
+
+    # 杰斯顿's reborn.sp -1 is carried on the rebirth model (clamped at runtime).
+    rebirth = enemy_rebirth_effect(records["enemy_1516_jakill"])
+    assert rebirth is not None
+    assert rebirth.sp == pytest.approx(-1.0)

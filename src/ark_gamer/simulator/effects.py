@@ -968,6 +968,88 @@ def _enemy_bleeding_config(raw_bb: dict[str, float]) -> dict[str, float]:
     return result
 
 
+def _enemy_attack_config(raw_bb: dict[str, float]) -> dict[str, float]:
+    """Map the enemy ``Attack.attack@*`` / ``Summon.attack@*`` families.
+
+    These keys describe a normal attack, not a skill, so they are carried in
+    the ``enemy_talent_effects`` blackboard and consumed by
+    ``deterministic._make_enemy_state``:
+
+    * ``Attack.attack@times`` + ``hit_interval`` — a multi-stone volley
+      (自制投石机).  The shipped ``projectile_range`` 0.5 is the 入戏 form's
+      radius; the normal volley splashes 1.5 tiles, so the generic radius is
+      used while 入戏 is not modelled.
+    * ``Attack.attack@chain.*`` / ``Attack.attack@freeze`` — 陷落雪祀's jump
+      attack: total targets in ``max_target``, per-jump decay in
+      ``chain.atk_scale`` and a 1.6-tile jump radius.
+    * ``Attack.attack@projectile_delay_time`` + ``projectile_radius`` — the
+      bombardier's delayed physical shell.
+    * ``Summon.attack@hit_times`` / ``chain.atk_scale`` — 假想敌：械's extra
+      chain jumps (hit_times) over the assumed 2.5-tile range.
+    """
+
+    config: dict[str, float] = {}
+    times = _ci_value(raw_bb, "Attack.attack@times")
+    hit_interval = _ci_value(raw_bb, "Attack.attack@hit_interval")
+    chain_targets = _ci_value(raw_bb, "Attack.attack@chain.max_target")
+    chain_scale = _ci_value(raw_bb, "Attack.attack@chain.atk_scale")
+    summon_jumps = _ci_value(raw_bb, "Summon.attack@hit_times")
+    summon_scale = _ci_value(raw_bb, "Summon.attack@chain.atk_scale")
+    freeze = _ci_value(raw_bb, "Attack.attack@freeze")
+    projectile_range = _ci_value(raw_bb, "Attack.attack@projectile_range")
+    shell_delay = _ci_value(raw_bb, "Attack.attack@projectile_delay_time")
+    shell_radius = _ci_value(raw_bb, "Attack.attack@projectile_radius")
+
+    if times is not None and times > 1:
+        config["normal_attack_volley_times"] = int(times)
+        config["normal_attack_volley_interval"] = max(
+            0.0,
+            hit_interval if hit_interval is not None else 0.3,
+        )
+        # CATAPULT_SPLASH in upstream special.js; the data's 0.5 is the
+        # 入戏-only radius and is intentionally not used here.
+        config["normal_attack_volley_radius"] = 1.5
+    if chain_targets is not None and chain_targets > 1:
+        config["normal_attack_chain_targets"] = int(chain_targets)
+        if chain_scale is not None:
+            config["normal_attack_chain_scale"] = max(0.0, chain_scale)
+        if projectile_range is not None and projectile_range > 0:
+            config["normal_attack_chain_radius"] = projectile_range
+    if summon_jumps is not None and summon_jumps > 0:
+        config["normal_attack_chain_jumps"] = int(summon_jumps)
+        config["normal_attack_chain_scale"] = max(
+            0.0,
+            summon_scale if summon_scale is not None else 0.8,
+        )
+        config.setdefault("normal_attack_chain_radius", 2.5)
+    if freeze is not None and freeze > 0:
+        # Upstream leaders.js applies the key as the ``cold`` status.
+        config["normal_attack_cold"] = freeze
+    if shell_delay is not None and shell_delay >= 0 and shell_radius is not None:
+        config["normal_attack_shell_delay"] = shell_delay
+        config["normal_attack_shell_radius"] = max(0.0, shell_radius)
+    return config
+
+
+def _enemy_summon_config(raw_bb: dict[str, float]) -> dict[str, float]:
+    """On-taken-damage ASPD debuff from the bone defender's ``Summon.*`` keys.
+
+    Upstream ``kitSpnshd``: when the defender takes damage, the damaging ally
+    loses ``Summon.attack_speed`` ASPD for ``Summon.duration`` seconds, with
+    unique refresh-keep semantics (no stack, no timer reset).  ``Summon.cnt``
+    is the death-spawn count and is handled by ``enemy_death_effects``.
+    """
+
+    aspd = _ci_value(raw_bb, "Summon.attack_speed")
+    duration = _ci_value(raw_bb, "Summon.duration")
+    if aspd is None or aspd >= 0 or duration is None or duration <= 0:
+        return {}
+    return {
+        "taken_attack_speed_debuff": abs(aspd),
+        "taken_debuff_duration": duration,
+    }
+
+
 def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
     """Extract numeric enemy talents that the engine can execute."""
 
@@ -978,6 +1060,8 @@ def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
     bb = _enemy_stat_bb(talents.get("bb"))
     raw_bb = _numeric_bb(talents.get("bb"))
     bb.update(_enemy_bleeding_config(raw_bb))
+    bb.update(_enemy_attack_config(raw_bb))
+    bb.update(_enemy_summon_config(raw_bb))
     # ``Passive.damage_resistance`` is a permanent self modifier (扎罗 0.3);
     # other ``Passive.*`` families are conditional and parsed separately.
     passive_res = _ci_value(raw_bb, "Passive.damage_resistance") or 0.0
@@ -1169,7 +1253,10 @@ def enemy_normal_attack_profile(enemy_raw: dict[str, Any]) -> tuple[float, int]:
     """
 
     bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
-    hits = max(1, int(bb.get("Boom.attack@times") or 1))
+    raw_hits = bb.get("Boom.attack@times")
+    if raw_hits is None:
+        raw_hits = bb.get("Attack.attack@times")
+    hits = max(1, int(raw_hits or 1))
     cycle = max(0.0, float(bb.get("Boom.attack@cooldown") or 0.0)) + max(
         0.0,
         float(bb.get("Boom.attack@attack_cd") or 0.0),
@@ -1293,9 +1380,11 @@ def enemy_rebirth_effect(enemy_raw: dict[str, Any]) -> SimEnemyRebirth | None:
 
     The rebirth is always a self form switch, so ``key`` stays empty and the
     engine reuses the enemy's own spec (which also stops after one rebirth via
-    ``rebirth_used``).  Form-only values such as ``reborn.atk``, ``reborn.sp``
-    and the ``[reborn]`` ability prefixes (``AtkUp.enemy_...``) cannot be
-    represented on ``SimEnemyRebirth`` and are intentionally ignored.
+    ``rebirth_used``).  ``reborn.sp`` is carried as the new form's starting
+    skill SP (negative values clamp to zero).  Form-only values such as
+    ``reborn.atk`` and the ``[reborn]`` ability prefixes
+    (``AtkUp.enemy_...``) cannot be represented on ``SimEnemyRebirth`` and are
+    intentionally ignored.
     """
 
     talents = enemy_raw.get("talents") or {}
@@ -1317,6 +1406,9 @@ def enemy_rebirth_effect(enemy_raw: dict[str, Any]) -> SimEnemyRebirth | None:
         hp_ratio=hp_ratio,
         delay=max(0.0, _ci_number(bb, "reborn.duration")),
         invulnerable=max(0.0, _ci_number(bb, "reborn.invincible")),
+        # Upstream rebirth() resets cooldowns; the data's ``-1`` means the new
+        # form starts with no inherited SP (the engine clamps negatives).
+        sp=_ci_number(bb, "reborn.sp"),
     )
 
 
@@ -1762,6 +1854,10 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
         if prefab == "InvisibleShield":
             shield_ratio = 1.0
         summon_offset_bound = max(0.0, float(bb.get("offset_bound") or 0.0))
+        raw_summon_hp_ratio = _ci_value(bb, "summon.hp_ratio")
+        summon_hp_ratio = 1.0
+        if raw_summon_hp_ratio is not None and 0.0 < raw_summon_hp_ratio <= 1.0:
+            summon_hp_ratio = raw_summon_hp_ratio
         stun = float(bb.get("stun") or bb.get("attack@stun") or 0.0)
         freeze = float(bb.get("freeze") or bb.get("attack@freeze") or 0.0)
         sleep = float(bb.get("sleep") or bb.get("attack@sleep") or 0.0)
@@ -1823,6 +1919,7 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
                     if special_summon is not None and summon_key == special_summon[0]
                     else max(1, int(bb.get("count") or bb.get("cnt") or 1))
                 ),
+                summon_hp_ratio=summon_hp_ratio,
                 summon_offset_bound=summon_offset_bound,
                 summon_branch=branch_id,
                 element=element,
@@ -1904,6 +2001,10 @@ def enemy_death_effects(
     # Sarkaz child soldiers and mechanics replace themselves on death.
     add_spawn(("deathrattle", "DeathRattle"), default_count=1, default_delay=1.0)
     add_spawn(("Attack", "attack"), default_count=1, default_delay=1.0)
+    # ``Summon`` death replacement (blood amber, bone defender): the data
+    # always carries an explicit ``Summon.cnt``, so an absent count means no
+    # spawn rather than the generic one-child default.
+    add_spawn(("Summon", "summon"), default_count=0, default_delay=0.0)
     explosion = None
     death_zone = None
     if any(key.startswith("PollutedDie.") for key in bb):

@@ -536,6 +536,20 @@ class _EnemyState:
     bleeding_max_hp_ratio: float = 0.0
     bleeding_interval: float = 1.0
     bleeding_self_next: float = -1.0
+    # ``Attack.attack@*`` / ``Summon.attack@*`` normal-attack configuration.
+    normal_volley_times: int = 0
+    normal_volley_interval: float = 0.0
+    normal_volley_radius: float = 0.0
+    normal_shell_delay: float = -1.0
+    normal_shell_radius: float = 0.0
+    normal_chain_targets: int = 0
+    normal_chain_jumps: int = 0
+    normal_chain_scale: float = 1.0
+    normal_chain_radius: float = 0.0
+    normal_cold: float = 0.0
+    # ``Summon.attack_speed`` / ``Summon.duration`` on-taken-damage debuff.
+    taken_aspd_debuff: float = 0.0
+    taken_aspd_debuff_duration: float = 0.0
     buff_until: float = -1.0
     buff_atk_pct: float = 0.0
     buff_def_pct: float = 0.0
@@ -1965,6 +1979,18 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
     bleeding_duration = 0.0
     bleeding_max_hp_ratio = 0.0
     bleeding_interval = 1.0
+    normal_volley_times = 0
+    normal_volley_interval = 0.0
+    normal_volley_radius = 0.0
+    normal_shell_delay = -1.0
+    normal_shell_radius = 0.0
+    normal_chain_targets = 0
+    normal_chain_jumps = 0
+    normal_chain_scale = 1.0
+    normal_chain_radius = 0.0
+    normal_cold = 0.0
+    taken_aspd_debuff = 0.0
+    taken_aspd_debuff_duration = 0.0
     for effect in spec.talents:
         for key, value in effect.bb.items():
             if key == "atk":
@@ -2018,6 +2044,30 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
                 bleeding_max_hp_ratio += max(0.0, value)
             elif key == "bleeding_interval":
                 bleeding_interval = max(0.05, value)
+            elif key == "normal_attack_volley_times":
+                normal_volley_times = max(0, int(value))
+            elif key == "normal_attack_volley_interval":
+                normal_volley_interval = max(0.0, value)
+            elif key == "normal_attack_volley_radius":
+                normal_volley_radius = max(0.0, value)
+            elif key == "normal_attack_shell_delay":
+                normal_shell_delay = max(0.0, value)
+            elif key == "normal_attack_shell_radius":
+                normal_shell_radius = max(0.0, value)
+            elif key == "normal_attack_chain_targets":
+                normal_chain_targets = max(0, int(value))
+            elif key == "normal_attack_chain_jumps":
+                normal_chain_jumps = max(0, int(value))
+            elif key == "normal_attack_chain_scale":
+                normal_chain_scale = max(0.0, value)
+            elif key == "normal_attack_chain_radius":
+                normal_chain_radius = max(0.0, value)
+            elif key == "normal_attack_cold":
+                normal_cold = max(0.0, value)
+            elif key == "taken_attack_speed_debuff":
+                taken_aspd_debuff = max(0.0, value)
+            elif key == "taken_debuff_duration":
+                taken_aspd_debuff_duration = max(0.0, value)
     interval = spec.attack_interval
     if aspd:
         interval /= max(0.1, 1.0 + aspd / 100.0)
@@ -2087,6 +2137,18 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         bleeding_duration=max(0.0, bleeding_duration),
         bleeding_max_hp_ratio=max(0.0, bleeding_max_hp_ratio),
         bleeding_interval=max(0.05, bleeding_interval),
+        normal_volley_times=normal_volley_times,
+        normal_volley_interval=normal_volley_interval,
+        normal_volley_radius=normal_volley_radius,
+        normal_shell_delay=normal_shell_delay,
+        normal_shell_radius=normal_shell_radius,
+        normal_chain_targets=normal_chain_targets,
+        normal_chain_jumps=normal_chain_jumps,
+        normal_chain_scale=normal_chain_scale,
+        normal_chain_radius=normal_chain_radius,
+        normal_cold=normal_cold,
+        taken_aspd_debuff=taken_aspd_debuff,
+        taken_aspd_debuff_duration=taken_aspd_debuff_duration,
         bleeding_self_next=(
             spawn_at + bleeding_interval
             if bleeding_max_hp_ratio > 0 and bleeding_duration <= 0 and bleeding_interval > 0
@@ -4059,7 +4121,8 @@ class DeterministicBattleSimulator:
                 enemy.base_interval = enemy.released_interval
                 enemy.interval = enemy.released_interval
                 combat_events.add("enemy:enhance")
-            enemy.skill_sp = [0.0 for _skill in new_spec.skills]
+            rebirth_sp = max(0.0, rebirth.sp)
+            enemy.skill_sp = [rebirth_sp for _skill in new_spec.skills]
             enemy.skill_next = [
                 time_s + frame_seconds(skill.init_cooldown) for skill in new_spec.skills
             ]
@@ -6284,6 +6347,10 @@ class DeterministicBattleSimulator:
                         )[:limit]
                         for ally in picked:
                             child = _make_enemy_state(summon_spec, time_s)
+                            if skill.summon_hp_ratio != 1.0:
+                                child.max_hp = max(1.0, child.max_hp * skill.summon_hp_ratio)
+                                child.hp = child.max_hp
+                                child.base_max_hp = child.max_hp
                             child.progress = enemy.progress
                             child.row = float(ally.spec.position.row)
                             child.col = float(ally.spec.position.col)
@@ -6308,6 +6375,10 @@ class DeterministicBattleSimulator:
                                 offsets[index % len(offsets)] if bound > 0 else (0.0, 0.0)
                             )
                             child = _make_enemy_state(summon_spec, time_s)
+                            if skill.summon_hp_ratio != 1.0:
+                                child.max_hp = max(1.0, child.max_hp * skill.summon_hp_ratio)
+                                child.hp = child.max_hp
+                                child.base_max_hp = child.max_hp
                             child.progress = enemy.progress
                             child.row = enemy.row + d_row
                             child.col = enemy.col + d_col
@@ -6637,6 +6708,29 @@ class DeterministicBattleSimulator:
                 )
                 combat_events.add("status:tremble")
 
+        def apply_taken_aspd_debuff(
+            source: _OperatorState | None,
+            target: _EnemyState,
+            applied: float,
+            time_s: float,
+        ) -> None:
+            """``Summon.attack_speed`` / ``Summon.duration`` on-taken debuff."""
+
+            if (
+                applied <= 0
+                or source is None
+                or target.taken_aspd_debuff <= 0
+                or target.taken_aspd_debuff_duration <= 0
+            ):
+                return
+            # kitSpnshd: unique refresh-keep ASPD cut on the damage source.
+            source.aspd_debuff = max(source.aspd_debuff, target.taken_aspd_debuff)
+            source.aspd_debuff_until = max(
+                source.aspd_debuff_until,
+                time_s + frame_seconds(target.taken_aspd_debuff_duration),
+            )
+            combat_events.add("enemy-talent:spnshd-aspd")
+
         def damage_enemy(
             source: _OperatorState | None,
             target: _EnemyState,
@@ -6680,6 +6774,7 @@ class DeterministicBattleSimulator:
                     rng,
                     combat_events,
                 )
+            apply_taken_aspd_debuff(source, target, applied, time_s)
             if (
                 applied > 0
                 and not target.chimera_active
@@ -6944,6 +7039,7 @@ class DeterministicBattleSimulator:
                     rng,
                     combat_events,
                 )
+            apply_taken_aspd_debuff(source, target, applied, time_s)
             damage_by_type[projectile.damage_type] = (
                 damage_by_type.get(projectile.damage_type, 0.0) + applied
             )
@@ -7385,6 +7481,22 @@ class DeterministicBattleSimulator:
         time_s_state = [0.0]
         projectiles: list[_Projectile] = []
         operator_projectiles: list[_OperatorProjectile] = []
+        # ``Attack.attack@*`` delayed shells / multi-stone volleys.  Entries are
+        # (impact time, source, row, col, atk scale, damage type, radius,
+        #  follow primary, primary target).
+        pending_enemy_stones: list[
+            tuple[
+                float,
+                _EnemyState,
+                float,
+                float,
+                float,
+                str,
+                float,
+                bool,
+                _OperatorState | None,
+            ]
+        ] = []
 
         def cancel_enemy_windup(enemy: _EnemyState) -> None:
             enemy.pending_target = None
@@ -7440,6 +7552,118 @@ class DeterministicBattleSimulator:
             candidates.sort(key=lambda ally: (-ally.hp, ally.spec.aggro_seq))
             return candidates[: limit - 1]
 
+        def schedule_enemy_stone(
+            enemy: _EnemyState,
+            target: _OperatorState | None,
+            *,
+            at: float,
+            row: float,
+            col: float,
+            radius: float,
+            damage_type: str,
+            follow_primary: bool = False,
+        ) -> None:
+            pending_enemy_stones.append(
+                (
+                    at,
+                    enemy,
+                    row,
+                    col,
+                    1.0,
+                    damage_type,
+                    max(0.0, radius),
+                    follow_primary,
+                    target,
+                )
+            )
+
+        def advance_enemy_stones(time_s: float) -> None:
+            """Land delayed normal-attack shells / catapult stones."""
+
+            for entry in list(pending_enemy_stones):
+                at, source, row, col, _, damage_type, radius, follow, primary = entry
+                if time_s + 1e-9 < at:
+                    continue
+                pending_enemy_stones.remove(entry)
+                if follow and primary is not None and primary.hp > 0:
+                    row = float(primary.spec.position.row)
+                    col = float(primary.spec.position.col)
+                amount = _enemy_attack_power(source, time_s)
+                hit: set[int] = set()
+                for ally in list(operators):
+                    if ally.hp <= 0:
+                        continue
+                    distance = math.hypot(
+                        ally.spec.position.row - row,
+                        ally.spec.position.col - col,
+                    )
+                    if distance <= radius + 1e-9:
+                        damage_operator(source, ally, amount, damage_type, time_s)
+                        hit.add(id(ally))
+                # Catapult stones force the locked target even if it stepped
+                # just outside the splash radius.
+                if follow and primary is not None and primary.hp > 0 and id(primary) not in hit:
+                    damage_operator(source, primary, amount, damage_type, time_s)
+                combat_events.add("enemy:normal-stone")
+
+        def apply_normal_attack_cold(
+            enemy: _EnemyState,
+            target: _OperatorState,
+            time_s: float,
+        ) -> None:
+            if enemy.normal_cold <= 0:
+                return
+            if time_s + 1e-9 < target.cold_until:
+                target.freeze_until = max(target.freeze_until, time_s + enemy.normal_cold)
+                combat_events.add("status:freeze")
+            else:
+                target.cold_until = max(target.cold_until, time_s + enemy.normal_cold)
+                combat_events.add("status:cold")
+
+        def normal_attack_chain_targets(
+            enemy: _EnemyState,
+            target: _OperatorState,
+        ) -> list[_OperatorState]:
+            """Jump targets for ``Attack.attack@chain`` / ``Summon.attack``."""
+
+            if enemy.normal_chain_jumps > 0:
+                jumps = enemy.normal_chain_jumps
+            elif enemy.normal_chain_targets > 1:
+                jumps = enemy.normal_chain_targets - 1
+            else:
+                return []
+            radius = enemy.normal_chain_radius or 2.5
+            seen = {id(target)}
+            previous = target
+            result: list[_OperatorState] = []
+            for _ in range(min(8, jumps)):
+                candidates = [
+                    ally
+                    for ally in operators
+                    if ally.hp > 0
+                    and id(ally) not in seen
+                    and math.hypot(
+                        ally.spec.position.row - previous.spec.position.row,
+                        ally.spec.position.col - previous.spec.position.col,
+                    )
+                    <= radius + 1e-9
+                ]
+                if not candidates:
+                    break
+                candidates.sort(
+                    key=lambda ally: (
+                        math.hypot(
+                            ally.spec.position.row - previous.spec.position.row,
+                            ally.spec.position.col - previous.spec.position.col,
+                        ),
+                        ally.spec.aggro_seq,
+                    )
+                )
+                previous = candidates[0]
+                seen.add(id(previous))
+                result.append(previous)
+            return result
+
         def resolve_enemy_strike(
             enemy: _EnemyState,
             target: _OperatorState,
@@ -7450,6 +7674,37 @@ class DeterministicBattleSimulator:
                 enemy.hold_until = max(
                     enemy.hold_until, time_s + frame_seconds(enemy.spec.attack_rest)
                 )
+                return
+            if enemy.normal_shell_delay >= 0:
+                # 萨卡兹子裔轰击者: the shell lands on the target's tile and
+                # explodes after ``projectile_delay_time`` seconds for 100% ATK
+                # physical damage in ``projectile_radius``.
+                schedule_enemy_stone(
+                    enemy,
+                    target,
+                    at=time_s + frame_seconds(enemy.normal_shell_delay),
+                    row=float(target.spec.position.row),
+                    col=float(target.spec.position.col),
+                    radius=enemy.normal_shell_radius,
+                    damage_type="phys",
+                )
+                combat_events.add("enemy:shell-fired")
+                return
+            if enemy.normal_volley_times > 1:
+                # 自制投石机: ``times`` stones ``hit_interval`` apart, each
+                # splashing around the target's current position.
+                for index in range(enemy.normal_volley_times):
+                    schedule_enemy_stone(
+                        enemy,
+                        target,
+                        at=time_s + frame_seconds(enemy.normal_volley_interval * index),
+                        row=float(target.spec.position.row),
+                        col=float(target.spec.position.col),
+                        radius=enemy.normal_volley_radius,
+                        damage_type="phys",
+                        follow_primary=True,
+                    )
+                combat_events.add("enemy:normal-volley")
                 return
             if enemy.stuncombat_every > 0:
                 enemy.stuncombat_count += 1
@@ -7545,6 +7800,21 @@ class DeterministicBattleSimulator:
                 )
             if extra_targets:
                 combat_events.add("enemy:multi-target")
+            apply_normal_attack_cold(enemy, target, time_s)
+            chain_targets = normal_attack_chain_targets(enemy, target)
+            if chain_targets:
+                chain_scale = 1.0
+                for ally in chain_targets:
+                    chain_scale *= enemy.normal_chain_scale
+                    damage_operator(
+                        enemy,
+                        ally,
+                        raw_attack * chain_scale,
+                        enemy.spec.damage_type,
+                        time_s,
+                    )
+                    apply_normal_attack_cold(enemy, ally, time_s)
+                combat_events.add("enemy:normal-chain")
             charge = enemy.spec.charge
             if charge is not None:
                 max_jumps = charge.chain_targets + charge.targets_per_stack * enemy.charge_stacks
@@ -8789,6 +9059,7 @@ class DeterministicBattleSimulator:
                                 record_unit_healing(zone.source, amount)
                                 combat_events.add("kit:zone-heal")
                     combat_events.add("kit:zone-pulse")
+            advance_enemy_stones(time_s)
             # Enemies: attack, then move along the route, then acquire blocks.
             for enemy in list(enemies):
                 if enemy.spawn_at > time_s + 1e-9:
@@ -9862,6 +10133,7 @@ class DeterministicBattleSimulator:
                                     rng,
                                     combat_events,
                                 )
+                            apply_taken_aspd_debuff(operator, target, applied, time_s)
                             damage_by_type[hit_damage_type] = (
                                 damage_by_type.get(hit_damage_type, 0.0) + applied
                             )

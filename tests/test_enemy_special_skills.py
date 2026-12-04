@@ -2033,3 +2033,141 @@ def test_bleeding_and_headshot_trap_key_coverage() -> None:
     assert _classify_enemy("Bleeding.interval") == "supported"
     # Headshot trap damage needs an enemy-vs-device hit path.
     assert _classify_enemy("shotbuff.attack@headshot_trapdamage") == "partial"
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_bombardier_shell_lands_after_delay() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(VERSION_DATA)
+    raw = data.enemies["enemy_1361_dthrow"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1361_dthrow", name="萨卡兹子裔轰击者")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.res = float(stats.get("res") or 0)
+    enemy.speed = 0.0
+    enemy.attack_interval = 1.0
+    enemy.apply_way = "RANGED"
+    enemy.range_radius = 2.0
+    enemy.talents = enemy_talent_effects(raw)
+
+    operator = _operator_at("op", hp=5000, col=8, defense=0)
+    scenario = SimScenario(
+        scenario_id="bombardier-shell",
+        life=28,
+        max_time_s=5.5,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    state = _by_id(snapshot["operators"])["op"]
+    assert "enemy:shell-fired" in result.events
+    assert "enemy:normal-stone" in result.events
+    # The 450 ATK shell lands after the four-second fuse.
+    assert state.hp < 5000
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_catapult_volley_fires_three_stones() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(VERSION_DATA)
+    raw = data.enemies["enemy_10162_mnctpt"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_10162_mnctpt", name="自制投石机")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.speed = 0.0
+    enemy.attack_interval = 1.0
+    enemy.apply_way = "RANGED"
+    enemy.range_radius = 4.0
+    enemy.talents = enemy_talent_effects(raw)
+
+    operator = _operator_at("op", hp=5000, col=7, defense=0)
+    scenario = SimScenario(
+        scenario_id="catapult-volley",
+        life=28,
+        max_time_s=2.0,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    state = _by_id(snapshot["operators"])["op"]
+    assert "enemy:normal-volley" in result.events
+    assert "enemy:normal-stone" in result.events
+    assert state.hp < 5000
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_snow_chain_jumps_and_applies_cold() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(VERSION_DATA)
+    raw = data.enemies["enemy_2050_smsha"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_2050_smsha", name="陷落雪祀")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.res = float(stats.get("res") or 0)
+    enemy.speed = 0.0
+    enemy.attack_interval = 1.0
+    enemy.apply_way = "RANGED"
+    enemy.range_radius = 3.5
+    enemy.skills = enemy_skills(raw)
+    enemy.talents = enemy_talent_effects(raw)
+
+    operators = [
+        _operator_at("a", hp=5000, col=8, defense=0),
+        _operator_at("b", hp=5000, col=7, defense=0),
+        _operator_at("c", hp=5000, col=6, defense=0),
+    ]
+    scenario = SimScenario(
+        scenario_id="snow-chain",
+        life=28,
+        max_time_s=2.0,
+        auto_cast_skills=False,
+        operators=operators,
+        enemies=[enemy],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    states = _by_id(snapshot["operators"])
+    assert "enemy:normal-chain" in result.events
+    assert "status:cold" in result.events
+    assert all(state.hp < 5000 for state in states.values())
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_bone_defender_cuts_attacker_attack_speed() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(VERSION_DATA)
+    raw = data.enemies["enemy_1363_spnshd_2"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1363_spnshd_2", name="萨卡兹骸骨卫士长")
+    enemy.hp = 5000.0
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.speed = 0.0
+    enemy.attack_interval = 5.0
+    enemy.talents = enemy_talent_effects(raw)
+
+    operator = _operator_at("op", hp=5000, atk=100, col=8, defense=0)
+    scenario = SimScenario(
+        scenario_id="bone-defender-aspd",
+        life=28,
+        max_time_s=2.0,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    result, snapshot = _run_and_capture(scenario)
+    state = _by_id(snapshot["operators"])["op"]
+    assert "enemy-talent:spnshd-aspd" in result.events
+    assert state.aspd_debuff == pytest.approx(40.0)
+    assert state.aspd_debuff_until > 0

@@ -192,6 +192,8 @@ class SimEnemySkill(SchemaModel):
     heal_ratio: float = Field(default=0.0, ge=0)
     summon_key: str | None = None
     summon_count: int = Field(default=1, ge=1)
+    # ``summon.hp_ratio``: max-HP multiplier applied to the summoned enemy.
+    summon_hp_ratio: float = Field(default=1.0, gt=0, le=1)
     # ``offset_bound`` on SummonToken / SommonSquad / Spawn: spread the
     # children over the caster tile and its four cardinal neighbours.
     summon_offset_bound: float = Field(default=0.0, ge=0)
@@ -602,6 +604,9 @@ class SimEnemyRebirth(SchemaModel):
     hp_ratio: float = Field(default=0.5, gt=0, le=1)
     delay: float = Field(default=0.0, ge=0)
     invulnerable: float = Field(default=0.0, ge=0)
+    # ``reborn.sp``: starting skill SP on the new form.  Negative values mean
+    # "no inherited SP" and are clamped to zero by the engine.
+    sp: float = 0.0
     unblockable: bool = Field(default=False)
     clears_buffs: bool = True
 
