@@ -1901,3 +1901,22 @@ def test_mousek_shield_grants_self_defense_while_alive() -> None:
     _, snapshot = _run_and_capture(scenario)
     state = _by_id(snapshot["enemies"])["enemy_1509_mousek"]
     assert _enemy_defense(state, 0.0) == pytest.approx(3350.0)
+
+
+@pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
+def test_tumor_slows_the_blocking_operator() -> None:
+    enemy = _raw_enemy("enemy_1138_tumor")
+    enemy.path = [GridPosition(row=9, col=8), GridPosition(row=9, col=7)]
+    operator = _operator_at("op", hp=5000, row=9, col=8, defense=0, atk=0)
+    operator.block = 3
+    scenario = SimScenario(
+        scenario_id="tumor-block",
+        life=28,
+        max_time_s=0.5,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy],
+    )
+    _, snapshot = _run_and_capture(scenario)
+    state = _by_id(snapshot["operators"])["op"]
+    assert state.aspd_debuff == pytest.approx(80.0)
