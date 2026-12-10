@@ -550,9 +550,7 @@ def test_atkup_atk_promotes_only_when_the_hp_gate_resolves() -> None:
     }
     stacking = {
         "stats": {"maxHp": 100},
-        "talents": {
-            "bb": {"atkup.atk": 0.07, "atkup.attack_speed": 5, "atkup.max_stack_cnt": 28}
-        },
+        "talents": {"bb": {"atkup.atk": 0.07, "atkup.attack_speed": 5, "atkup.max_stack_cnt": 28}},
     }
     assert _enemy_runtime_override(gated, "atkup.atk") == "supported"
     assert _enemy_runtime_override(stacking, "atkup.atk") is None

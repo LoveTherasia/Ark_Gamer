@@ -5,13 +5,23 @@ if (Test-Path ".venv\Scripts\python.exe") {
     $python = ".venv\Scripts\python.exe"
 }
 
-Write-Host "== ruff check ==" -ForegroundColor Cyan
-& $python -m ruff check .
+function Invoke-Checked {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][scriptblock]$Command
+    )
 
-Write-Host "== ruff format --check ==" -ForegroundColor Cyan
-& $python -m ruff format --check .
+    Write-Host "== $Name ==" -ForegroundColor Cyan
+    & $Command
+    if ($LASTEXITCODE -ne 0) {
+        $code = $LASTEXITCODE
+        Write-Host "FAILED: $Name (exit code $code)" -ForegroundColor Red
+        exit $code
+    }
+}
 
-Write-Host "== pytest ==" -ForegroundColor Cyan
-& $python -m pytest
+Invoke-Checked "ruff check" { & $python -m ruff check . }
+Invoke-Checked "ruff format --check" { & $python -m ruff format --check . }
+Invoke-Checked "pytest" { & $python -m pytest }
 
 Write-Host "All checks passed." -ForegroundColor Green
