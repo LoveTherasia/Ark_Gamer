@@ -8,8 +8,10 @@ import pytest
 from ark_gamer.data.versions import (
     detect_version,
     find_version_candidates,
+    normalize_sub_version,
     resolve_data_dir,
     resolve_mode_id,
+    version_sort_key,
 )
 from ark_gamer.errors import DataValidationError
 
@@ -63,6 +65,29 @@ def test_detects_act3_from_path_and_uses_regulation_default(tmp_path: Path) -> N
     assert detect_version(data_dir, version_id="V3_1").version_id == "act3autochess@V3_1"
 
 
+def test_detects_three_part_subversion_and_sorts_after_base(tmp_path: Path) -> None:
+    data_dir = tmp_path / "act3autochess-v3_1_1"
+    _write(
+        data_dir / "config.json",
+        {
+            **_config(
+                "act3autochess",
+                {"mode_single_5": {"type": "SINGLE", "difficulty": "NORMAL"}},
+            ),
+            "version": {"id": "act3autochess@V3_1_1"},
+        },
+    )
+
+    assert normalize_sub_version("3_1_1") == "V3_1_1"
+    assert normalize_sub_version("v3-1-1") == "V3_1_1"
+    assert normalize_sub_version("V3_1_1") == "V3_1_1"
+    assert version_sort_key("act3autochess@V3_1_1") > version_sort_key("act3autochess@V3_1")
+    version = detect_version(data_dir)
+    assert version.version_id == "act3autochess@V3_1_1"
+    assert version.sub_version == "V3_1_1"
+    assert detect_version(data_dir, version_id="V3_1_1").version_id == ("act3autochess@V3_1_1")
+
+
 def test_legacy_mode_alias_maps_to_version_default(tmp_path: Path) -> None:
     data_dir = tmp_path / "act3autochess-v3_1"
     config = _config(
@@ -88,6 +113,7 @@ def test_legacy_mode_alias_maps_to_version_default(tmp_path: Path) -> None:
 def test_resolves_newest_local_version_and_explicit_version(tmp_path: Path) -> None:
     act2 = tmp_path / "data" / "versions" / "act2autochess-v2_2"
     act3 = tmp_path / "data" / "versions" / "act3autochess-v3_1"
+    act3_patch = tmp_path / "data" / "versions" / "act3autochess-v3_1_1"
     _write(
         act2 / "config.json",
         _config(
@@ -102,13 +128,26 @@ def test_resolves_newest_local_version_and_explicit_version(tmp_path: Path) -> N
             {"mode_single_5": {"type": "SINGLE", "difficulty": "NORMAL"}},
         ),
     )
+    _write(
+        act3_patch / "config.json",
+        {
+            **_config(
+                "act3autochess",
+                {"mode_single_5": {"type": "SINGLE", "difficulty": "NORMAL"}},
+            ),
+            "version": {"id": "act3autochess@V3_1_1"},
+        },
+    )
 
     candidates = find_version_candidates(tmp_path)
     assert [item.version.version_id for item in candidates] == [
+        "act3autochess@V3_1_1",
         "act3autochess@V3_1",
         "act2autochess@V2_2",
     ]
-    assert resolve_data_dir(root=tmp_path) == act3
+    assert resolve_data_dir(root=tmp_path) == act3_patch
+    assert resolve_data_dir(version_id="act3autochess@V3_1", root=tmp_path) == act3
+    assert resolve_data_dir(version_id="act3autochess", root=tmp_path) == act3_patch
     assert resolve_data_dir(version_id="act2autochess", root=tmp_path) == act2
 
 

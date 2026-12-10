@@ -30,8 +30,8 @@
 |---|---|---|
 | 统一数据契约 | ✅ | Pydantic v2：状态帧、动作空间、敌人、模拟结果、校准记录 |
 | 敌人属性计算 | ✅ | 难度 × 模式 × 人数 × 回合 × 自定义倍率 + 绝对覆盖，可解释输出 |
-| 真实数据读取 | ✅ | 版本化读取 `act3autochess@V3_1` / `act2autochess@V2_2`；当前规程知识库 2113 实体/2580 关系 |
-| 数据核对 | 🟡 | 0.3.3 ↔ PRTS 同赛季存档；0.4.0 已接入版本化读取与更新检查，效果迁移进行中 |
+| 真实数据读取 | ✅ | 版本化读取 `act3autochess@V3_1_1` / `act2autochess@V2_2`；当前规程知识库 2128 实体/2626 关系 |
+| 数据核对 | 🟡 | 0.3.3 ↔ PRTS 同赛季存档；0.4.2 已接入版本化读取与更新检查，效果迁移进行中 |
 | 版本更新检查 | ✅ | `data check-update` 对比官方 `activity_table.json` 的赛季/子版本与本地记录数 |
 | 敌人出怪生成器 | ✅ | match seed → 关卡/类型/15 回合 pick → 占位符替换；act2/act3 与 JS 对拍 |
 | stronghold-mcp 接入 | 🟡 | 0.3.3 全流程（准备/作战/结算/下一回合）已验证；0.4.0 规程房间待验证 |
@@ -43,7 +43,7 @@
 | 呈现层 | ✅ | Rich 终端输出；覆盖窗口待 P2 |
 
 > **版本口径**：数据层默认自动选择最新本地版本；当前官方是
-> **`act3autochess@V3_1`**（卫戍协议·规程 序列Ⅰ，上游 0.4.0），
+> **`act3autochess@V3_1_1`**（卫戍协议·规程 序列Ⅰ 调整1，上游 0.4.2），
 > 0.3.3 / `act2autochess@V2_2`（盟约 第二期下半）保留为历史与回归基线。
 > 两者不能混用；`data check-update` 会报告本地是否落后于官方赛季。
 
@@ -55,7 +55,7 @@
 - 最小训练：2 个真实回合写入 `trajectory.jsonl`，按战斗奖励更新 `ActionTypeBandit` 权重。
 - Python core：同回合真实校准 baseline 4/5、数据效果开启 5/5（真实 5/5）；技能「反击电弧」和天赋已实际执行。wave5 多路径/不同 gate：lower 9/32、upper 14/32、split 14/32、4 干员 16/32；效果开启后 upper/split/4 干员各提升 1 杀，但仍不能作为真实通关结论。
 - 历史盟约 0.3.3 数据：266 干员、249 敌人、115 装备、23 盟约、10 领袖、38 波次、361 效果；知识库 1671 实体/2223 关系。
-- 当前规程 `act3autochess@V3_1`：310 干员、343 敌人、116 装备、26 盟约、16 领袖、50 波次、465 效果；知识库导入 2113 实体/2580 关系。
+- 当前规程 `act3autochess@V3_1_1`：312 干员、342 敌人、116 装备、26 盟约、16 领袖、50 波次、467 效果；知识库导入 2128 实体/2626 关系。
 - PRTS 核对（0.3.3 同赛季）：266/266 干员、115/115 装备、40/40 策略、23/23 盟约、10/10 领袖、361/361 效果；638 条技能数值 0 差异；敌人仅 2 项 `massLevel` 待确认。详见 [`docs/verification/2026-11-22-prts-audit.md`](docs/verification/2026-11-22-prts-audit.md)。
 - 完整对局尝试：真实服务器连续 5 回合；当前规程 seed=1 离线链压力生命 999 下可完成 14/14 个 wave（含 Boss），真实生命 28 下第 11 回合归零。详见 [`docs/verification/2026-11-22-full-match.md`](docs/verification/2026-11-22-full-match.md)。
 - 0.4.0 规程真实房间、组队、合法 28 生命通关与策略质量仍待验证。
@@ -207,11 +207,11 @@ Ark_Gamer/
 
 ## 7. 数据与版本基线
 
-- **当前默认数据版本**：`act3autochess@V3_1`（规程·序列Ⅰ，对应上游 Stronghold-Protocol 0.4.0）。
-  本地生成数据放在 `.external/Stronghold-Protocol/data/versions/act3autochess-v3_1/` 或 `data/versions/`。
-- **历史基线**：`act2autochess@V2_2`（盟约 第二期下半，0.3.3），继续用于回归与旧观测校准。
+- **当前默认数据版本**：`act3autochess@V3_1_1`（规程·序列Ⅰ 调整1，对应上游 Stronghold-Protocol 0.4.2）。
+  本地生成数据放在 `.external/Stronghold-Protocol/data/versions/act3autochess-v3_1_1/` 或 `data/versions/`。
+- **历史基线**：`act3autochess@V3_1`（上游 0.4.0）与 `act2autochess@V2_2`（盟约 第二期下半，0.3.3），继续用于回归与旧观测校准。
 - 自动发现顺序：`data/versions/` → `.external/Stronghold-Protocol/data/versions/` →
-  0.4.0 根 `data/` → 0.3.3 `data/`；同版本只保留一个目录。
+  上游根 `data/` → 0.3.3 `data/`；同版本只保留一个目录。
 - `ark-gamer data versions` 列出本地可用版本；`ark-gamer data check-update` 对比官方
   `activity_table.json` 的当前赛季/子版本、记录数和本地数据完整性。
 - 0.3.3 仍保留 PRTS 同赛季核对：干员/装备/策略/盟约/领袖/效果数量全部一致，

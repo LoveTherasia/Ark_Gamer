@@ -31,7 +31,7 @@
   `enemy_1007_slime` 第 1 回合 HP 412.5 / ATK 91，与 observation `413/91` 一致。
 - ✅ 真实字段映射：`deploy_cap`、`field.region`、`deploy_melee/ranged_only`、手牌装备、`sold`、`active`、`at_s/fly`、`hand_free`、`can_ready`。
 - ✅ PRTS 0.3.3 核对：同赛季存档 + 技能表 + 敌人表；638 条技能数值 0 差异，10/10 领袖血池一致，249 个敌人仅 2 项 `massLevel` 待确认。
-- ✅ 版本化数据读取：默认 `act3autochess@V3_1`（0.4.0 / 规程），保留 `act2autochess@V2_2`（0.3.3）历史基线；`data versions` / `data check-update` 可检查本地与官方赛季。
+- ✅ 版本化数据读取：默认 `act3autochess@V3_1_1`（0.4.2 / 规程·序列Ⅰ 调整1），保留 `act3autochess@V3_1`（0.4.0）与 `act2autochess@V2_2`（0.3.3）历史基线；`data versions` / `data check-update` 可检查本地与官方赛季。
 - ✅ 官方出怪生成器：Python 实现 match seed → setup → schedule → pick → 占位符替换，act2/act3 各 15 回合与 JS 对拍一致。
 - ✅ P0 战斗机制：22/24 完成。30Hz 完整帧顺序、Hook Bus、四类伤害与限伤/生命流失、地形与部署合法性、多地图寻路、敌人远程弹道/前摇/channel、完整索敌、阻挡与释放、重量与推拉、SP/技能触发/runtime kind、62 个子职业、141 个干员 kit 与 smoke；DATA-02 敌人技能已完成，剩余 DATA-01 blackboard 长尾（partial）。
 - ✅ P1 全部完成（24/24）：SIM-05 地图装置、SIM-08 可选中、SIM-10 穿透/暴击/闪避/格挡、SIM-11 护盾/伤判链、SIM-12 治疗/孤立、SIM-14 状态叠加、SIM-15 元素 gauge、SIM-19 技能结束、SIM-22 Token、SIM-25 技能调度、SIM-26 形态切换、SIM-27 死亡爆炸/分裂/召唤、SIM-28 敌人光环/区域伤害、SIM-29 恐惧/诱导/隐匿恢复/传送、SIM-31 投射物/回环、SIM-32 DP 经济与再部署、SIM-33 战斗结果统计、GEN-05 悬赏敌人、META-01 Match 状态机、META-02 策略指令、META-03 机变、META-04 悬赏/商店/战术决策、TEST-04 覆盖阈值。
@@ -112,9 +112,9 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 627 passed（安装上游 0.4.0 数据后；未安装时 457 passed / 139 skipped）
+pytest: 631 passed（安装上游 0.4.2 V3_1_1 数据后）
 ruff check: All checks passed
-ruff format --check: 210 files already formatted
+ruff format --check: 227 files already formatted
 mypy (simulator/data/meta modules): Success
 ```
 
@@ -124,6 +124,11 @@ mypy (simulator/data/meta modules): Success
 结论 `data-mismatch`（chess 310/312、effects 465/467）；上游 `v0.4.1` 尚未重新生成
 `V3_1_1` 数据。详见
 [`verification/2026-12-02-version-check.md`](verification/2026-12-02-version-check.md)。
+
+官方版本更新（2026-12-10）：上游 `v0.4.2` 已提供 `act3autochess-v3_1_1` 生成数据；
+本地已导入并切换默认版本，`data check-update` 结论 `current`（312/467 全部一致）。
+三段版本号解析与比较已修复。详见
+[`verification/2026-12-10-v3_1_1-update.md`](verification/2026-12-10-v3_1_1-update.md)。
 
 基础伤害矩阵（2026-12-02）：用上游 JS `makeBattle(content:'none')` 对拍 18 个场景，
 修复敌人移速漏乘 `MOVE_SCALE=0.5` 与链术师弹射/减速；18/18 在容差内，15/18 完全一致，

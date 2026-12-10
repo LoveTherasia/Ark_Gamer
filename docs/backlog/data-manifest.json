@@ -1,111 +1,111 @@
 {
-  "version": "act3autochess@V3_1",
-  "data_dir": "E:\\Ark_Gamer\\.external\\Stronghold-Protocol\\data\\versions\\act3autochess-v3_1",
-  "commit": "309dbf264b1f66cb3d12c12768a95036de55014b",
+  "version": "act3autochess@V3_1_1",
+  "data_dir": "E:\\Ark_Gamer\\.external\\Stronghold-Protocol\\data\\versions\\act3autochess-v3_1_1",
+  "commit": "41776f6cc7b644a809ea5133502fdd92b9baf5cc",
   "files": {
     "config.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "c5a5e7e616ea1cb29db1aadde96a0224144c9f7a5e57d99847cd9d131c0e195a",
-      "bytes": 174629,
+      "sha256": "c3dd330d0cfc4985622e21547f798357451ddff0d2e732a33eaf20887848e6d0",
+      "bytes": 178347,
       "rows": 25
     },
     "chess.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "b117255551a83dc929fd185ae54a7179bebaef938d48e03d1e5b339d8c7d4cc1",
-      "bytes": 2154512,
-      "rows": 310
+      "sha256": "f776c37b16ee541e15f9ea45d10d0101d014e246e00ebf7e0500e516ccafd466",
+      "bytes": 2167769,
+      "rows": 312
     },
     "enemies.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "7aa99a6fb4cc324b86860d25c7763bda2cfd34900056e9ec0534d001062f2cc5",
-      "bytes": 581775,
-      "rows": 343
+      "sha256": "b09146161fa8d623c4be68c94dacb28b2ac618ef62cd850b39b3be15220e9024",
+      "bytes": 579054,
+      "rows": 342
     },
     "items.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "b89d45720c302f61e5b06466fa5c7b5789ca2554c236c6da4f921ed88cda42d8",
+      "sha256": "eeffb455924f2972d30501b86fe99e66d48036c72f8e29746f3660c43991e9ad",
       "bytes": 152204,
       "rows": 116
     },
     "bonds.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "c19d17f7fd663aa3e6e30e4a415a91025aee061166e21c32aa2af337cada5cc8",
-      "bytes": 105461,
+      "sha256": "706ead12644efdccc0a84bc804891a172f3529a4f431895920a18186e9b0659b",
+      "bytes": 106037,
       "rows": 26
     },
     "bosses.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "a7ba5b69bf6bb5a3b2a5a3a0fd86c7a7f7a21f99cd554d712d37ef4e583a46fe",
-      "bytes": 55625,
+      "sha256": "de7fcc46666ba37fcb82b3e895cad66924bef4764cd553867e26c01755024f59",
+      "bytes": 55634,
       "rows": 16
     },
     "waves.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "758206947ff79ef90248815e1c3e2c6176239f78b5c73c870b8eaed44c8d73bf",
-      "bytes": 373768,
+      "sha256": "183868a348fb1d8bcf96d316ac26ffc88b532db10a3a158f5361a11667e8430a",
+      "bytes": 360204,
       "rows": 50
     },
     "stages.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "ab0b1ee503fa9bb236087ac7f6033dbff1165ffc9a8285a0a7052292e974b534",
-      "bytes": 156758,
+      "sha256": "9d4e6135d392155dd3d95594e7f9e6a424a001583b833561b27f6ad24c147435",
+      "bytes": 260958,
       "rows": 12
     },
     "garrisons.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "77fae76eb5eb13d011fb1c9c2a7454f80e5b6b367a5cafdb57a32b40fb6b3ce2",
-      "bytes": 219988,
-      "rows": 334
+      "sha256": "d5fd7bc0fa506141444617cafbeb80dc25b805f378f04351d667ca070860227f",
+      "bytes": 226429,
+      "rows": 344
     },
     "bands.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "b2af8449c42d6245c6688a2034ca0f2df5287595834231d6f60a83ee59107a8c",
-      "bytes": 123403,
+      "sha256": "a56f5195e7bc9d589519ae081d7910f3ab3aad77fc839db8073beabf33347ad3",
+      "bytes": 122431,
       "rows": 61
     },
     "effects.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "676b6a45dd961e61f47922ac96601d4cfdd044832574dacc20b37f77b00895ca",
-      "bytes": 351721,
-      "rows": 465
+      "sha256": "ec21491448a8f5857e5c7bb60ae0cfe4b5e6b77181bad3f5a4d1a34d3d210102",
+      "bytes": 355786,
+      "rows": 467
     },
     "tokens.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "a6d1189a367075545d3023f92ecaae6a40f837b341e672f7b319d8d6e2add432",
+      "sha256": "35c2d6e36c5b5dd98a755e99db10ed84db21a292eac29da7cce04c8aeee035fa",
       "bytes": 256866,
       "rows": 34
     },
     "factions.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "12e3ca617906409c6b9d04a77d9e0c8a242f54e14e8dd70750a9c396e05aa102",
-      "bytes": 33769,
+      "sha256": "4078ff1a5d0e3460bd5ba36d1aae3074950773e60be5812fae55277f22ac5645",
+      "bytes": 33744,
       "rows": 5
     },
     "choices.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "beea74cf748ae1d404aaf31e603aac4a26f368d9017e1bc508641b8cc2c02059",
-      "bytes": 146502,
+      "sha256": "9d22ed016d670a64d0a0ec0757acbac5f1dc0d523ae59f6ec9d61ff2fe87e230",
+      "bytes": 146634,
       "rows": 9
     },
     "backups.json": {
       "present": true,
       "valid_json": true,
-      "sha256": "91e5f5f0f2961343d2f242be3eb8bc5d4d89db638ea68fc0a3743b05227d6897",
-      "bytes": 1583731,
+      "sha256": "5ff44ba3e6c16c180d8cbebfa8df563a3b88395750131ca8273b64d62a4f5c25",
+      "bytes": 1617441,
       "rows": 3
     },
     "tuning.json": {

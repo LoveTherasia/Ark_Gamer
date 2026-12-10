@@ -2,7 +2,7 @@
 
 The project consumes generated Stronghold-Protocol data directories.  Each
 directory carries a ``config.json`` with a ``season`` field, but older builds
-do not carry the official sub-version (``V2_2``, ``V3_1``).  This module makes
+do not carry the official sub-version (``V2_2``, ``V3_1``, ``V3_1_1``).  This module makes
 that implicit information explicit so callers can say "use the current
 official version" without hard-coding one directory or one mode id.
 
@@ -25,8 +25,8 @@ from ..errors import DataValidationError
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 if not (_REPO_ROOT / "pyproject.toml").is_file():
     _REPO_ROOT = Path.cwd()
-_VERSION_RE = re.compile(r"(?i)(?:^|[-_/])v(\d+)[-_](\d+)(?:$|[-_/])")
-_SUBVERSION_RE = re.compile(r"(?i)^v?(\d+)[_-](\d+)$")
+_VERSION_RE = re.compile(r"(?i)(?:^|[-_/])v(\d+)[-_](\d+)(?:[-_](\d+))?(?:$|[-_/])")
+_SUBVERSION_RE = re.compile(r"(?i)^v?(\d+)[_-](\d+)(?:[_-](\d+))?$")
 _SEASON_RE = re.compile(r"(?i)(act\d+autochess)")
 
 _FAMILIES = {
@@ -41,12 +41,13 @@ _LABELS = {
     "act2autochess@V2_1": "盟约·下半 V2_1",
     "act2autochess@V2_2": "盟约·下半 V2_2",
     "act3autochess@V3_1": "规程·序列Ⅰ",
+    "act3autochess@V3_1_1": "规程·序列Ⅰ 调整1",
 }
 
 _FINAL_SUBVERSIONS = {
     "act1autochess": "V1_2",
     "act2autochess": "V2_2",
-    "act3autochess": "V3_1",
+    "act3autochess": "V3_1_1",
 }
 
 _REQUIRED_FILES = (
@@ -85,7 +86,7 @@ class GameVersion:
         return self.version_id in _LABELS
 
     @property
-    def sort_key(self) -> tuple[int, int, int]:
+    def sort_key(self) -> tuple[int, int, int, int]:
         return version_sort_key(self.version_id)
 
 
@@ -114,37 +115,43 @@ def season_family(season: str) -> str:
 
 
 def normalize_sub_version(value: str | None) -> str | None:
-    """Normalize ``3_1`` / ``v3_1`` / ``V3_1`` to ``V3_1``."""
+    """Normalize ``3_1`` / ``V3_1`` / ``v3-1-1`` to ``V3_1`` / ``V3_1_1``."""
 
     if not value:
         return None
     match = _SUBVERSION_RE.match(str(value).strip())
     if not match:
         return str(value).strip()
-    return f"V{int(match.group(1))}_{int(match.group(2))}"
+    parts = [int(group) for group in match.groups() if group is not None]
+    return "V" + "_".join(str(part) for part in parts)
 
 
-def version_sort_key(version_id: str) -> tuple[int, int, int]:
-    """A natural sort key for ids such as ``act3autochess@V3_1``.
+def version_sort_key(version_id: str) -> tuple[int, int, int, int]:
+    """A natural sort key for ids such as ``act3autochess@V3_1_1``.
 
-    Unknown shapes sort before known ones; callers use this only for deciding
-    which local directory is newest, never for correctness.
+    The fourth component distinguishes patch releases such as ``V3_1_1`` from
+    their base version.  Unknown shapes sort before known ones; callers use
+    this only for deciding which local directory is newest, never for
+    correctness.
     """
 
     season_match = re.search(r"act(\d+)autochess", version_id, re.IGNORECASE)
     season = int(season_match.group(1)) if season_match else 0
-    sub_match = re.search(r"@v?(\d+)[_-](\d+)", version_id, re.IGNORECASE)
+    sub_match = re.search(r"@v?(\d+)[_-](\d+)(?:[_-](\d+))?", version_id, re.IGNORECASE)
     major = int(sub_match.group(1)) if sub_match else 0
     minor = int(sub_match.group(2)) if sub_match else 0
-    return season, major, minor
+    patch = int(sub_match.group(3)) if sub_match and sub_match.group(3) else 0
+    return season, major, minor, patch
 
 
 def _sub_version_from_path(path: Path) -> str | None:
-    candidate = path.name
-    for part in (candidate, path.parent.name):
+    for part in (path.name, path.parent.name):
         match = _VERSION_RE.search(part)
         if match:
-            return f"V{int(match.group(1))}_{int(match.group(2))}"
+            parts = [match.group(1), match.group(2)]
+            if match.group(3) is not None:
+                parts.append(match.group(3))
+            return f"V{'_'.join(str(int(part)) for part in parts)}"
     return None
 
 
@@ -191,9 +198,9 @@ def detect_version(
     """Detect the official version of one generated data directory.
 
     ``version_id`` is an optional override (for example
-    ``act3autochess@V3_1``); when given it must agree with ``config.season``.
+    ``act3autochess@V3_1_1``); when given it must agree with ``config.season``.
     Older builds lack a sub-version, so the known final sub-version is used as
-    the fallback, and the directory name (``...-v3_1``) is checked first.
+    the fallback, and the directory name (``...-v3_1_1``) is checked first.
     """
 
     root = Path(data_dir)
@@ -322,8 +329,8 @@ def _candidate_roots(root: Path | None = None) -> list[tuple[Path, str]]:
     base = Path(root) if root is not None else _REPO_ROOT
     roots = [
         (base / "data" / "versions", "local"),
-        (base / ".external" / "Stronghold-Protocol" / "data" / "versions", "external-0.4.0"),
-        (base / ".external" / "Stronghold-Protocol" / "data", "external-0.4.0"),
+        (base / ".external" / "Stronghold-Protocol" / "data" / "versions", "external-stronghold"),
+        (base / ".external" / "Stronghold-Protocol" / "data", "external-stronghold"),
         (base / ".external" / "Stronghold-Protocol-033" / "data", "external-0.3.3"),
     ]
     if root is None:
@@ -386,7 +393,7 @@ def resolve_data_dir(
 
     Explicit ``data_dir`` always wins.  When ``version_id`` is given, the
     matching local candidate is selected; otherwise the newest detected
-    version is used (``act3autochess@V3_1`` over ``act2autochess@V2_2``).
+    version is used (``act3autochess@V3_1_1`` over ``act2autochess@V2_2``).
     """
 
     if data_dir is not None:
@@ -433,7 +440,8 @@ def resolve_data_dir(
         raise DataValidationError(
             "no Stronghold data directory found; set ARK_GAMER_STRONGHOLD_DATA_DIR, "
             "pass --data-dir, or place generated data under data/versions/ "
-            "(expected 0.4.0: .external/Stronghold-Protocol/data/versions/act3autochess-v3_1)"
+            "(expected 0.4.2: .external/Stronghold-Protocol/data/versions/"
+            "act3autochess-v3_1_1)"
         )
     return candidates[0].data_dir
 

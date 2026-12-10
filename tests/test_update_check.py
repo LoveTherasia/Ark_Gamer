@@ -16,14 +16,23 @@ def _write(path: Path, value: object) -> None:
     path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
 
 
-def _data_dir(tmp_path: Path, season: str = "act2autochess") -> Path:
+def _data_dir(
+    tmp_path: Path,
+    season: str = "act2autochess",
+    sub_version: str | None = None,
+) -> Path:
     data_dir = tmp_path / "data"
     modes = (
         {"mode_single_normal": {"type": "SINGLE", "difficulty": "NORMAL"}}
         if season == "act2autochess"
         else {"mode_single_5": {"type": "SINGLE", "difficulty": "NORMAL"}}
     )
-    _write(data_dir / "config.json", {"season": season, "modes": modes})
+    config: dict[str, object] = {"season": season, "modes": modes}
+    if sub_version is None and season == "act3autochess":
+        sub_version = "V3_1"
+    if sub_version is not None:
+        config["version"] = {"id": f"{season}@{sub_version}"}
+    _write(data_dir / "config.json", config)
     for name in (
         "chess",
         "enemies",
@@ -98,6 +107,24 @@ def test_parses_modern_and_selects_active_version(tmp_path: Path) -> None:
         now=datetime.fromtimestamp(250, tz=UTC),
     )
     assert current.version_id == "act3autochess@V3_1"
+
+
+def test_parses_three_part_subversion_and_selects_active_patch() -> None:
+    payload = _activity(
+        ("act3autochess", "V3_1", 200, _section()),
+        ("act3autochess", "V3_1_1", 300, _section(chess=2)),
+    )
+    versions = parse_activity_table(payload)
+    assert [item.version_id for item in versions] == [
+        "act3autochess@V3_1",
+        "act3autochess@V3_1_1",
+    ]
+    current = select_current_version(
+        versions,
+        now=datetime.fromtimestamp(400, tz=UTC),
+    )
+    assert current.version_id == "act3autochess@V3_1_1"
+    assert current.counts["chess"] == 2
 
 
 def test_parses_modern_table_without_version_info(tmp_path: Path) -> None:
@@ -181,6 +208,29 @@ def test_local_act3_is_current_when_counts_match(tmp_path: Path) -> None:
         now=datetime.fromtimestamp(250, tz=UTC),
     )
     assert report.status == "current"
+
+
+def test_local_v3_1_is_outdated_against_v3_1_1(tmp_path: Path) -> None:
+    data_dir = _data_dir(tmp_path, "act3autochess", "V3_1")
+    activity = tmp_path / "activity.json"
+    _write(
+        activity,
+        _activity(
+            ("act3autochess", "V3_1", 200, _section()),
+            ("act3autochess", "V3_1_1", 300, _section(chess=2)),
+        ),
+    )
+    report = check_for_updates(
+        data_dir,
+        activity,
+        now=datetime.fromtimestamp(400, tz=UTC),
+    )
+    assert report.status == "outdated"
+    assert report.local["version_id"] == "act3autochess@V3_1"
+    assert report.upstream["version_id"] == "act3autochess@V3_1_1"
+    comparison = next(finding for finding in report.findings if finding.check == "version.compare")
+    assert comparison.status == "fail"
+    assert "V3_1_1" in comparison.summary
 
 
 def test_count_mismatch_marks_data_mismatch(tmp_path: Path) -> None:

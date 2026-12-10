@@ -97,6 +97,7 @@ def test_data_check_update_cli(tmp_path: Path) -> None:
         {
             "season": "act3autochess",
             "modes": {"mode_single_5": {"type": "SINGLE", "difficulty": "NORMAL"}},
+            "version": {"id": "act3autochess@V3_1"},
         },
     )
     for name in (

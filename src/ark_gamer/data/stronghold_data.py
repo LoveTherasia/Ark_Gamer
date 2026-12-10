@@ -94,7 +94,7 @@ def load_stronghold_data(
     """Load a generated data directory.
 
     ``data_dir`` may be omitted: the newest local version is selected
-    (currently ``act3autochess@V3_1`` when its generated data is present).
+    (currently ``act3autochess@V3_1_1`` when its generated data is present).
     """
 
     root = resolve_data_dir(data_dir, version_id=version_id)
@@ -136,7 +136,7 @@ def load_enemy_catalog_from_stronghold(
     """Build an `EnemyCatalog` from a Stronghold-Protocol `data/` directory.
 
     With no ``mode_id`` the version's standard single-player mode is used:
-    ``mode_single_normal`` on 0.3.3, ``mode_single_5`` on 规程 (V3_1).
+    ``mode_single_normal`` on 0.3.3, ``mode_single_5`` on 规程 (V3_1+).
     """
 
     root = resolve_data_dir(data_dir, version_id=version_id)

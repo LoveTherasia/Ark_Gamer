@@ -13,7 +13,7 @@ ACT3_DATA = (
     / "Stronghold-Protocol"
     / "data"
     / "versions"
-    / "act3autochess-v3_1"
+    / "act3autochess-v3_1_1"
 )
 MANIFEST = Path(__file__).resolve().parents[1] / "docs" / "backlog" / "data-manifest.json"
 
@@ -21,7 +21,7 @@ MANIFEST = Path(__file__).resolve().parents[1] / "docs" / "backlog" / "data-mani
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
 def test_data_manifest_matches_local_version() -> None:
     manifest = load_manifest(MANIFEST)
-    assert manifest["version"] == "act3autochess@V3_1"
+    assert manifest["version"] == "act3autochess@V3_1_1"
     assert manifest["commit"]
     assert verify_manifest(ACT3_DATA, manifest) == []
 
