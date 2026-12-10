@@ -179,11 +179,11 @@ def render(payload: dict[str, Any], destination: Path) -> None:
         "",
         (
             "- [`effect-keys-act3.csv`](effect-keys-act3.csv)：当前规程 "
-            "`partial` / `unsupported` 的全部 blackboard 键（1012 行）。"
+            "`partial` / `unsupported` 的全部 blackboard 键（727 行）。"
         ),
         (
             "- [`enemy-skill-records-act3.csv`](enemy-skill-records-act3.csv)："
-            "当前规程仍不可执行的敌人技能记录（96 行）。"
+            "当前规程仍不可执行的敌人技能记录（92 行）。"
         ),
         "- 重新生成：`python scripts/report_backlog.py`",
         "",

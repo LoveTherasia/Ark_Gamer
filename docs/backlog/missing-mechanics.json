@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "version": "act3autochess@V3_1",
-  "upstream": "Stronghold-Protocol 0.4.0",
-  "generated_at": "2026-11-22",
+  "version": "act3autochess@V3_1_1",
+  "upstream": "Stronghold-Protocol 0.4.2",
+  "generated_at": "2026-12-10",
   "baseline": [
-    "真实数据版本检测与默认选择（act3autochess@V3_1，兼容 act2autochess@V2_2）",
+    "真实数据版本检测与默认选择（act3autochess@V3_1_1，兼容 act2autochess@V2_2）",
     "官方 activity_table 更新检查（data versions / data check-update）",
     "敌人基础属性与回合 enemyScale 计算",
     "真实 wave 模板读取、静态路线展开、基础多路径场景",
@@ -15,7 +15,7 @@
     "stun / freeze / sleep / fear 四种控制状态的简化执行",
     "敌人通用技能：按 spCost/cooldown 触发倍率、连击、治疗、四种状态、简单子敌人召唤",
     "真实 observation → 场景映射（不含经济/商店模拟）",
-    "版本化知识库导入（当前规程 2113 实体 / 2580 关系）"
+    "版本化知识库导入（当前规程 2128 实体 / 2626 关系）"
   ],
   "tasks": [
     {
@@ -1123,7 +1123,7 @@
     {
       "id": "META-16",
       "area": "meta",
-      "title": "0.4.0 规程房间与 MCP 协议验证",
+      "title": "0.4.x 规程房间与 MCP 协议验证",
       "status": "done",
       "priority": "P3",
       "size": "M",
@@ -1131,7 +1131,7 @@
         "META-14",
         "OBS-02"
       ],
-      "current": "已端到端跑通：room.create {version: act3autochess@V3_1, modeId: mode_single_5} → room.contentReady {cs from welcome.versions[]} → room.ready → room.start → INFO_CHECK → BAND_DRAFT → CUSTOM_CHECK (g.diyBring 空列表禁用自选) → BATTLE_CHECK → R1 PREP → COMBAT → SETTLE → R2；随后又连续跑到 R3。R1 观测到 LP 25→23、kills/leaks 与 stats 更新。bundled stronghold-mcp 需补声明 g.diyBring（本验证已本地补，协议说明写入 sandbox.mcp_protocol）；版本内容集的本地战斗 runner 会拒绝 b.start 并由服务器在 deadline 后结算，但完整回合仍完成。复现脚本：scripts/verify_room_flow.py。",
+      "current": "0.4.0/V3_1 已端到端跑通：room.create → room.contentReady → room.ready → room.start → INFO/BAND/CUSTOM/BATTLE_CHECK → R1 PREP/COMBAT/SETTLE → R2；随后又连续跑到 R3。2026-12-10 复验 0.4.2/V3_1_1：单人房间与双人协作房间（room.create coop + room.join）均完成 R1→R2，UNITE、双方 LP 与 kills/leaks/stats 正常。版本内容集的本地战斗 runner 会拒绝 b.start 并由服务器在 deadline 后结算，完整回合仍完成。复现脚本：scripts/verify_room_flow.py、scripts/verify_coop_flow.py；记录见 docs/verification/2026-12-10-real-server-room-coop.md。",
       "acceptance": [
         "room.create 传 version",
         "规程 mode_single_5 房间可进",
@@ -1143,13 +1143,13 @@
     {
       "id": "DATA-01",
       "area": "data",
-      "title": "剩余 blackboard 长尾（355 unsupported / 672 条）",
+      "title": "剩余 blackboard 长尾（360 unsupported / 675 条）",
       "status": "partial",
       "priority": "P0",
       "size": "XL",
       "deps": [],
       "upstream": "effect-coverage-act3.json；DATA.md",
-      "current": "supported 558 键/3147 条；partial 372 键/1643 条；unsupported 355 键/672 条；not_applicable 24 键/55 条。本轮新增：WP01 三形态状态机、WP02 条件敌人状态机、WP03 召唤/连锁、WP05a 元素前缀与中文识别、WP06 流血 DoT、WP07/07b bond 与减速叠层、WP08 装备特殊商店、WP09 band 装备奖励、WP12 polluted/Madness。atkup.atk 已改为 record-aware，避免过度登记。",
+      "current": "基线已切换到 act3autochess@V3_1_1：supported 556 键/3153 条；partial 367 键/1633 条；unsupported 360 键/675 条；not_applicable 24 键/55 条。V3_1→V3_1_1 新增 11 个 unsupported 键：谢拉格风暴 base_time/interval/time_per_stack、bond base_damage/damage_per_stack/end_duration/ex_bond_char_cnt、镜匠 hp_ratio_1/hp_ratio_2 与 slow_down_duration/talent_range_flag；新增干员镜匠 char_4169_caledo 暂无专属 kit。",
       "acceptance": [
         "按领域分批清零/降级为 partial",
         "每个批次更新 coverage 报告",
@@ -1226,10 +1226,10 @@
       "size": "S",
       "deps": [],
       "upstream": "knowledge import-stronghold",
-      "current": "已导入 2113 实体/2580 关系。",
+      "current": "已导入 act3autochess@V3_1_1 的 2128 实体/2626 关系。",
       "acceptance": [
         "重复导入幂等",
-        "版本标签为 act3autochess@V3_1",
+        "版本标签为 act3autochess@V3_1_1",
         "实体/关系计数可核对"
       ]
     },

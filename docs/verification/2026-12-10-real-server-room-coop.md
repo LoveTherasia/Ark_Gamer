@@ -64,16 +64,16 @@ host LP=40  stats: kills=3 leaks=2 dmgDealt=4416
 guest LP=25 stats: kills=7 leaks=0 dmgDealt=12032
 ```
 
-## 3. 0.4.2 + V3_1_1
+## 3. 0.4.2 完整包 + V3_1_1
 
-0.4.2 更新包不能单独解压运行：它只包含相对 0.4.0 / 0.4.1 变化的文件，
-缺少 `server/data.js` 等未变化文件。本次在临时目录中做了：
+0.4.2 更新包（95 MB）不能单独解压运行：它只包含相对 0.4.0 / 0.4.1 变化的文件，
+缺少 `server/data.js` 等未变化文件。已另外下载完整包：
 
 ```text
-0.4.0 基础安装
-  + v0.4.2 update.zip 覆盖
-  + 0.4.0 node_modules（依赖与 0.4.2 相同）
-  + 移除 UPDATE.json（避免重复应用更新包时的自校验）
+file      Stronghold-Protocol-v0.4.2.zip
+bytes     1199194087
+sha256    05266fd656c7b1fe8f43faddf60480293d34e170576b3deb87faf447a4f4def3
+extracted .external/Stronghold-Protocol-042
 ```
 
 启动：
@@ -82,7 +82,7 @@ guest LP=25 stats: kills=7 leaks=0 dmgDealt=12032
 $env:SP_VERSIONS="act3autochess@V3_1_1"
 $env:SP_VERSION_DEFAULT="act3autochess@V3_1_1"
 $env:HOST="127.0.0.1"
-$env:PORT="3008"
+$env:PORT="3010"
 node server/index.js
 ```
 
@@ -101,9 +101,9 @@ Stronghold Protocol: Alliance v0.4.2
 ```text
 INFO_CHECK -> BAND_DRAFT -> CUSTOM_CHECK -> BATTLE_CHECK
 -> ROUND_START -> PREP -> COMBAT -> SETTLE -> ROUND_START(2)
-room=VXJM
+room=XRJY
 LP 25
-stats: kills=7 leaks=0 dmgDealt=5325
+stats: kills=4 leaks=0 dmgDealt=9075
 ```
 
 ### 双人协作房间
@@ -112,10 +112,10 @@ stats: kills=7 leaks=0 dmgDealt=5325
 
 ```text
 INFO_CHECK -> BAND_DRAFT -> CUSTOM_CHECK -> BATTLE_CHECK
--> ROUND_START -> PREP -> COMBAT -> SETTLE -> ROUND_START(2)
-room=JGDR
-host LP=38  stats: kills=3 leaks=2 dmgDealt=5248
-guest LP=23 stats: kills=3 leaks=2 dmgDealt=4416
+-> ROUND_START -> PREP -> COMBAT -> UNITE -> SETTLE -> ROUND_START(2)
+room=NDRJ
+host LP=40  stats: kills=5 leaks=0 dmgDealt=11200
+guest LP=25 stats: kills=3 leaks=1 dmgDealt=4320
 ```
 
 ## 4. 验证边界
@@ -125,9 +125,8 @@ guest LP=23 stats: kills=3 leaks=2 dmgDealt=4416
    结算流程**，不等于完整 0.4.2 战斗模拟保真。
 2. 没有启动浏览器客户端，未验证 UI 渲染、主题、商店交互。
 3. 双人协作已验证；4 人、观战、掉线重连、版本投票尚未重新验证。
-4. 0.4.2 是在临时目录中合并的完整安装；仓库的
-   `.external/Stronghold-Protocol` 仍是 0.4.0。若要长期复现 `V3_1_1` 服务器，
-   建议下载 0.4.2 完整包或把临时合并目录固定下来。
+4. 0.4.2 完整包已解压到 `.external/Stronghold-Protocol-042`；仓库默认的
+   `.external/Stronghold-Protocol` 仍是 0.4.0，两者并存，互不影响。
 5. `scripts/verify_room_flow.py` 的默认数据/版本已改为
    `act3autochess@V3_1_1`，并新增 `--data-dir`，旧版本可显式传参。
 6. 新增 `scripts/verify_coop_flow.py`；`sandbox` 状态映射现在也会把
@@ -136,11 +135,11 @@ guest LP=23 stats: kills=3 leaks=2 dmgDealt=4416
 ## 5. 复现命令
 
 ```powershell
-# 0.4.2 + V3_1_1 单人
-python scripts/verify_room_flow.py --url ws://127.0.0.1:3008/ws
+# 0.4.2 完整包 + V3_1_1 单人
+python scripts/verify_room_flow.py --url ws://127.0.0.1:3010/ws
 
-# 0.4.2 + V3_1_1 双人
-python scripts/verify_coop_flow.py --url ws://127.0.0.1:3009/ws
+# 0.4.2 完整包 + V3_1_1 双人
+python scripts/verify_coop_flow.py --url ws://127.0.0.1:3011/ws
 
 # 0.4.0 + V3_1 回归
 python scripts/verify_room_flow.py --url ws://127.0.0.1:3001/ws `

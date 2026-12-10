@@ -9,6 +9,9 @@ from ark_gamer.simulator.effect_coverage import effect_coverage
 
 ROOT = Path(__file__).resolve().parents[1]
 ACT3_DATA = ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1"
+BASELINE_DATA = (
+    ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1_1"
+)
 
 
 def _write(path: Path, value: object) -> None:
@@ -556,20 +559,17 @@ def test_atkup_atk_promotes_only_when_the_hp_gate_resolves() -> None:
     assert _enemy_runtime_override(stacking, "atkup.atk") is None
 
 
-@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+@pytest.mark.skipif(not BASELINE_DATA.exists(), reason="Stronghold data is not installed")
 def test_act3_coverage_does_not_regress() -> None:
     import json
 
     baseline = json.loads(
         (ROOT / "docs" / "backlog" / "coverage-baseline.json").read_text(encoding="utf-8")
     )
-    summary = effect_coverage(ACT3_DATA)["summary"]
-    # T3 truth-up deliberately demotes conditional enemy-talent namespaces
-    # (refracting./stone./atkup./enhance./triggerrage./...): their generic tail
-    # was previously counted as supported even though the trigger layer is not
-    # modeled.  The parent refreshes coverage-baseline.json after merge; until
-    # then allow this bounded drop while still guarding total keys/entries and
-    # the unsupported counts.
+    summary = effect_coverage(BASELINE_DATA)["summary"]
+    # The baseline follows the current default data version (V3_1_1).  Exact
+    # key/entry counts guard accidental data changes; supported counts keep a
+    # bounded allowance for intentional truth-up demotions.
     assert summary["keys"] == baseline["keys"]
     assert summary["entries"] == baseline["entries"]
     assert summary["unsupported_keys"] <= baseline["unsupported_keys"]
