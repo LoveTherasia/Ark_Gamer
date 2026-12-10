@@ -38,6 +38,7 @@
 - ✅ Meta 与多人玩法：META-05..12/14、SIM-30/34/35/36 已完成。
 - ✅ 剩余收尾：OBS-01/02、DATA-02/03/04、META-13/15/16 已完成；DATA-01 仍为 partial（bond 域 unsupported 已清零）；总进度 68/69。
 - ✅ 0.4.0 规程房间已端到端跑通：room.create(version) → room.contentReady(cs) → ready/start → INFO/BAND/CUSTOM/BATTLE_CHECK → R1 PREP/COMBAT/SETTLE → R2；详见 `docs/verification/2026-11-24-final-gaps.md` 与 `scripts/verify_room_flow.py`。
+- ✅ 真实服务器复验（2026-12-10）：0.4.0/V3_1 与临时完整 0.4.2/V3_1_1 的单人、双人协作房间均完成 R1 → R2；新增 `scripts/verify_coop_flow.py`，详见 `docs/verification/2026-12-10-real-server-room-coop.md`。
 
 验收：
 
@@ -112,9 +113,9 @@
 ## 7. 当前验证基线
 
 ```text
-pytest: 631 passed（安装上游 0.4.2 V3_1_1 数据后）
+pytest: 632 passed（安装上游 0.4.2 V3_1_1 数据后）
 ruff check: All checks passed
-ruff format --check: 227 files already formatted
+ruff format --check: 230 files already formatted
 mypy (simulator/data/meta modules): Success
 ```
 

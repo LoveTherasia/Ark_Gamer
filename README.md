@@ -34,7 +34,7 @@
 | 数据核对 | 🟡 | 0.3.3 ↔ PRTS 同赛季存档；0.4.2 已接入版本化读取与更新检查，效果迁移进行中 |
 | 版本更新检查 | ✅ | `data check-update` 对比官方 `activity_table.json` 的赛季/子版本与本地记录数 |
 | 敌人出怪生成器 | ✅ | match seed → 关卡/类型/15 回合 pick → 占位符替换；act2/act3 与 JS 对拍 |
-| stronghold-mcp 接入 | 🟡 | 0.3.3 全流程（准备/作战/结算/下一回合）已验证；0.4.0 规程房间待验证 |
+| stronghold-mcp 接入 | 🟡 | 0.3.3 全流程已验证；0.4.0/V3_1 与 0.4.2/V3_1_1 的单人、双人协作房间已在真实服务器复验；浏览器 UI/4 人未验证 |
 | 决策层 | 🟡 | 规则候选 + 真实波次 HP/ATK；LLM/RAG 待接入 |
 | 沙盒训练闭环 | 🟡 | 真实战斗结果 + 2 回合 bandit smoke test；策略质量未评估 |
 | 知识库 | ✅ | SQLite 实体/关系表，版本为强制检索条件 |
@@ -59,6 +59,7 @@
 - PRTS 核对（0.3.3 同赛季）：266/266 干员、115/115 装备、40/40 策略、23/23 盟约、10/10 领袖、361/361 效果；638 条技能数值 0 差异；敌人仅 2 项 `massLevel` 待确认。详见 [`docs/verification/2026-11-22-prts-audit.md`](docs/verification/2026-11-22-prts-audit.md)。
 - 完整对局尝试：真实服务器连续 5 回合；当前规程 seed=1 离线链压力生命 999 下可完成 14/14 个 wave（含 Boss），真实生命 28 下第 11 回合归零。详见 [`docs/verification/2026-11-22-full-match.md`](docs/verification/2026-11-22-full-match.md)。
 - 0.4.0 规程真实房间、组队、合法 28 生命通关与策略质量仍待验证。
+- 真实服务器复验（2026-12-10）：0.4.0/V3_1 与临时完整 0.4.2/V3_1_1 的单人、双人协作房间均完成 R1 → R2；详见 [`docs/verification/2026-12-10-real-server-room-coop.md`](docs/verification/2026-12-10-real-server-room-coop.md)。
 
 ---
 

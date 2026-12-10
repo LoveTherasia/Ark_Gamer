@@ -37,7 +37,7 @@ from ark_gamer.sandbox.mcp_protocol import (  # noqa: E402
 from ark_gamer.sandbox.mcp_transport import McpToolTransport  # noqa: E402
 
 DEFAULT_DATA = (
-    ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1"
+    ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1_1"
 )
 DEFAULT_MCP = ROOT / ".external" / "stronghold-mcp" / "mcp" / "index.js"
 SIM_ROOT = ROOT / ".external" / "Stronghold-Protocol"
@@ -59,13 +59,13 @@ async def call(
 
 
 async def run(args: argparse.Namespace) -> int:
-    if not DEFAULT_DATA.exists() or not DEFAULT_MCP.exists():
+    if not args.data_dir.exists() or not DEFAULT_MCP.exists():
         print("SKIP: .external Stronghold-Protocol / stronghold-mcp is not installed")
         return 2
-    data = load_stronghold_data(DEFAULT_DATA)
+    data = load_stronghold_data(args.data_dir)
     env = {
         "STRONGHOLD_WS_URL": args.url,
-        "STRONGHOLD_DATA_DIR": str(DEFAULT_DATA),
+        "STRONGHOLD_DATA_DIR": str(args.data_dir),
         "STRONGHOLD_SIM_ROOT": str(SIM_ROOT),
         "STRONGHOLD_LOCAL_BATTLE": "1",
     }
@@ -189,7 +189,8 @@ async def run(args: argparse.Namespace) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default="ws://127.0.0.1:3000/ws")
-    parser.add_argument("--version", default="act3autochess@V3_1")
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
+    parser.add_argument("--version", default="act3autochess@V3_1_1")
     parser.add_argument("--mode-id", default="mode_single_5")
     parser.add_argument("--difficulty", default="NORMAL")
     parser.add_argument("--name", default="RoomFlow")

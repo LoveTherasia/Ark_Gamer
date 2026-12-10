@@ -273,7 +273,7 @@ def map_stronghold_observation(
     confidence = max(0.3, 1.0 - 0.05 * len(set(missing)))
     room = _as_dict(obs.get("room"))
     room_version = _first_str(room, ("version", "dataVersion", "data_version"))
-    room_id = _first_str(room, ("roomId", "room_id", "id"))
+    room_id = _first_str(room, ("roomId", "room_id", "id", "code"))
     mode_id = (
         _first_str(room, ("modeId", "mode_id", "mode"))
         or _first_str(setup, ("modeId", "mode_id", "mode"))

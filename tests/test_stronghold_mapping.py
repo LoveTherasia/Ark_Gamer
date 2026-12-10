@@ -115,6 +115,17 @@ def test_maps_room_version_mode_and_seed(observation_data: dict) -> None:
     assert state.data_version == "act3autochess@V3_1"
 
 
+def test_maps_room_code_as_room_id(observation_data: dict) -> None:
+    data = dict(observation_data)
+    data["room"] = {
+        "code": "NQMM",
+        "version": "act3autochess@V3_1",
+        "modeId": "mode_single_5",
+    }
+    state = map_stronghold_observation(data)
+    assert state.room_id == "NQMM"
+
+
 def test_empty_shop_and_bonds_are_present_not_missing(observation_data: dict) -> None:
     data = dict(observation_data)
     data["shop"] = []
