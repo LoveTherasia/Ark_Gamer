@@ -36,7 +36,7 @@ python scripts/plan_workpackages.py
 ```text
 727 keys / 2308 entries
 partial 367, unsupported 360
-15 WPs, 46 batches, 每批最多 20 keys
+15 WPs, 80 batches, 每批最多 10 keys
 ```
 
 每个 key 只会出现在一个 WP 的一个批次里。`tests/test_workpackages.py` 校验：

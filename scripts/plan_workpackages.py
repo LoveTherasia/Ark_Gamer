@@ -21,7 +21,7 @@ from ark_gamer.simulator.effect_coverage import effect_coverage
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_JSON = ROOT / "docs" / "backlog" / "data01-work-queue.json"
 DEFAULT_MARKDOWN = ROOT / "docs" / "backlog" / "data01-work-queue.md"
-BATCH_SIZE = 20
+BATCH_SIZE = 10
 
 # Keys owned by the new V3_1_1 operator (镜匠 / char_4169_caledo).
 _CALEDO_KEYS = {"hp_ratio_1", "hp_ratio_2"}
@@ -183,6 +183,10 @@ def assign_wp(key: str, sources: list[str]) -> str:
         return "WP05_aura_element"
     if lowered.startswith("shotbuff"):
         return "WP06_enemy_on_hit"
+    # ``maxgold`` / ``mingold`` are band skill parameters
+    # (``skill_gain_gold_cd_by_gold``), not equipment gold.
+    if key in {"maxgold", "mingold"}:
+        return "WP09_band_mechanics"
     domain = key_domain(key)
     if domain == "bond":
         return "WP07_bond_layers"

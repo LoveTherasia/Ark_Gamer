@@ -5,7 +5,7 @@
 新增：
 
 ```text
-scripts/plan_workpackages.py    # 727 个剩余 key → 15 WP / 46 批次
+scripts/plan_workpackages.py    # 727 个剩余 key → 15 WP / 80 批次（试点后拆细）
 scripts/agent_worktree.py       # worktree + ark_lock 租约 + 子智能体提示词
 docs/agent-orchestration.md     # 并发/锁/合并/验收协议
 ```
@@ -15,7 +15,7 @@ docs/agent-orchestration.md     # 并发/锁/合并/验收协议
 ```text
 727 keys / 2308 entries
 partial 369, unsupported 358
-15 WPs, 46 batches, 每批最多 20 keys
+15 WPs, 80 batches, 每批最多 10 keys（试点时为 46 / 20）
 ```
 
 `opencode.json` 的子智能体最大深度改为 **4**。
@@ -92,7 +92,7 @@ not_applicable    24 keys /   55 entries
 
 ## 7. 剩余工作
 
-队列仍为 15 WP / 46 批次，727 keys 全部分配。建议下一批：
+队列现在为 15 WP / 80 批次，727 keys 全部分配。建议下一批：
 
 1. 小包：WP06（1 key）、WP07（4）、WP08（4）、WP09（2）；
 2. 新版本 key：WP15 剩余 2 个 partial（元素爆发回血）；
