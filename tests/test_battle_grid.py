@@ -6,11 +6,120 @@ from pathlib import Path
 import pytest
 
 from ark_gamer.data import load_stronghold_data
+from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.battle_grid import BattleGrid
+from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
+from ark_gamer.simulator.effects import skill_from_record
+from ark_gamer.simulator.scenario import (
+    SimEffect,
+    SimEnemy,
+    SimOperator,
+    SimScenario,
+)
 from ark_gamer.simulator.wave_scenario import build_wave_scenario
 
 ROOT = Path(__file__).resolve().parents[1]
 ACT3_DATA = ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1"
+ACT3_1_1_DATA = (
+    ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1_1"
+)
+
+
+def _talent_effect(raw: dict) -> SimEffect:
+    """Carry a real enemy ``talents.bb`` into a SimEffect for runtime tests.
+
+    ``effects.enemy_talent_effects`` currently drops the namespaced keys used by
+    this WP; scenario ingestion is tracked separately, so the regression test
+    reads the V3_1_1 blackboard directly.
+    """
+
+    return SimEffect(
+        source_id="enemy-talents",
+        name="enemy-talents",
+        kind="enemy_talent",
+        bb={
+            str(key): float(value)
+            for key, value in (raw.get("talents") or {}).get("bb", {}).items()
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+        },
+    )
+
+
+def _operator(
+    *,
+    atk: float,
+    row: int,
+    col: int,
+    offsets: list[tuple[int, int]],
+    skills: list,
+    talents: list[SimEffect] | None = None,
+    projectile: str = "none",
+    interval: float = 1000.0,
+    damage_type: str = "phys",
+    block: int = 0,
+    operator_id: str = "op",
+) -> SimOperator:
+    return SimOperator(
+        operator_id=operator_id,
+        name="op",
+        hp=100000,
+        atk=atk,
+        defense=0,
+        block=block,
+        attack_interval=interval,
+        position=GridPosition(row=row, col=col),
+        range_tiles=[GridPosition(row=row + dr, col=col + dc) for dr, dc in offsets],
+        skills=skills,
+        talents=talents or [],
+        projectile=projectile,
+        damage_type=damage_type,
+        direction="RIGHT",
+    )
+
+
+def _enemy(
+    key: str,
+    *,
+    hp: float,
+    path: list[tuple[int, int]],
+    atk: float = 0.0,
+    speed: float = 0.0,
+    interval: float = 1000.0,
+    damage_type: str = "phys",
+    talents: list[SimEffect] | None = None,
+) -> SimEnemy:
+    return SimEnemy(
+        enemy_id=key,
+        name=key,
+        hp=hp,
+        atk=atk,
+        defense=0,
+        res=0,
+        speed=speed,
+        attack_interval=interval,
+        count=1,
+        spawn_interval_s=0.0,
+        path=[GridPosition(row=row, col=col) for row, col in path],
+        talents=talents or [],
+        damage_type=damage_type,
+    )
+
+
+def _simulate(
+    operators: list[SimOperator],
+    enemies: list[SimEnemy],
+    *,
+    seconds: float,
+    seed: int = 1,
+):
+    scenario = SimScenario(
+        scenario_id="wp10-terrain-devices",
+        life=10,
+        max_time_s=seconds,
+        operators=operators,
+        enemies=enemies,
+    )
+    return DeterministicBattleSimulator().simulate_scenario(scenario, seed=seed)
 
 
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold 0.4.0 data is not installed")
@@ -137,3 +246,227 @@ def test_seeded_scenario_uses_stage_route() -> None:
     path = scenario.enemies[0].path
     assert path[0].key() == "9,10"
     assert all(abs(a.row - b.row) + abs(a.col - b.col) == 1 for a, b in itertools.pairwise(path))
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_skill_projectile_range_drives_halo2_chain_jumps() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.chess["chess_char_5_18_a"]
+    skill = skill_from_record(raw["skills"][0]).model_copy(update={"sp_cost": 0.0, "init_sp": 0.0})
+    assert skill.bb["attack@chain.max_target"] == 3
+    assert skill.bb["attack@projectile_range"] == pytest.approx(1.7)
+    operator = _operator(
+        atk=100,
+        row=0,
+        col=0,
+        offsets=[(0, offset) for offset in range(1, 6)],
+        skills=[skill],
+        projectile="bolt",
+        damage_type="arts",
+    )
+    enemies = [
+        _enemy(
+            f"chain-{col}",
+            hp=100000,
+            path=[(0, col), (0, col + 1)],
+        )
+        for col in range(1, 6)
+    ]
+    result = _simulate([operator], enemies, seconds=0.5)
+    assert "skill:projectile-chain" in result.applied_effects
+    assert "trait:chain" in result.applied_effects
+    assert "projectile:operator:bolt" not in result.applied_effects
+    # Main victim + three jumps; the fifth enemy is outside the 1.7-tile jump.
+    assert result.damage_by_type["arts"] == pytest.approx(4 * 145.0)
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_skill_projectile_range_drives_mcnist_splash() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.chess["chess_char_6_15_a"]
+    skill = skill_from_record(raw["skills"][0]).model_copy(update={"sp_cost": 0.0, "init_sp": 0.0})
+    assert skill.hit_times == 5
+    assert skill.splash_radius == 0
+    assert skill.bb["attack@projectile_range"] == pytest.approx(1.1)
+    operator = _operator(
+        atk=100,
+        row=0,
+        col=0,
+        offsets=[(0, 1), (0, 2)],
+        skills=[skill],
+        projectile="arrow",
+        damage_type="phys",
+    )
+    enemies = [
+        _enemy("main", hp=100000, path=[(0, 1), (0, 2)]),
+        _enemy("splash", hp=100000, path=[(0, 2), (0, 3)]),
+    ]
+    result = _simulate([operator], enemies, seconds=0.5)
+    # 5 hits x 95% ATK on the main target; the 1.1-tile splash also hits the
+    # adjacent tile once (the existing splash path is per attack, not per hit).
+    assert sum(result.damage_by_type.values()) == pytest.approx(570.0)
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_extrabomb_projectile_range_and_stun() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.chess["chess_char_4_14_a"]
+    skill = skill_from_record(raw["skills"][2]).model_copy(
+        update={"sp_cost": 0.0, "init_sp": 0.0, "trigger": "DEFAULT"}
+    )
+    assert skill.ammo == 20
+    assert skill.bb["attack@extrabomb.atk_scale"] == pytest.approx(2.5)
+    assert skill.bb["attack@extrabomb.projectile_range"] == pytest.approx(1.7)
+    assert skill.bb["attack@extrabomb.stun"] == pytest.approx(5.0)
+    operator = _operator(
+        atk=100,
+        row=0,
+        col=0,
+        offsets=[(0, 1), (0, 2)],
+        skills=[skill],
+        projectile="arrow",
+        damage_type="phys",
+    )
+    enemies = [
+        _enemy("main", hp=100000, path=[(0, 1), (0, 2)]),
+        _enemy("bomb-splash", hp=100000, path=[(0, 2), (0, 3)]),
+    ]
+    result = _simulate([operator], enemies, seconds=0.5)
+    assert "skill:extrabomb" in result.applied_effects
+    assert "status:stun" in result.applied_effects
+    # 340 main hit (ATK +240%) + two 850 bombs (250% ATK) in the 1.7 radius.
+    assert sum(result.damage_by_type.values()) == pytest.approx(2040.0)
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_boomerang_projectile_delay_time_holds_return() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.chess["chess_char_3_15_a"]
+    skill = skill_from_record(raw["skills"][1]).model_copy(update={"sp_cost": 0.0, "init_sp": 0.0})
+    assert skill.bb["attack@projectile_delay_time"] == pytest.approx(1.0)
+
+    def run(seconds: float):
+        operator = _operator(
+            atk=1,
+            row=0,
+            col=0,
+            offsets=[(0, 1)],
+            skills=[skill],
+            projectile="boomerang",
+            damage_type="phys",
+        )
+        enemy = _enemy("target", hp=100000, path=[(0, 1), (0, 2)])
+        return _simulate([operator], [enemy], seconds=seconds)
+
+    before_delay = run(0.5)
+    assert "projectile:impact:boomerang" in before_delay.applied_effects
+    assert "projectile:return" not in before_delay.applied_effects
+    after_delay = run(2.0)
+    assert "projectile:return" in after_delay.applied_effects
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_actoxi_death_cloud_uses_projectile_range_and_lifetime() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.enemies["enemy_9006_actoxi"]
+    talent = _talent_effect(raw)
+    assert talent.bb["1.projectile_range"] == pytest.approx(0.8)
+    assert talent.bb["1.projectile_life_time"] == pytest.approx(8.0)
+    operator = _operator(
+        atk=100,
+        row=0,
+        col=2,
+        offsets=[(0, 0), (0, 1)],
+        skills=[],
+    )
+    operator.block = 1
+    enemy = _enemy(
+        "enemy_9006_actoxi",
+        hp=50,
+        path=[(0, 2), (0, 3)],
+        atk=100,
+        talents=[talent],
+    )
+    # Keep one enemy alive: the battle loop ends on a clear field, which would
+    # otherwise skip every death-zone tick.
+    dummy = _enemy("dummy", hp=100000, path=[(5, 5), (5, 6)])
+    result = _simulate([operator], [enemy, dummy], seconds=3.0)
+    assert "enemy:death-cloud" in result.applied_effects
+    assert "enemy:death-zone-tick" in result.applied_effects
+    # The killing operator stands on the death tile: 15 arts per 1 s tick.
+    op_stats = next(stats for stats in result.unit_stats if stats.unit_id == "operator:op")
+    assert op_stats.damage_taken >= 30.0
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_dkmage_epdamage_chain_uses_projectile_range() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.enemies["enemy_1225_dkmage"]
+    talent = _talent_effect(raw)
+    assert talent.bb["epdamage.attack@projectile_range"] == pytest.approx(1.6)
+    assert talent.bb["epdamage.attack@max_target"] == pytest.approx(4.0)
+    operators = [
+        _operator(
+            atk=0,
+            row=0,
+            col=col,
+            offsets=[(0, 0)],
+            skills=[],
+            operator_id=f"op-{col}",
+        )
+        for col in range(1, 5)
+    ]
+    enemy = _enemy(
+        "enemy_1225_dkmage",
+        hp=100000,
+        path=[(0, 1), (0, 2)],
+        atk=100,
+        interval=1000.0,
+        damage_type="arts",
+        talents=[talent],
+    )
+    enemy.apply_way = "RANGED"
+    enemy.range_radius = 2.0
+    result = _simulate(operators, [enemy], seconds=0.3)
+    assert "enemy:epdamage-chain" in result.applied_effects
+    # 100 arts on the main target, then 0.6-decaying jumps over three others.
+    assert sum(
+        stats.damage_taken
+        for stats in result.unit_stats
+        if stats.unit_id.startswith("operator:op-")
+    ) == pytest.approx(100.0 + 60.0 + 36.0 + 21.6)
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_parrot_m0_speed_up_duration_shortens_leak_time() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.enemies["enemy_10045_parrot"]
+    talent = _talent_effect(raw)
+    assert talent.bb["M0SpeedUp.duration"] == pytest.approx(5.0)
+    assert talent.bb["M0SpeedUp.move_speed"] == pytest.approx(3.0)
+
+    def run(talents: list[SimEffect]):
+        operator = _operator(
+            atk=1,
+            row=0,
+            col=0,
+            offsets=[(0, 1)],
+            skills=[],
+        )
+        enemy = _enemy(
+            "enemy_10045_parrot",
+            hp=100000,
+            path=[(0, col) for col in range(1, 13)],
+            speed=0.3,
+            talents=talents,
+        )
+        return _simulate([operator], [enemy], seconds=68.0)
+
+    baseline = run([])
+    boosted = run([talent])
+    assert "enemy:speed-up:M0" not in baseline.applied_effects
+    assert "enemy:speed-up:M0" in boosted.applied_effects
+    # 11 path steps at 0.3 x 0.5 tiles/s need ~73 s; the 5 s x3 buff saves
+    # ~10 s, so only the boosted run clears the path inside 68 s.
+    assert not baseline.leaks
+    assert boosted.leaks
