@@ -92,7 +92,10 @@ python scripts/agent_worktree.py cleanup `
 - 一个 worktree 只对应一个 WP / 批次；
 - 子智能体只编辑该 worktree，不修改父仓库或其他 worktree；
 - 子智能体提交后必须释放 lease；
-- 父智能体合并前先检查 commit、diff 和测试结果。
+- 父智能体合并前先检查 commit、diff 和测试结果；
+- worktree 内的 `.venv` / `.external` 是父仓库 junction。cleanup 必须先
+  `rmdir` 掉 junction，再 `git worktree remove`；`_unlink_dir` 只允许删除
+  junction，遇到真实目录会拒绝，避免再次误删父仓库数据。
 
 ## 4. 子智能体提示词要求
 

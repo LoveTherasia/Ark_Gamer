@@ -59,7 +59,7 @@
 - PRTS 核对（0.3.3 同赛季）：266/266 干员、115/115 装备、40/40 策略、23/23 盟约、10/10 领袖、361/361 效果；638 条技能数值 0 差异；敌人仅 2 项 `massLevel` 待确认。详见 [`docs/verification/2026-11-22-prts-audit.md`](docs/verification/2026-11-22-prts-audit.md)。
 - 完整对局尝试：真实服务器连续 5 回合；当前规程 seed=1 离线链压力生命 999 下可完成 14/14 个 wave（含 Boss），真实生命 28 下第 11 回合归零。详见 [`docs/verification/2026-11-22-full-match.md`](docs/verification/2026-11-22-full-match.md)。
 - 0.4.0 规程真实房间、组队、合法 28 生命通关与策略质量仍待验证。
-- 真实服务器复验（2026-12-10）：0.4.0/V3_1 与临时完整 0.4.2/V3_1_1 的单人、双人协作房间均完成 R1 → R2；详见 [`docs/verification/2026-12-10-real-server-room-coop.md`](docs/verification/2026-12-10-real-server-room-coop.md)。
+- 真实服务器复验（2026-12-10）：0.4.0/V3_1 与完整 0.4.2/V3_1_1 的单人、双人协作房间均完成 R1 → R2；详见 [`docs/verification/2026-12-10-real-server-room-coop.md`](docs/verification/2026-12-10-real-server-room-coop.md)。
 
 ---
 

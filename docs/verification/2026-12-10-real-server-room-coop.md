@@ -11,7 +11,8 @@ ark-gamer 0.3.1 / schema 0.2.0
 
 本地有两套 Stronghold-Protocol：
 
-- `.external/Stronghold-Protocol`：0.4.0，官方版本注册表只有 `act3autochess@V3_1`。
+- `.external/Stronghold-Protocol`：当前保留 0.4.2 数据快照（`data/`）；本次 0.4.0
+  验证使用的是当时的 0.4.0 服务器代码。
 - 临时目录 `.external/../sp042-merged`：0.4.0 基础安装 + v0.4.2 更新包，
   官方版本注册表包含 `act3autochess@V3_1_1`。
 
@@ -125,8 +126,9 @@ guest LP=25 stats: kills=3 leaks=1 dmgDealt=4320
    结算流程**，不等于完整 0.4.2 战斗模拟保真。
 2. 没有启动浏览器客户端，未验证 UI 渲染、主题、商店交互。
 3. 双人协作已验证；4 人、观战、掉线重连、版本投票尚未重新验证。
-4. 0.4.2 完整包已解压到 `.external/Stronghold-Protocol-042`；仓库默认的
-   `.external/Stronghold-Protocol` 仍是 0.4.0，两者并存，互不影响。
+4. 0.4.2 完整包已解压到 `.external/Stronghold-Protocol-042`；
+   `.external/Stronghold-Protocol` 现在只保留数据快照（`data/`），不包含 0.4.0
+   服务器代码。
 5. `scripts/verify_room_flow.py` 的默认数据/版本已改为
    `act3autochess@V3_1_1`，并新增 `--data-dir`，旧版本可显式传参。
 6. 新增 `scripts/verify_coop_flow.py`；`sandbox` 状态映射现在也会把

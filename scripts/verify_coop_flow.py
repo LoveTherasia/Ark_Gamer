@@ -6,7 +6,7 @@ bundled stronghold-mcp checkout.  Example::
 
     $env:SP_VERSIONS="act3autochess@V3_1"
     $env:SP_VERSION_DEFAULT="act3autochess@V3_1"
-    node .external/Stronghold-Protocol/server/index.js
+    node .external/Stronghold-Protocol-042/server/index.js
     python scripts/verify_coop_flow.py --url ws://127.0.0.1:3000/ws
 
 The flow: host room.create(coop) -> guest room.join(code) ->
@@ -43,7 +43,7 @@ DEFAULT_DATA = (
     ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1_1"
 )
 DEFAULT_MCP = ROOT / ".external" / "stronghold-mcp" / "mcp" / "index.js"
-SIM_ROOT = ROOT / ".external" / "Stronghold-Protocol"
+SIM_ROOT = ROOT / ".external" / "Stronghold-Protocol-042"
 
 
 async def call(

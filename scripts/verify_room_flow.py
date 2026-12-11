@@ -4,7 +4,7 @@ This is a manual end-to-end check, not a unit test: it needs the bundled
 Stronghold-Protocol server running with the version enabled and the bundled
 stronghold-mcp checkout.  Example::
 
-    node .external/Stronghold-Protocol/server/index.js  # with SP_VERSIONS=...
+    node .external/Stronghold-Protocol-042/server/index.js  # with SP_VERSIONS=...
     python scripts/verify_room_flow.py --url ws://127.0.0.1:3000/ws
 
 The flow: room.create(version) -> room.contentReady(cs) -> ready -> start ->
@@ -40,7 +40,7 @@ DEFAULT_DATA = (
     ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1_1"
 )
 DEFAULT_MCP = ROOT / ".external" / "stronghold-mcp" / "mcp" / "index.js"
-SIM_ROOT = ROOT / ".external" / "Stronghold-Protocol"
+SIM_ROOT = ROOT / ".external" / "Stronghold-Protocol-042"
 
 
 async def call(

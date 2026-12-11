@@ -84,6 +84,11 @@ not_applicable    24 keys /   55 entries
 2. **worktree 锁目录**：`ark_lock.py` 原来把 `<worktree>/.git` 当目录，
    在 linked worktree 中失败；已改为公共 git dir 解析。
 3. **覆盖率分类**：镜匠 hp_ratio 已读取但未执行，标 partial 而非 supported。
+4. **junction 清理事故**：第一次 cleanup 时 `git worktree remove` 跟随
+   worktree 内的 `.venv` / `.external` junction，删除了父仓库的虚拟环境
+   和 `.external` 数据。已恢复完整 0.4.2 包、V3_1_1 数据、PRTS skill table
+   和 `.venv`；`agent_worktree.py` 现在先 `rmdir` junction，且
+   `_unlink_dir` 拒绝删除非 junction 路径。恢复后全量检查 643 passed。
 
 ## 7. 剩余工作
 

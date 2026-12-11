@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -25,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 QUEUE = ROOT / "docs" / "backlog" / "data01-work-queue.json"
 WORKTREE_ROOT = ROOT / ".worktrees"
 LOCK_SCRIPT = ROOT / "scripts" / "ark_lock.py"
+PARENT_VENV = ROOT / ".venv"
+PARENT_EXTERNAL = ROOT / ".external"
 DEFAULT_TTL = 3600
 
 WP_NOTES = {
@@ -50,11 +53,33 @@ def _run(command: list[str], *, cwd: Path | None = None) -> subprocess.Completed
         capture_output=True,
         text=True,
         encoding="utf-8",
+        errors="replace",
     )
 
 
 def _slug(value: str) -> str:
     return re.sub(r"[^a-z0-9._-]+", "-", value.lower()).strip("-")
+
+
+def _link_dir(link: Path, target: Path) -> None:
+    """Create a directory junction without copying the target."""
+
+    if os.path.lexists(link) or not target.exists():
+        return
+    result = _run(["cmd", "/c", "mklink", "/J", str(link), str(target)])
+    if result.returncode != 0:
+        raise SystemExit(result.stderr or result.stdout)
+
+
+def _unlink_dir(path: Path) -> None:
+    """Remove a junction itself; never recurse into its target."""
+
+    if not os.path.lexists(path):
+        return
+    is_junction = getattr(path, "is_junction", lambda: False)
+    if not is_junction():
+        raise SystemExit(f"refusing to remove non-junction path: {path}")
+    _run(["cmd", "/c", "rmdir", str(path)])
 
 
 def _load_queue() -> dict[str, Any]:
@@ -100,6 +125,7 @@ def _prompt(
 - 父仓库：`{ROOT}`
 - 文件锁 package：`{package["id"]}`
 - 文件锁 owner：`{owner}`
+- 已挂接：`.venv`、`.external`（指向父仓库，供测试读取真实数据和依赖）
 
 所有 shell 命令请在 worktree 目录下执行；所有 edit/read 使用 worktree 内的绝对路径。
 不要修改父仓库或其他 worktree。
@@ -147,6 +173,8 @@ def prepare(args: argparse.Namespace) -> int:
     result = _run(["git", "worktree", "add", "-b", branch, str(worktree), "HEAD"])
     if result.returncode != 0:
         raise SystemExit(result.stderr or result.stdout)
+    _link_dir(worktree / ".venv", PARENT_VENV)
+    _link_dir(worktree / ".external", PARENT_EXTERNAL)
 
     lease = _run(
         [
@@ -165,6 +193,8 @@ def prepare(args: argparse.Namespace) -> int:
         ]
     )
     if lease.returncode != 0:
+        _unlink_dir(worktree / ".venv")
+        _unlink_dir(worktree / ".external")
         _run(["git", "worktree", "remove", "--force", str(worktree)])
         raise SystemExit(lease.stderr or lease.stdout)
 
@@ -221,6 +251,10 @@ def cleanup(args: argparse.Namespace) -> int:
             ]
         )
     if worktree.exists():
+        # Junctions must be removed themselves first: ``git worktree remove``
+        # would otherwise recurse into the parent .venv / .external targets.
+        _unlink_dir(worktree / ".venv")
+        _unlink_dir(worktree / ".external")
         result = _run(["git", "worktree", "remove", "--force", str(worktree)])
         if result.returncode != 0:
             raise SystemExit(result.stderr or result.stdout)
