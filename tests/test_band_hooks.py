@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from ark_gamer.data import load_stronghold_data
-from ark_gamer.meta.band_hooks import BandHooks
+from ark_gamer.meta.band_hooks import BandCommandGold, BandHooks
 from ark_gamer.meta.inventory import Inventory
 from ark_gamer.meta.match import MatchPhase, MatchPlayer, MatchSimulator
 from ark_gamer.simulator.enemy_generator import Rng
@@ -18,6 +18,15 @@ ACT3_DATA = (
     / "data"
     / "versions"
     / "act3autochess-v3_1"
+)
+
+ACT3_V3_1_1_DATA = (
+    Path(__file__).resolve().parents[1]
+    / ".external"
+    / "Stronghold-Protocol"
+    / "data"
+    / "versions"
+    / "act3autochess-v3_1_1"
 )
 
 CHESS = {
@@ -322,3 +331,94 @@ def test_wp09_kit_buff_families_stay_unsupported() -> None:
         "skill_mark_pos_grow_use_cnt",
         "round_start_all_player_change_enemy_2",
     }
+
+
+@pytest.mark.skipif(not ACT3_V3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_v3_1_1_band_lmlee_round_gates_coin_income() -> None:
+    data = load_stronghold_data(ACT3_V3_1_1_DATA)
+    hooks = BandHooks(data, "band_lmlee")
+
+    # 得闲饮茶: rounds 1 and 2 bank the income (coin 0), round 3 pays 15.
+    assert hooks.income(round_number=1, base_income=5, funds=0).income == 0
+    assert hooks.income(round_number=2, base_income=5, funds=0).income == 0
+    income = hooks.income(round_number=3, base_income=5, funds=0)
+    assert income.income == 15
+    assert income.applied == ("give_coin_in_round",)
+    assert hooks.income(round_number=4, base_income=5, funds=0).income == 5
+
+    # The same round gates the tier-2/tier-4 pool grants.
+    grants = hooks.prep_start_grants(3)
+    assert [(grant.kind, grant.pool) for grant in grants] == [
+        ("chess_pool", "pool_chess_shop_2_reward"),
+        ("chess_pool", "pool_chess_shop_4_reward"),
+    ]
+    assert hooks.prep_start_grants(2) == []
+
+
+@pytest.mark.skipif(not ACT3_V3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_v3_1_1_round_gates_jesica_smith_and_fang_grants() -> None:
+    data = load_stronghold_data(ACT3_V3_1_1_DATA)
+
+    jesica = BandHooks(data, "band_jesica")
+    assert jesica.prep_start_grants(3) == []
+    assert [grant.kind for grant in jesica.prep_start_grants(4)] == ["item"]
+    assert [grant.kind for grant in jesica.prep_start_grants(7)] == ["item"]
+    assert jesica.prep_start_grants(5) == []
+
+    fang = BandHooks(data, "band_fang")
+    assert [grant.kind for grant in fang.prep_start_grants(8)] == ["item"]
+    assert fang.prep_start_grants(9) == []
+    assert [grant.kind for grant in fang.prep_start_grants(14)] == ["item"]
+
+    smith = BandHooks(data, "band_smith")
+    assert [grant.kind for grant in smith.prep_start_grants(3)] == ["item"]
+    assert [grant.kind for grant in smith.prep_start_grants(6)] == ["item"]
+    assert smith.prep_start_grants(2) == []
+    assert smith.prep_start_grants(7) == []
+
+
+@pytest.mark.skipif(not ACT3_V3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_v3_1_1_band_siracusa_round_period_pays_refresh_coin() -> None:
+    data = load_stronghold_data(ACT3_V3_1_1_DATA)
+    hooks = BandHooks(data, "band_siracusa")
+
+    # round=1 is the every-N period: the first refresh of any round pays 1 coin.
+    assert hooks.refresh_coin(1, refreshes_this_round=1) == 1
+    assert hooks.refresh_coin(2, refreshes_this_round=1) == 1
+    assert hooks.refresh_coin(2, refreshes_this_round=2) == 0
+
+
+@pytest.mark.skipif(not ACT3_V3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_v3_1_1_band_fund_mingold_maxgold_drive_gold_and_cooldown() -> None:
+    data = load_stronghold_data(ACT3_V3_1_1_DATA)
+    hooks = BandHooks(data, "band_fund")
+    assert hooks.command_gold_range() == (1, 6)
+
+    rng = Rng(20261211)
+    rolls = [hooks.command_gold(rng) for _ in range(200)]
+    assert all(roll is not None for roll in rolls)
+    paid = [roll for roll in rolls if roll is not None]
+    assert {roll.gold for roll in paid} == set(range(1, 7))
+    assert all(roll.cooldown == roll.gold for roll in paid)
+
+    # A fixed interval proves the cooldown follows the rolled funds, not maxgold.
+    fixed = replace(
+        data,
+        bands={
+            "band_fund": {
+                "bandId": "band_fund",
+                "buffs": [
+                    {
+                        "key": "skill_gain_gold_cd_by_gold",
+                        "bb": {"mingold": 4, "maxgold": 4},
+                    }
+                ],
+            }
+        },
+    )
+    assert BandHooks(fixed, "band_fund").command_gold(Rng(1)) == BandCommandGold(gold=4, cooldown=4)
+
+    # Bands without the command row never pay from this pair.
+    lmlee = BandHooks(data, "band_lmlee")
+    assert lmlee.command_gold_range() is None
+    assert lmlee.command_gold(Rng(1)) is None
