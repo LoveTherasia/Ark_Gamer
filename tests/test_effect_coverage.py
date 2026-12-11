@@ -560,6 +560,14 @@ def test_atkup_atk_promotes_only_when_the_hp_gate_resolves() -> None:
 
 
 @pytest.mark.skipif(not BASELINE_DATA.exists(), reason="Stronghold data is not installed")
+def test_caledo_burst_ratios_are_partial() -> None:
+    report = effect_coverage(BASELINE_DATA)
+    keys = {row["key"]: row for row in report["keys"]}
+    assert keys["hp_ratio_1"]["status"] == "partial"
+    assert keys["hp_ratio_2"]["status"] == "partial"
+
+
+@pytest.mark.skipif(not BASELINE_DATA.exists(), reason="Stronghold data is not installed")
 def test_act3_coverage_does_not_regress() -> None:
     import json
 

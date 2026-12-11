@@ -6,8 +6,8 @@
   "summary": {
     "keys": 727,
     "entries": 2308,
-    "partial": 367,
-    "unsupported": 360,
+    "partial": 369,
+    "unsupported": 358,
     "work_packages": 15,
     "batches": 46,
     "batch_size": 20
@@ -2125,7 +2125,7 @@
       "keys": 2,
       "entries": 4,
       "status": {
-        "unsupported": 2
+        "partial": 2
       },
       "sources": {
         "chess.talent": 2

@@ -120,12 +120,18 @@ python scripts/agent_worktree.py cleanup `
 
 CI 的门槛仍然是最低门槛；子智能体不能以减少测试、放宽阈值或删除 key 的方式“完成” WP。
 
-## 6. 当前批次
+## 6. 首批结果
 
 首批用于验证编排链路：
 
 - `WP15_caledo_kit`：镜匠专属 kit，锁定 `kits.py` / `tests/test_operator_kits.py`；
-- `WP04_death_explosion_zone`：`DeadBoom.interval`，锁定 `effects.py` / `effect_coverage.py` /
-  对应测试。
+  - 已合并 `b607441`，注册数 141 → 142，S1/S2 攻击所有阻挡敌人；
+  - `hp_ratio_1` / `hp_ratio_2` 已读取并降为 partial，元素爆发回血仍未建模。
+- `WP04_death_explosion_zone`：`DeadBoom.interval`，锁定 `effects.py` /
+  `effect_coverage.py` / 对应测试；
+  - 已合并 `3dc7b69`，补初始层语义与重复爆炸上限/刷新测试；
+  - 仍为 partial，周期 tick 和独立层生命周期需要改 `deterministic.py`。
 
-两者文件不重叠，可并发执行；合并后由父智能体统一更新覆盖率。
+两者文件不重叠，已并发执行；合并后父智能体运行全量检查并更新覆盖率基线。
+下一批建议从 WP06 / WP07 / WP08 / WP09 这些 1–4 key 的小包开始，再处理
+WP13 / WP14 的大包。

@@ -144,8 +144,6 @@ unsupported,heavy_hitrate,2,chess.talent
 unsupported,higher_effect_hp_ratio,2,chess.talent
 unsupported,hitrate,2,chess.talent
 unsupported,hp,2,item
-unsupported,hp_ratio_1,2,chess.talent
-unsupported,hp_ratio_2,2,chess.talent
 unsupported,hp_ratio_base,2,item
 unsupported,hp_recovery_per_sec_ratio_chr,2,chess.skill
 unsupported,init_max_hp,2,item
@@ -557,6 +555,8 @@ partial,halo2_t_1[weak].damage_scale_add,2,chess.talent
 partial,halo2_t_1[weak].damage_scale_max,2,chess.talent
 partial,heatwave_atk_scale,2,chess.skill
 partial,heavy_atk_scale,2,chess.skill
+partial,hp_ratio_1,2,chess.talent
+partial,hp_ratio_2,2,chess.talent
 partial,indigo_s_2[damage].interval,2,chess.skill
 partial,inside.atk_scale_normal,2,enemy.talent
 partial,interval_damage,2,chess.skill

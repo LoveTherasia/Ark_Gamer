@@ -152,6 +152,10 @@ SUPPORTED_OPERATOR_KEYS = {
 PARTIAL_OPERATOR_KEYS = {
     "duration",
     "hp_ratio",
+    # 镜匠's 工匠的素养: the kit reads the burst-conditioned ratios but the
+    # deterministic engine still lacks the burst regen hook.
+    "hp_ratio_1",
+    "hp_ratio_2",
     "min_hp_ratio",
     "not_combat",
     "heal_scale",
