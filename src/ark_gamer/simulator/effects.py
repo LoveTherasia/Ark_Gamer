@@ -2130,10 +2130,13 @@ def enemy_death_effects(
     ``DeadBoom`` is 沸泉's death blast.  Its radius-1.25 arts blast and the
     ``DeadBoom.attack_speed`` / ``DeadBoom.duration`` ASPD debuff are executed
     by the deterministic blast loop.  ``DeadBoom.interval`` is the period of
-    the extra ASPD-cut tick carried by ``DeadBoom.attack_speed_add`` (PRTS:
-    "攻击速度-40，且固定每3秒额外-0"); every shipped record sets the addend to
-    0, so the tick has no numeric effect, and the layered periodic
-    re-application is not modeled, which keeps ``DeadBoom.interval`` partial.
+    the extra ASPD-cut layer carried by ``DeadBoom.attack_speed_add`` (PRTS:
+    "攻击速度-40，且固定每3秒额外-0"，"可叠加，每层持续时间和效果独立计算").
+    The loop has a single ASPD-debuff slot, so the tick's addend is folded
+    once into the initial layer instead of being scheduled; per-layer
+    lifetimes and stacking from repeated blasts are not modeled.  Every
+    shipped record sets the addend to 0, so the folded tick has no numeric
+    effect, which keeps ``DeadBoom.interval`` partial.
     Death-spawn namespaces are matched case-insensitively: the data uses both
     ``deathrattle.*`` and ``DeathRattle.enemy_key`` for the same mechanic.
     """
@@ -2199,16 +2202,20 @@ def enemy_death_effects(
             damage_high=max(0.0, float(bb.get("PollutedDie.polluted_damage_high") or 0.0)),
         )
     if "DeadBoom.attack_speed" in bb or "DeadBoom.duration" in bb:
+        attack_speed = float(bb.get("DeadBoom.attack_speed", 0.0))
+        tick_interval = max(0.0, float(bb.get("DeadBoom.interval") or 0.0))
+        # ``DeadBoom.attack_speed_add`` is the magnitude of the extra layer
+        # applied every ``tick_interval`` seconds.  The deterministic blast
+        # loop owns one ASPD-debuff slot and has no periodic scheduler, so the
+        # addend is folded once into the initial cut; without a tick period it
+        # has no carrier and is ignored.  The addend is 0 in every shipped
+        # record, so current data takes neither branch observably.
+        tick_add = float(bb.get("DeadBoom.attack_speed_add", 0.0)) if tick_interval > 0 else 0.0
         explosion = SimEnemyDeathExplosion(
             radius=1.25,
             damage=max(0.0, attack),
             damage_type="arts",
-            attack_speed_debuff=max(
-                0.0,
-                -float(
-                    bb.get("DeadBoom.attack_speed", 0.0) + bb.get("DeadBoom.attack_speed_add", 0.0)
-                ),
-            ),
+            attack_speed_debuff=max(0.0, -(attack_speed + tick_add)),
             debuff_duration=max(0.0, float(bb.get("DeadBoom.duration") or 0.0)),
         )
     elif "boom.atk_scale" in bb:

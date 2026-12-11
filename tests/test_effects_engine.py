@@ -1280,6 +1280,46 @@ def test_enemy_death_effects_read_official_keys() -> None:
     assert explosion.debuff_duration == 15
 
 
+def test_enemy_death_effects_fold_dead_boom_tick_only_with_interval() -> None:
+    # PRTS: 烹泉减益 = ASPD -40 plus an extra ``attack_speed_add`` layer every
+    # ``interval`` seconds.  The blast loop has one debuff slot, so the extra
+    # layer is folded once into the initial cut; interval is still the gate
+    # that proves the tick exists.
+    explosion, _death_zone, _spawns = enemy_death_effects(
+        {
+            "talents": {
+                "bb": {
+                    "DeadBoom.duration": 15,
+                    "DeadBoom.interval": 3,
+                    "DeadBoom.attack_speed": -40,
+                    "DeadBoom.attack_speed_add": -7,
+                }
+            }
+        },
+        attack=310,
+    )
+    assert explosion is not None
+    assert explosion.attack_speed_debuff == pytest.approx(47.0)
+    assert explosion.debuff_duration == pytest.approx(15.0)
+
+    # Without a tick period the addend has no carrier and is not invented as
+    # an immediate cut.
+    explosion, _death_zone, _spawns = enemy_death_effects(
+        {
+            "talents": {
+                "bb": {
+                    "DeadBoom.duration": 15,
+                    "DeadBoom.attack_speed": -40,
+                    "DeadBoom.attack_speed_add": -7,
+                }
+            }
+        },
+        attack=310,
+    )
+    assert explosion is not None
+    assert explosion.attack_speed_debuff == pytest.approx(40.0)
+
+
 def test_enemy_death_spawns_from_catalog() -> None:
     parent = _enemy(hp=100)
     parent.death_spawns = [SimEnemyDeathSpawn(key="child", count=1)]

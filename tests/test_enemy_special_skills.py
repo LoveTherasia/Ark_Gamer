@@ -40,6 +40,7 @@ from ark_gamer.simulator.kits import OnHitStatus
 from ark_gamer.simulator.scenario import (
     ModeStatSet,
     SimEnemy,
+    SimEnemyDeathExplosion,
     SimEnemyDeathZone,
     SimEnemyModeSet,
     SimEnemySkill,
@@ -50,6 +51,7 @@ from ark_gamer.simulator.scenario import (
 
 DATA = Path(__file__).resolve().parents[1] / ".external" / "Stronghold-Protocol" / "data"
 VERSION_DATA = DATA / "versions" / "act3autochess-v3_1"
+LATEST_VERSION_DATA = DATA / "versions" / "act3autochess-v3_1_1"
 
 
 def _path() -> list[GridPosition]:
@@ -1966,6 +1968,184 @@ def test_death_boom_cold_rides_the_blast_path() -> None:
     result, _ = _run_and_capture(scenario)
     assert "enemy:death-explosion" in result.applied_effects
     assert "status:cold" in result.applied_effects
+
+
+@pytest.mark.skipif(
+    not LATEST_VERSION_DATA.exists(), reason="Stronghold V3_1_1 data is not installed"
+)
+def test_dead_boom_interval_real_records_are_teapot_only() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(LATEST_VERSION_DATA)
+    users = {
+        key: (raw.get("talents") or {}).get("bb") or {}
+        for key, raw in data.enemies.items()
+        if "DeadBoom.interval" in ((raw.get("talents") or {}).get("bb") or {})
+    }
+    assert set(users) == {"enemy_1203_sfhu", "enemy_1203_sfhu_2"}
+    for key, base_cut in (("enemy_1203_sfhu", 40.0), ("enemy_1203_sfhu_2", 50.0)):
+        bb = users[key]
+        assert bb["DeadBoom.interval"] == 3
+        assert bb["DeadBoom.attack_speed_add"] == 0
+        explosion, _zone, _spawns = enemy_death_effects(data.enemies[key], attack=280.0)
+        assert explosion is not None
+        assert explosion.attack_speed_debuff == pytest.approx(base_cut)
+        assert explosion.debuff_duration == pytest.approx(15.0)
+
+
+@pytest.mark.skipif(
+    not LATEST_VERSION_DATA.exists(), reason="Stronghold V3_1_1 data is not installed"
+)
+def test_dead_boom_interval_ticks_do_not_add_extra_layers() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(LATEST_VERSION_DATA)
+    raw = data.enemies["enemy_1203_sfhu"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1203_sfhu", name="烹泉")
+    enemy.hp = 10.0
+    enemy.atk = float(stats.get("atk") or 0.0)
+    enemy.defense = float(stats.get("def") or 0.0)
+    enemy.res = float(stats.get("res") or 0.0)
+    enemy.speed = 0.0
+    enemy.path = [GridPosition(row=9, col=7), GridPosition(row=9, col=8)]
+    explosion, _zone, _spawns = enemy_death_effects(raw, attack=enemy.atk)
+    assert explosion is not None
+    enemy.death_explosion = explosion
+
+    # Keeps the simulation alive after the teapot dies so the full 15 s
+    # debuff lifetime and its expiry can be observed.
+    dummy = _enemy("dummy")
+    dummy.hp = 1_000_000.0
+    dummy.atk = 0.0
+    dummy.speed = 0.0
+    dummy.path = [GridPosition(row=0, col=0), GridPosition(row=0, col=1)]
+
+    operator = _operator_at(
+        "op",
+        hp=5000,
+        row=9,
+        col=6,
+        atk=100.0,
+        range_tiles=[
+            GridPosition(row=9, col=6),
+            GridPosition(row=9, col=7),
+            GridPosition(row=9, col=8),
+        ],
+    )
+    operator.attack_interval = 0.05
+    scenario = SimScenario(
+        scenario_id="dead-boom-interval",
+        life=28,
+        max_time_s=18.0,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[enemy, dummy],
+    )
+
+    timeline: list[tuple[float, float, float, float, float]] = []
+    bus = HookBus()
+
+    def on_tick(event) -> None:
+        time_s = float(event["time"])
+        for state in event.get("operators") or []:
+            if state.spec.operator_id == "op":
+                timeline.append(
+                    (
+                        time_s,
+                        state.aspd_debuff,
+                        state.aspd_debuff_until,
+                        _current_interval(state, time_s),
+                        state.interval,
+                    )
+                )
+
+    bus.on("tick", on_tick)
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=7, hooks=bus)
+
+    assert "enemy:death-explosion" in result.applied_effects
+    assert "status:aspd-down" in result.applied_effects
+    active = [row for row in timeline if row[0] + 1e-9 < row[2] and row[1] > 0]
+    assert active
+    # interval=3 never raises the cut: attack_speed_add is 0 in the data, so
+    # the extra tick is inert and the blast keeps its single -40 layer.
+    assert all(row[1] == pytest.approx(40.0) for row in active)
+    first = active[0]
+    assert first[2] - first[0] == pytest.approx(15.0, abs=0.25)
+    assert first[3] > first[4]
+    expired = [row for row in timeline if row[0] > first[2] + 0.5]
+    assert expired
+    assert expired[-1][3] == pytest.approx(expired[-1][4])
+
+
+def test_dead_boom_repeated_blasts_share_one_capped_slot() -> None:
+    def teapot(key: str, cut: float, hp: float, *, spawn_at: float = 0.0) -> SimEnemy:
+        enemy = _enemy(key, name=key)
+        enemy.hp = hp
+        enemy.atk = 0.0
+        enemy.defense = 0.0
+        enemy.speed = 0.0
+        enemy.spawn_at_s = spawn_at
+        enemy.path = [GridPosition(row=9, col=7), GridPosition(row=9, col=8)]
+        enemy.death_explosion = SimEnemyDeathExplosion(
+            radius=2.0,
+            damage=0.0,
+            damage_type="arts",
+            attack_speed_debuff=cut,
+            debuff_duration=15.0,
+        )
+        return enemy
+
+    first = teapot("first", 40.0, 1.0)
+    # The stronger blast lands 5 s later, after the first layer is already up.
+    second = teapot("second", 50.0, 1.0, spawn_at=5.0)
+    dummy = _enemy("dummy")
+    dummy.hp = 1_000_000.0
+    dummy.atk = 0.0
+    dummy.speed = 0.0
+    dummy.path = [GridPosition(row=0, col=0), GridPosition(row=0, col=1)]
+
+    operator = _operator_at(
+        "op",
+        hp=5000,
+        row=9,
+        col=6,
+        atk=100.0,
+        range_tiles=[
+            GridPosition(row=9, col=6),
+            GridPosition(row=9, col=7),
+            GridPosition(row=9, col=8),
+        ],
+    )
+    operator.attack_interval = 0.05
+    scenario = SimScenario(
+        scenario_id="dead-boom-stacking",
+        life=28,
+        max_time_s=8.0,
+        auto_cast_skills=False,
+        operators=[operator],
+        enemies=[first, second, dummy],
+    )
+
+    timeline: list[tuple[float, float, float]] = []
+    bus = HookBus()
+
+    def on_tick(event) -> None:
+        time_s = float(event["time"])
+        for state in event.get("operators") or []:
+            if state.spec.operator_id == "op" and state.aspd_debuff > 0:
+                timeline.append((time_s, state.aspd_debuff, state.aspd_debuff_until))
+
+    bus.on("tick", on_tick)
+    DeterministicBattleSimulator().simulate_scenario(scenario, seed=7, hooks=bus)
+
+    assert timeline
+    # PRTS says layers stack independently; the engine has one slot, so the
+    # second blast only refreshes the expiry and keeps the stronger magnitude.
+    assert max(row[1] for row in timeline) == pytest.approx(50.0)
+    assert all(row[1] <= 50.0 + 1e-9 for row in timeline)
+    assert 14.5 < timeline[0][2] < 15.5
+    assert 19.5 < max(row[2] for row in timeline) < 20.5
 
 
 def test_enemy_bleeding_on_hit_dot_uses_duration_and_interval() -> None:
