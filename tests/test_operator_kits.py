@@ -1825,3 +1825,245 @@ def test_real_partial_wp13_keys_are_documented_in_kit_notes() -> None:
         "atk_per_interval -0.006" in note and "max_atk -0.21" in note
         for note in build_kit(thorn2).notes
     )
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_snhunt_atk_scale_1_and_2_drive_the_two_shot_volley() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.chess["chess_char_2_05_b"]
+    raw_s2 = next(skill for skill in raw["skills"] if skill["skillId"] == "skchr_snhunt_2")
+    assert raw_s2["bb"]["atk_scale_1"] == pytest.approx(1.8)
+    assert raw_s2["bb"]["atk_scale_2"] == pytest.approx(2.1)
+
+    operator = make_operator(data, "chess_char_2_05_b", GridPosition(row=9, col=5))
+    operator = operator.model_copy(
+        update={"skills": [skill_from_record(raw_s2)]},
+    )
+    kit = build_kit(operator)
+    s2 = kit.skills["skchr_snhunt_2"]
+    assert s2.atk_scale == pytest.approx(1.8)
+    assert s2.hits == 2
+    assert s2.atk_scale_stationary == pytest.approx(2.1 / 1.8)
+    assert any("atk_scale_1 1.8" in note and "atk_scale_2 2.1" in note for note in kit.notes)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_blkkgt_s1_atk_scale_s1_hits_twice() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.chess["chess_char_6_14_b"]
+    raw_s1 = next(skill for skill in raw["skills"] if skill["skillId"] == "skchr_blkkgt_1")
+    assert raw_s1["bb"]["atk_scale_s1"] == pytest.approx(1.9)
+    assert raw_s1["bb"]["max_target"] == pytest.approx(6)
+
+    s1 = skill_from_record(raw_s1)
+    s1.init_sp = s1.sp_cost
+    operator = _operator(
+        "char_4116_blkkgt",
+        atk=100,
+        interval=1000,
+        block=0,
+        row=9,
+        col=5,
+        skills=[s1],
+    )
+    kit = build_kit(operator)
+    kitted = kit.skills["skchr_blkkgt_1"]
+    assert kitted.atk_scale == pytest.approx(1.9)
+    assert kitted.hits == 2
+    assert kitted.max_targets == 6
+    assert any("atk_scale_s1 1.9" in note for note in kit.notes)
+
+    result, _ = _run(
+        operator,
+        _enemy(
+            hp=100000,
+            path=[GridPosition(row=9, col=6), GridPosition(row=9, col=7)],
+        ),
+        seconds=0.1,
+    )
+    assert result.damage_by_type["phys"] == pytest.approx(380.0)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_amgoat_s2_atk_scale_2_is_the_half_explosion() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.chess["chess_char_4_02_b"]
+    raw_s2 = next(skill for skill in raw["skills"] if skill["skillId"] == "skchr_amgoat_2")
+    assert raw_s2["bb"]["atk_scale_2"] == pytest.approx(1.55)
+
+    s2 = skill_from_record(raw_s2)
+    s2.init_sp = s2.sp_cost
+    operator = _operator(
+        "char_180_amgoat",
+        atk=100,
+        interval=1000,
+        damage_type="arts",
+        skills=[s2],
+    )
+    kit = build_kit(operator)
+    kitted = kit.skills["skchr_amgoat_2"]
+    assert kitted.atk_scale == pytest.approx(1.55)
+    assert kitted.hits == 2
+    assert kitted.splash_radius == pytest.approx(1.5)
+    assert any("atk_scale_2 1.55" in note and "twice" in note for note in kit.notes)
+
+    result, _ = _run(operator, _enemy(hp=100000), seconds=0.1)
+    assert result.damage_by_type["arts"] == pytest.approx(310.0)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_hammer_atk_scale_e_feeds_splash_cluster() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+
+    headb2 = make_operator(data, "chess_char_5_02_b", GridPosition(row=9, col=5))
+    headb2_kit = build_kit(headb2)
+    assert headb2_kit.talent.splash_cluster_scale == pytest.approx(1.15)
+    assert headb2_kit.talent.splash_cluster_min == 3
+    assert headb2_kit.talent.splash_cluster_radius == pytest.approx(1.0)
+    assert any("atk_scale_e 1.15" in note for note in headb2_kit.notes)
+
+    pepe = make_operator(data, "chess_char_5_06_b", GridPosition(row=9, col=5))
+    pepe_kit = build_kit(pepe)
+    assert pepe_kit.talent.splash_cluster_scale == pytest.approx(1.15)
+    assert pepe_kit.talent.splash_cluster_min == 3
+    assert any("atk_scale_e 1.15" in note for note in pepe_kit.notes)
+
+    trait = next(effect for effect in headb2.talents if effect.kind == "trait")
+    operator = _operator(
+        "char_1051_headb2",
+        atk=100,
+        interval=1000,
+        sub_profession="hammer",
+        splash_radius=1.0,
+        talents=[trait],
+    ).model_copy(update={"splash_ratio": 0.5})
+    enemies = [
+        _enemy(
+            hp=100000,
+            enemy_id=f"cluster-{index}",
+            path=[GridPosition(row=row, col=col), GridPosition(row=row, col=col + 1)],
+        )
+        for index, (row, col) in enumerate(((0, 2), (0, 3), (1, 2)))
+    ]
+    scenario = SimScenario(
+        scenario_id="headb2-hamx",
+        life=10,
+        max_time_s=0.1,
+        operators=[operator],
+        enemies=enemies,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=1)
+    # 3 enemies in the splash area: main 100×1.15 plus two 100×1.15×50% splashes.
+    assert result.damage_by_type["phys"] == pytest.approx(230.0)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_lord_atk_scale_m_records_extra_arts_hit() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    for chess_id in (
+        "chess_char_1_13_b",
+        "chess_char_1_18_b",
+        "chess_char_4_23_b",
+        "chess_char_5_04_b",
+    ):
+        operator = make_operator(data, chess_id, GridPosition(row=9, col=5))
+        kit = build_kit(operator)
+        assert kit.talent.extra_arts_on_hit_scale == pytest.approx(0.1), chess_id
+        assert any("atk_scale_m 0.1" in note for note in kit.notes), chess_id
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_halo2_atk_scale_link_hits_main_plus_links() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.chess["chess_char_5_18_b"]
+    raw_s2 = next(skill for skill in raw["skills"] if skill["skillId"] == "skchr_halo2_2")
+    assert raw_s2["bb"]["atk_scale_link"] == pytest.approx(1.3)
+    assert raw_s2["bb"]["max_target_attack"] == pytest.approx(1)
+    assert raw_s2["bb"]["max_target"] == pytest.approx(2)
+
+    operator = _operator(
+        "char_1047_halo2",
+        skills=[skill_from_record(raw_s2)],
+    )
+    kit = build_kit(operator)
+    kitted = kit.skills["skchr_halo2_2"]
+    assert kitted.atk_scale == pytest.approx(1.3)
+    assert kitted.max_targets == 3
+    assert any("atk_scale_link 1.3" in note for note in kit.notes)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_partial_atk_scale_variants_are_documented() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+
+    archet_raw = data.chess["chess_char_3_16_b"]
+    archet_s1 = next(
+        skill for skill in archet_raw["skills"] if skill["skillId"] == "skchr_archet_1"
+    )
+    archet = _operator("char_332_archet", skills=[skill_from_record(archet_s1)])
+    assert any("atk_scale_2 1.5" in note for note in build_kit(archet).notes)
+
+    judge_raw = data.chess["chess_char_4_16_b"]
+    judge_s1 = next(skill for skill in judge_raw["skills"] if skill["skillId"] == "skchr_judge_1")
+    judge = _operator("char_4065_judge", skills=[skill_from_record(judge_s1)])
+    assert any("atk_scale_2 1.8" in note for note in build_kit(judge).notes)
+
+    hodrer = make_operator(data, "chess_char_4_21_b", GridPosition(row=9, col=5))
+    hodrer_kit = build_kit(hodrer)
+    assert hodrer_kit.talent.atk_scale_vs_blocked == pytest.approx(1.1)
+    assert any("atk_scale_2 1.1" in note and "atk_scale 1.4" in note for note in hodrer_kit.notes)
+
+    mlynar = make_operator(data, "chess_char_4_13_b", GridPosition(row=9, col=5))
+    assert any(
+        "atk_scale_base 1.13" in note and "atk_scale_up 1.18" in note
+        for note in build_kit(mlynar).notes
+    )
+
+    christ_raw = data.chess["chess_char_2_09_b"]
+    christ_s2 = next(
+        skill for skill in christ_raw["skills"] if skill["skillId"] == "skchr_christ_2"
+    )
+    christ = _operator("char_4198_christ", skills=[skill_from_record(christ_s2)])
+    christ_kit = build_kit(christ)
+    assert christ_kit.skills["skchr_christ_2"].zone_scale == pytest.approx(0.85)
+    assert any("atk_scale_ep 0.75" in note for note in christ_kit.notes)
+
+    haruka_raw = data.chess["chess_char_6_11_b"]
+    haruka_s2 = next(
+        skill for skill in haruka_raw["skills"] if skill["skillId"] == "skchr_haruka_2"
+    )
+    haruka = _operator("char_4202_haruka", skills=[skill_from_record(haruka_s2)])
+    assert any(
+        "atk_scale_extra 2" in note and "3 nearby" in note for note in build_kit(haruka).notes
+    )
+
+    thorn2_raw = data.chess["chess_char_6_01_b"]
+    thorn2_s3 = next(
+        skill for skill in thorn2_raw["skills"] if skill["skillId"] == "skchr_thorn2_3"
+    )
+    thorn2 = _operator("char_1039_thorn2", skills=[skill_from_record(thorn2_s3)])
+    assert any(
+        "atk_scale_per_interval 0.12" in note and "max_atk_scale 3.3" in note
+        for note in build_kit(thorn2).notes
+    )
