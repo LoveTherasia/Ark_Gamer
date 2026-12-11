@@ -821,6 +821,11 @@ def enemy_conditional_stats(enemy_raw: dict[str, Any]) -> dict[str, float | int]
       alone defaults to the same half-HP rule only for the single-key record
       (寻仇者), matching upstream ``kitReveng``; stacking or death-spawn
       namespaces keep the generic path out.
+    * ``Mode_Fuchou_Anger.atk`` (转译基底·α 寻仇者): ATK +100 % while HP is
+      below half, attached to the physical form only.  The engine's low-HP ATK
+      layer is not form-gated, so the value is surfaced for the whole record
+      (exact after the physical transform, over-applied after an arts
+      transform); coverage stays partial.
     * ``def_reduce.*`` (弧光镜卫): every damage instance adds one stack of
       ``def / max_stack_cnt`` DEF and ``magic_resistance / max_stack_cnt`` RES
       decay, capped at ``max_stack_cnt``.
@@ -847,6 +852,23 @@ def enemy_conditional_stats(enemy_raw: dict[str, Any]) -> dict[str, float | int]
         if threshold is not None and 0.0 < threshold <= 1.0:
             result["low_hp_atk_pct"] = atk_pct
             result["low_hp_atk_threshold"] = threshold
+
+    # 转译基底·α's physical form (寻仇者) keeps "生命值低于50%时，攻击力+100%"
+    # in ``Mode_Fuchou_Anger.atk``.  Upstream adds the ATK% only while the form
+    # is Fuchou (``leaders.js`` ``kitTranslator`` tick); the engine has no
+    # form-gated ATK layer, so it is folded into the record-wide half-HP layer,
+    # which is exact once the physical form is selected and additionally
+    # applies after an arts/blocked transform.  Requiring the Fuchou mode block
+    # stops a lone synthetic key from inventing the buff.
+    anger_pct = _ci_value(bb, "Mode_Fuchou_Anger.atk")
+    if (
+        anger_pct is not None
+        and anger_pct > 0
+        and any(key.lower().startswith("mode_fuchou_passive.") for key in bb)
+    ):
+        result["low_hp_atk_pct"] = float(result.get("low_hp_atk_pct", 0.0)) + anger_pct
+        # Upstream hard-codes "生命值低于50%" for this form.
+        result["low_hp_atk_threshold"] = 0.5
 
     max_stacks = _ci_value(bb, "def_reduce.max_stack_cnt")
     if max_stacks is not None and max_stacks > 0:
@@ -956,9 +978,13 @@ def enemy_mode_effect(enemy_raw: dict[str, Any]) -> SimEnemyModeSet | None:
 
     Physical hits / arts hits / being blocked each select a ``Mode_*_Passive``
     stat block; ``Passive.phy_max_count`` / ``Passive.magic_max_count`` are the
-    hit thresholds.  ``Mode_Fuchou_Anger.atk`` has no documented semantics and
-    is intentionally not read.  The parser is keyed on the mode namespaces, not
-    on an enemy id, so any record carrying the same family is handled.
+    hit thresholds.  ``Mode_*_Passive.mass_level`` is the form's 重量等级 delta
+    upstream (``massFlat``); the engine's displacement weight is read once from
+    the static record, so the key is intentionally not read here (coverage
+    unsupported).  ``Mode_Fuchou_Anger.atk`` is not a form block: it is the
+    physical form's half-HP ATK layer, parsed by ``enemy_conditional_stats``.
+    The parser is keyed on the mode namespaces, not on an enemy id, so any
+    record carrying the same family is handled.
     """
 
     talents = enemy_raw.get("talents") or {}
@@ -2358,7 +2384,13 @@ def kjerag_giant_spawn(
     *,
     layers: float,
 ) -> SimTokenSpawn | None:
-    """谢拉格 upper-tier giant: allied token scaled by Kjerag layers."""
+    """谢拉格 upper-tier giant: allied token scaled by Kjerag layers.
+
+    The record also owns ``SwitchMode.interval`` (5 s without an attack in
+    覆雪坐定 wakes it into 覆雪苏醒; an enemy inside ``Switch2Snowy.range_radius``
+    sits it again).  The token model here has one ranged form, so the sit/awake
+    timer and the splash-radii swap stay unmodelled (coverage partial).
+    """
 
     raw = enemies_data.get(KJERAG_GIANT_KEY)
     if not isinstance(raw, dict):

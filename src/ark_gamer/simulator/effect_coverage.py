@@ -428,8 +428,11 @@ _REFRACTING_OTHER_EXECUTED_KEYS = frozenset(
 )
 
 # 转译基底·α: the three ``Mode_*_Passive`` forms are selected by the physical /
-# arts hit counters and by being blocked.  ``mass_level`` has no engine field
-# and ``Mode_Fuchou_Anger.atk`` has no documented semantics, so both stay out.
+# arts hit counters and by being blocked.  ``mass_level`` is the form's weight
+# delta upstream but the engine's ``SimEnemy.weight`` is static, so it stays
+# out.  ``Mode_Fuchou_Anger.atk`` is executed as the half-HP ATK layer by
+# ``enemy_conditional_stats``, but the engine cannot restrict it to the Fuchou
+# form, so it is not part of this supported set either.
 _MODE_EXECUTED_KEYS = frozenset(
     f"Mode_{mode}_Passive.{field}"
     for mode in ("Fuchou", "Shushi", "Youling")
@@ -461,10 +464,18 @@ _IBERIA_SLOW_EXECUTED_KEYS = frozenset(
 #   Passive.atk / .def / .attack_speed / .max_stack_cnt — 家族灭迹人 only
 #     enables them inside the un-modelled ``清算时刻`` mode state.
 #   Passive.sp — 扎罗's 血债账款 resource is mode-specific and not simulated.
-#   Mode_Fuchou_Anger.atk — 转译基底's anger form has no documented parameter
-#     semantics; the three Passive mode blocks are executed by
-#     ``deterministic._apply_enemy_mode``.  The ``ChangeTo*`` skills still have
-#     no target-form mapping in the record and stay partial.
+#   Mode_Fuchou_Anger.atk — 转译基底's 寻仇者 form grants ATK +100 % below half
+#     HP; ``enemy_conditional_stats`` executes it as the record-wide low-HP ATK
+#     layer, but the engine has no form-gated buff, so the arts form would
+#     inherit it too → partial.
+#   Mode_*_Passive.mass_level — the data value is the form's 重量等级 delta
+#     (upstream ``massFlat``); ``SimEnemy.weight`` is read once from the static
+#     ``stats.massLevel`` and ``_apply_enemy_mode`` does not update it, so the
+#     keys stay unsupported.  The three Passive mode blocks themselves are
+#     executed by ``deterministic._apply_enemy_mode``; the ``ChangeTo*`` skills
+#     still have no target-form mapping in the record and stay partial.
+#   SwitchMode.interval — 不眠雪山's 覆雪坐定 → 覆雪苏醒 timer (5 s without an
+#     attack); the token model has one ranged form, so the key stays partial.
 #   Passive.attack@atk_scale / .projectile_range — 假想敌 隐秘核心's empowered
 #     attack scaling / chain jumps are event-mode mechanics; the shipped
 #     atk_scale is 1 and the chain has no modelled stack source.
