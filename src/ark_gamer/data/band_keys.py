@@ -31,6 +31,7 @@ SUPPORTED_BAND_BUFF_KEYS = frozenset(
         "skill_cost_reduce_on_buy_bond",
         "skill_gain_all_shop_char",
         "skill_gain_bond_char",
+        "skill_gain_gold_cd_by_gold",
         "skill_next_equip_buy_discount",
         "skill_refresh_shop_bond_char",
         "skill_refresh_shop_high_tier",

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from ark_gamer.data import load_stronghold_data
+from ark_gamer.data import StrongholdData, load_stronghold_data
 from ark_gamer.meta.band_hooks import BandCommandGold, BandHooks
 from ark_gamer.meta.inventory import Inventory
 from ark_gamer.meta.match import MatchPhase, MatchPlayer, MatchSimulator
@@ -422,3 +422,83 @@ def test_v3_1_1_band_fund_mingold_maxgold_drive_gold_and_cooldown() -> None:
     lmlee = BandHooks(data, "band_lmlee")
     assert lmlee.command_gold_range() is None
     assert lmlee.command_gold(Rng(1)) is None
+
+
+def _fund_match(seed: int = 7) -> tuple[StrongholdData, MatchSimulator, MatchPlayer]:
+    data = load_stronghold_data(ACT3_V3_1_1_DATA)
+    match = MatchSimulator(data, seed=seed, players=[MatchPlayer("p1")])
+    match.start()
+    assert match.confirm_info("p1")
+    assert match.pick_band("p1", "band_fund")
+    match.finish_band_draft()
+    match.enter_prep()
+    player = match.player("p1")
+    player.funds = 10
+    return data, match, player
+
+
+def _expected_fund_roll(data: StrongholdData, match: MatchSimulator) -> BandCommandGold:
+    hooks = BandHooks(data, "band_fund")
+    roll = hooks.command_gold(Rng(match._shop_rng.state()))
+    assert roll is not None
+    return roll
+
+
+@pytest.mark.skipif(not ACT3_V3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_v3_1_1_band_fund_command_pays_once_and_sets_gold_cooldown() -> None:
+    data, match, player = _fund_match()
+    hooks = BandHooks(data, "band_fund")
+    assert hooks.supported_keys == ("skill_gain_gold_cd_by_gold",)
+    assert hooks.unsupported_keys == ()
+    assert hooks.command_gold_range() == (1, 6)
+
+    expected = _expected_fund_roll(data, match)
+    assert 1 <= expected.gold <= 6
+    view = match.command_view("p1")
+    assert view is not None
+    assert view["effect_id"] == "aceffect_band_80"
+    assert view["usable"]
+    assert view["current_cost"] == 0
+
+    before = player.funds
+    result = match.use_command("p1", "aceffect_band_80", {})
+    assert result["ok"], result
+    assert result["cost"] == 0
+    # Exactly one payout: the rolled funds, with no duplicate cost bookkeeping.
+    assert player.funds == before + expected.gold
+
+    record = player.command.records["aceffect_band_80"]
+    assert record.ready_round == match.round + expected.gold
+    after = match.command_view("p1")
+    assert after is not None
+    assert after["cooldown"] == expected.gold
+    assert after["reason"] == "cooldown"
+    assert not after["usable"]
+
+    # The round gate opens exactly when the rolled-fund cooldown reaches zero.
+    match.round = record.ready_round - 1
+    still = match.command_view("p1")
+    assert still is not None and still["reason"] == "cooldown"
+    assert still["cooldown"] == 1
+    match.round = record.ready_round
+    ready = match.command_view("p1")
+    assert ready is not None
+    assert ready["cooldown"] == 0
+    assert ready["usable"]
+
+
+@pytest.mark.skipif(not ACT3_V3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_v3_1_1_band_fund_command_rolls_every_value_between_one_and_six() -> None:
+    data, match, player = _fund_match(seed=13)
+    record = player.command.records["aceffect_band_80"]
+    paid: list[int] = []
+    for _ in range(60):
+        record.ready_round = 0
+        expected = _expected_fund_roll(data, match)
+        before = player.funds
+        result = match.use_command("p1", "aceffect_band_80", {})
+        assert result["ok"], result
+        assert player.funds == before + expected.gold
+        assert record.ready_round == match.round + expected.gold
+        paid.append(expected.gold)
+    assert set(paid) == set(range(1, 7))
