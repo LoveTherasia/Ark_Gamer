@@ -21,6 +21,9 @@ from ark_gamer.simulator.wave_scenario import build_wave_scenario, make_operator
 
 ROOT = Path(__file__).resolve().parents[1]
 ACT3_DATA = ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1"
+ACT3_1_1_DATA = (
+    ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1_1"
+)
 ACT2_DATA = ROOT / ".external" / "Stronghold-Protocol" / "data"
 
 
@@ -117,10 +120,11 @@ def _run(
 
 
 def test_registry_covers_first_batch() -> None:
-    assert len(kitted_char_ids()) == 141
+    assert len(kitted_char_ids()) == 142
     assert "char_4207_branch" in kitted_char_ids()
     assert "char_237_gravel" in kitted_char_ids()
     assert "char_135_halo" in kitted_char_ids()
+    assert "char_4169_caledo" in kitted_char_ids()
     assert build_kit(_operator("char_unknown_operator")) is None
 
 
@@ -135,8 +139,12 @@ def test_every_registered_kit_runs_a_smoke_scenario() -> None:
         if char_id:
             by_char.setdefault(char_id, chess_id)
     missing = sorted(char_id for char_id in kitted_char_ids() if char_id not in by_char)
-    assert not missing
+    # 镜匠 was added in V3_1_1; this fixture is the V3_1 table.  Its own
+    # real-data smoke test runs against ACT3_1_1_DATA below.
+    assert missing == ["char_4169_caledo"]
     for char_id in sorted(kitted_char_ids()):
+        if char_id not in by_char:
+            continue
         operator = make_operator(data, by_char[char_id], GridPosition(row=0, col=1))
         scenario = SimScenario(
             scenario_id=f"kit-smoke-{char_id}",
@@ -1379,7 +1387,10 @@ def test_every_registered_kit_runs_in_a_real_act3_scenario() -> None:
         if char_id:
             chess_by_char.setdefault(char_id, chess_id)
     for char_id in kitted_char_ids():
-        chess_id = chess_by_char[char_id]
+        chess_id = chess_by_char.get(char_id)
+        if chess_id is None:
+            # 镜匠 only exists in V3_1_1; see its dedicated test below.
+            continue
         operator = make_operator(data, chess_id, GridPosition(row=9, col=5))
         assert operator.char_id == char_id
         assert build_kit(operator) is not None
@@ -1528,3 +1539,139 @@ def test_real_act3_hp_aspd_and_tremble_talents_parse() -> None:
 
     degenbrecher = make_operator(data, "chess_char_6_14_a", GridPosition(row=9, col=5))
     assert build_kit(degenbrecher).talent.crit_tremble == pytest.approx(5.0)
+
+
+def test_caledo_kit_reads_talent_ratios_and_skill_shapes() -> None:
+    operator = _operator(
+        "char_4169_caledo",
+        talents=[
+            SimEffect(
+                name="工匠的素养",
+                kind="talent",
+                bb={"max_hp": 0, "hp_ratio_1": 0.02, "hp_ratio_2": 0.05},
+            )
+        ],
+        skills=[
+            SimSkill(
+                skill_id="skchr_caledo_1",
+                name="无公差切割",
+                duration=0,
+                sp_cost=0,
+                init_sp=0,
+                sp_type="INCREASE_WHEN_TAKEN_DAMAGE",
+                runtime_kind="instant",
+                bb={"atk_scale": 2.2},
+                active=True,
+            ),
+            SimSkill(
+                skill_id="skchr_caledo_2",
+                name="多面镜",
+                duration=35,
+                sp_cost=0,
+                init_sp=0,
+                sp_type="INCREASE_WITH_TIME",
+                runtime_kind="duration",
+                bb={"atk": 0.7, "max_hp": 0.6},
+                active=True,
+            ),
+        ],
+    )
+    kit = build_kit(operator)
+    assert kit is not None
+    assert kit.name == "op"
+    assert kit.skills["skchr_caledo_1"].atk_scale == pytest.approx(2.2)
+    assert kit.skills["skchr_caledo_1"].hit_all_blocked
+    assert kit.skills["skchr_caledo_2"].hit_all_blocked
+    # The talent's max_hp 0 is not a stat; the two burst ratios are read but
+    # cannot be executed until the engine has a burst-conditioned regen hook.
+    assert kit.ignored_talent_keys == ("max_hp", "hp_ratio_1", "hp_ratio_2")
+    assert any("hp_ratio_1=2%" in note and "hp_ratio_2=5%" in note for note in kit.notes)
+
+
+def test_caledo_s1_hits_every_blocked_enemy() -> None:
+    operator = _operator(
+        "char_4169_caledo",
+        atk=100,
+        block=2,
+        interval=1000.0,
+        range_cols=(0, 1),
+        skills=[
+            SimSkill(
+                skill_id="skchr_caledo_1",
+                name="无公差切割",
+                duration=0,
+                sp_cost=0,
+                init_sp=0,
+                sp_type="INCREASE_WHEN_TAKEN_DAMAGE",
+                runtime_kind="instant",
+                cast_at_s=0.0,
+                bb={"atk_scale": 2.0},
+                active=True,
+            )
+        ],
+    )
+    blocked = [
+        SimEnemy(
+            enemy_id=f"blocked-{index}",
+            hp=10000,
+            atk=0,
+            speed=1,
+            count=1,
+            path=[GridPosition(row=0, col=1), GridPosition(row=0, col=2)],
+        )
+        for index in range(2)
+    ]
+    scenario = SimScenario(
+        scenario_id="caledo-s1-blocked",
+        life=10,
+        max_time_s=0.1,
+        operators=[operator],
+        enemies=blocked,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=1)
+    # Two blocked enemies each take 200% ATK; without hit_all_blocked only one
+    # would be selected by the default single-target attack.
+    assert result.damage_by_type["phys"] == pytest.approx(400.0)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_caledo_kit_uses_v3_1_1_data() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    operator = make_operator(data, "chess_char_1_20_a", GridPosition(row=9, col=5))
+    assert operator.char_id == "char_4169_caledo"
+    assert operator.name == "镜匠"
+    kit = build_kit(operator)
+    assert kit is not None
+    assert kit.char_id == "char_4169_caledo"
+    assert kit.name == "镜匠"
+    assert set(kit.skills) == {"skchr_caledo_2"}
+    assert kit.skills["skchr_caledo_2"].hit_all_blocked
+    assert kit.ignored_talent_keys == ("max_hp", "hp_ratio_1", "hp_ratio_2")
+    assert any("hp_ratio_1=2%" in note and "hp_ratio_2=5%" in note for note in kit.notes)
+    s2 = next(skill for skill in operator.skills if skill.skill_id == "skchr_caledo_2")
+    assert s2.atk_pct == pytest.approx(0.7)
+    assert s2.hp_pct == pytest.approx(0.6)
+
+    for skill in operator.skills:
+        skill.init_sp = skill.sp_cost
+    scenario = SimScenario(
+        scenario_id="caledo-real-smoke",
+        life=10,
+        max_time_s=1.0,
+        operators=[operator],
+        enemies=[
+            SimEnemy(
+                enemy_id="dummy",
+                hp=100000,
+                atk=10,
+                speed=1,
+                count=1,
+                path=[GridPosition(row=9, col=6), GridPosition(row=9, col=5)],
+            )
+        ],
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=1)
+    assert result is not None

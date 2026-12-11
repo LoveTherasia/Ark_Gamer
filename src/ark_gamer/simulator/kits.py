@@ -1135,6 +1135,59 @@ def _rosesa(operator: SimOperator) -> Kit:
     )
 
 
+def _caledo(operator: SimOperator) -> Kit:
+    """镜匠 (char_4169_caledo): S1/S2 strike every enemy she is blocking.
+
+    The talent's ``hp_ratio_1`` / ``hp_ratio_2`` are the 工匠的素养 regeneration
+    during an element burst; a 狂躁 (necrosis) burst uses the second ratio.  The
+    deterministic engine has no burst-conditioned regeneration hook, so the
+    values are read here and recorded in the notes instead of being applied as
+    a permanent regeneration (which would overstate the talent).
+
+    The WP batch also lists ``slow_down_duration`` / ``talent_range_flag``, but
+    those are not fields of this operator: in V3_1_1 they belong to 截云's S2
+    and 诗怀雅's S1.  They are deliberately not read by this kit.
+
+    S1/S2 necrosis conversion, S2's mirror injury cut and the module's
+    blocking element-damage bonus are also not expressible in the current kit
+    model.
+    """
+
+    talent = _talent_bb(operator)
+    ratio1 = _number(talent.get("hp_ratio_1"))
+    ratio2 = _number(talent.get("hp_ratio_2"))
+    skills: dict[str, SkillKit] = {}
+    s1 = _skill(operator, "skchr_caledo_1")
+    if s1 is not None:
+        s1_scale = s1.bb.get("atk_scale")
+        skills["skchr_caledo_1"] = SkillKit(
+            atk_scale=_number(s1_scale) if s1_scale is not None else None,
+            hit_all_blocked=True,
+        )
+    if _skill(operator, "skchr_caledo_2") is not None:
+        skills["skchr_caledo_2"] = SkillKit(hit_all_blocked=True)
+    notes: list[str] = []
+    if ratio1 > 0 or ratio2 > 0:
+        notes.append(
+            "工匠的素养 element-burst regen "
+            f"(hp_ratio_1={ratio1:.0%}, hp_ratio_2={ratio2:.0%}) is not modeled: "
+            "the engine has no burst-conditioned HP regen hook"
+        )
+    notes.append(
+        "S1/S2 necrosis conversion, S2 mirror injury cut and the module's "
+        "blocking element-damage bonus are not modeled"
+    )
+    return Kit(
+        char_id=operator.char_id,
+        name=operator.name,
+        skills=skills,
+        ignored_talent_keys=tuple(
+            key for key in ("max_hp", "hp_ratio_1", "hp_ratio_2") if key in talent
+        ),
+        notes=tuple(notes),
+    )
+
+
 def _notes_kit(
     operator: SimOperator,
     *,
@@ -2329,6 +2382,8 @@ _BUILDERS = {
     "char_4165_ctrail": _ctrail,
     "char_4221_ju": _ju,
     "char_4163_rosesa": _rosesa,
+    # V3_1_1 operator.
+    "char_4169_caledo": _caledo,
     "char_4151_tinman": _tinman,
     "char_4147_mitm": _mitm,
     # Tier 3.
