@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import random
 from itertools import pairwise
 from pathlib import Path
@@ -24,10 +25,12 @@ from ark_gamer.simulator.deterministic import (
 from ark_gamer.simulator.effects import (
     bond_effect,
     enemy_aura_effect,
+    enemy_charge_effect,
     enemy_conditional_stats,
     enemy_death_effects,
     enemy_element_text_tokens,
     enemy_element_tokens,
+    enemy_mode_effect,
     enemy_normal_element,
     enemy_passive_effect,
     enemy_shield_effects,
@@ -2762,3 +2765,135 @@ def test_enemy_mode_does_not_reapply_the_same_form() -> None:
         _record_enemy_mode_hit(state, "phys", 0.0, events)
     assert state.atk == pytest.approx(123.0)
     assert state.mode_forms_applied == {"physical"}
+
+
+def _v311_enemy(key: str) -> tuple[SimEnemy, dict]:
+    """Build a lane enemy from the real V3_1_1 record (stats + talent parsers)."""
+
+    from ark_gamer.data import load_stronghold_data
+
+    raw = load_stronghold_data(LATEST_VERSION_DATA).enemies[key]
+    stats = raw.get("stats") or {}
+    enemy = _enemy(key, name=str(raw.get("name") or key))
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = float(stats.get("atk") or 0)
+    enemy.defense = float(stats.get("def") or 0)
+    enemy.res = float(stats.get("res") or 0)
+    enemy.speed = float(stats.get("moveSpeed") or 0)
+    enemy.attack_interval = float(stats.get("bat") or 1.5)
+    enemy.range_radius = float(stats.get("rangeRadius") or 0)
+    enemy.damage_type = str(stats.get("dmgType") or "phys")
+    enemy.modes = enemy_mode_effect(raw)
+    enemy.charge = enemy_charge_effect(raw)
+    enemy.talents = enemy_talent_effects(raw)
+    return enemy, raw
+
+
+@pytest.mark.skipif(
+    not LATEST_VERSION_DATA.exists(), reason="Stronghold V3_1_1 data is not installed"
+)
+def test_translator_v3_1_1_hit_counters_drive_the_form_switch() -> None:
+    enemy, raw = _v311_enemy("enemy_10081_mpplai")
+    # ``Passive.phy_max_count`` / ``Passive.magic_max_count`` are the two hit
+    # thresholds of 转译基底·α; both come straight from the real record.
+    assert enemy.modes is not None
+    assert (enemy.modes.phys_hits, enemy.modes.magic_hits) == (4, 4)
+    assert enemy.modes.physical is not None
+    assert enemy.modes.arts is not None
+
+    events: set[str] = set()
+    state = _make_enemy_state(enemy, 0.0)
+    for _ in range(3):
+        _record_enemy_mode_hit(state, "phys", 0.0, events)
+    assert state.mode_form == ""
+    assert "enemy:mode:physical" not in events
+    # The 4th physical instance switches to 寻仇者 with the form's flat stats.
+    _record_enemy_mode_hit(state, "phys", 0.0, events)
+    assert state.mode_form == "physical"
+    assert "enemy:mode:physical" in events
+    assert state.atk == pytest.approx(500.0)
+    assert state.max_hp == pytest.approx(4000.0)
+
+    # The arts counter is independent: 4 arts instances select 特战术师.
+    arts_events: set[str] = set()
+    arts_state = _make_enemy_state(enemy, 0.0)
+    for _ in range(4):
+        _record_enemy_mode_hit(arts_state, "arts", 0.0, arts_events)
+    assert arts_state.mode_form == "arts"
+    assert arts_state.atk == pytest.approx(300.0)
+    # The translator's flat form stats are the record's own values.
+    bb = (raw.get("talents") or {}).get("bb") or {}
+    assert bb["Mode_Shushi_Passive.atk"] == pytest.approx(arts_state.atk)
+
+
+@pytest.mark.skipif(
+    not LATEST_VERSION_DATA.exists(), reason="Stronghold V3_1_1 data is not installed"
+)
+def test_eel_v3_1_1_projectile_range_is_the_charge_chain_radius() -> None:
+    enemy, raw = _v311_enemy("enemy_9037_aceel_2")
+    charge = enemy.charge
+    assert charge is not None
+    # Upstream kitEel: Passive.attack@projectile_range is the chain jump radius.
+    assert charge.chain_radius == pytest.approx(1.5)
+    assert charge.chain_targets == 2
+    assert charge.targets_per_stack == 1
+
+    narrowed = copy.deepcopy(raw)
+    narrowed["talents"]["bb"]["Passive.attack@projectile_range"] = 0.5
+    narrowed_charge = enemy_charge_effect(narrowed)
+    assert narrowed_charge is not None
+    assert narrowed_charge.chain_radius == pytest.approx(0.5)
+
+    def chain_events(radius: float) -> tuple[set[str], float]:
+        wide, wide_raw = _v311_enemy("enemy_9037_aceel_2")
+        record = copy.deepcopy(wide_raw)
+        record["talents"]["bb"]["Passive.attack@projectile_range"] = radius
+        wide.charge = enemy_charge_effect(record)
+        tank = _operator()
+        near = _operator_at("near", row=9, col=7)
+        scenario = SimScenario(
+            scenario_id=f"eel-chain-{radius}",
+            life=28,
+            max_time_s=12.0,
+            auto_cast_skills=False,
+            operators=[tank, near],
+            enemies=[wide],
+        )
+        result, snapshot = _run_and_capture(scenario)
+        near_state = _by_id(snapshot["operators"])["near"]
+        return result.applied_effects, near_state.hp
+
+    events, near_hp = chain_events(1.5)
+    assert "enemy:charge-chain" in events
+    assert near_hp < 5000.0
+    # A 0.5-tile radius cannot reach the neighbour one tile away.
+    events, near_hp = chain_events(0.5)
+    assert "enemy:charge-chain" not in events
+    assert near_hp == pytest.approx(5000.0)
+
+
+@pytest.mark.skipif(
+    not LATEST_VERSION_DATA.exists(), reason="Stronghold V3_1_1 data is not installed"
+)
+def test_conditional_enemy_batch_reports_its_coverage_status() -> None:
+    from ark_gamer.simulator.effect_coverage import effect_coverage
+
+    rows = {row["key"]: row["status"] for row in effect_coverage(LATEST_VERSION_DATA)["keys"]}
+    # Executed by ``enemy_mode_effect`` / ``enemy_charge_effect``.
+    for key in (
+        "Passive.phy_max_count",
+        "Passive.magic_max_count",
+        "Passive.attack@projectile_range",
+    ):
+        assert rows[key] == "supported", key
+    # 清算时刻 / 血债账款 / taunt are not modelled: never claim support.
+    for key in (
+        "Passive.atk",
+        "Passive.attack@atk_scale",
+        "Passive.attack_speed",
+        "Passive.def",
+        "Passive.max_stack_cnt",
+        "Passive.sp",
+        "traitAbility.taunt_level",
+    ):
+        assert rows[key] in {"partial", "unsupported"}, key

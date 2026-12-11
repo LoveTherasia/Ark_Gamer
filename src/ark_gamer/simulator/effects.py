@@ -835,6 +835,27 @@ def enemy_conditional_stats(enemy_raw: dict[str, Any]) -> dict[str, float | int]
     * ``enhance.*`` death-stack form (沸血骑士团精锐): ATK%/ASPD per enemy
       death, capped by ``enhance.max_stack_cnt``.  The ``rebirth`` form of the
       same namespace is handled by ``enemy_enhance_effect``.
+
+    Families inspected in upstream 0.4.2 and deliberately left unwired here
+    (their blackboard values must not leak into the flat stat path):
+
+    * ``Passive.atk`` / ``.def`` / ``.attack_speed`` / ``.max_stack_cnt``
+      (家族灭迹人 / 家族暗影灭迹人): 0.4.2 ``content/enemies/invisible.js``
+      gives both records plain ``kitStealth`` and marks the 清算时刻 mode as
+      ``n/a``.  The extra stats only exist inside that unmodelled stage state;
+      applying +15 % ATK/DEF and +50 ASPD (5 stacks) for a whole battle would
+      overstate a record whose mode can never start.
+    * ``Passive.sp`` (扎罗): 0.4.2 ``content/enemies/leaders.js``
+      ``kitWolfLord`` explicitly leaves 血债账款 / 【狂暴怒嗥】 unmodelled; the
+      value is the 1 SP/s regen of that unmodelled resource, while the lane
+      runtime charges enemy skills per attack.
+    * ``Passive.attack@atk_scale`` (假想敌：鳍): 0.4.2 ``kitEel`` never reads
+      it — the unblocked empowered hit is ``ShieldGen.damage_scale`` (1.5) —
+      and every shipped value is the neutral 1.0.
+    * ``traitAbility.taunt_level`` (深池伙友卫队): the record's enemy taunt is
+      the static ``stats.tauntLevel`` (1), which 0.4.2 ``kitHolyGuard`` uses
+      "taunt from data"; the talent field is 0 everywhere and the lane
+      runtime has no enemy-taunt target priority.
     """
 
     talents = enemy_raw.get("talents") or {}
@@ -978,7 +999,11 @@ def enemy_mode_effect(enemy_raw: dict[str, Any]) -> SimEnemyModeSet | None:
 
     Physical hits / arts hits / being blocked each select a ``Mode_*_Passive``
     stat block; ``Passive.phy_max_count`` / ``Passive.magic_max_count`` are the
-    hit thresholds.  ``Mode_*_Passive.mass_level`` is the form's 重量等级 delta
+    hit thresholds.  Upstream 0.4.2 ``kitTranslator`` (``content/enemies``
+    ``leaders.js``) defaults both counters to 4 when the record omits them
+    ("受到4次物理攻击后、受到4次法术攻击后") and locks the first form it picks
+    ("仅可变化一次"); the shipped ``enemy_10081_mpplai`` record spells both as
+    4.  ``Mode_*_Passive.mass_level`` is the form's 重量等级 delta
     upstream (``massFlat``); the engine's displacement weight is read once from
     the static record, so the key is intentionally not read here (coverage
     unsupported).  ``Mode_Fuchou_Anger.atk`` is not a form block: it is the
@@ -1519,12 +1544,21 @@ def enemy_normal_target_caps(enemy_raw: dict[str, Any]) -> tuple[int, int]:
 
 
 def enemy_charge_effect(enemy_raw: dict[str, Any]) -> SimEnemyCharge | None:
-    """Parse the ``Charge`` per-attack stack and chained projectile jumps."""
+    """Parse the ``Charge`` per-attack stack and chained projectile jumps.
+
+    ``Passive.attack@projectile_range`` is the jump radius of the chained
+    projectile, not a normal-attack range: upstream 0.4.2 ``kitEel``
+    (``content/regulation-bosses.js``) reads it as
+    ``tv(ab, 'Passive.attack@projectile_range', 1.5)`` when a charge stack
+    triggers the chain and otherwise falls back to 1.5 tiles.  The data value
+    is in tiles, matching the grid distance the runtime compares against.
+    """
 
     bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
     max_stacks = max(0, int(bb.get("Charge.max_stack_cnt") or 0))
     if max_stacks <= 0:
         return None
+    chain_radius = _ci_value(bb, "Passive.attack@projectile_range")
     return SimEnemyCharge(
         max_stacks=max_stacks,
         atk_per_stack=float(bb.get("Charge.atk") or 0.0),
@@ -1541,6 +1575,8 @@ def enemy_charge_effect(enemy_raw: dict[str, Any]) -> SimEnemyCharge | None:
                 or 0
             ),
         ),
+        # Keep the upstream default when the record omits the talent key.
+        chain_radius=max(0.0, chain_radius if chain_radius is not None else 1.5),
     )
 
 
