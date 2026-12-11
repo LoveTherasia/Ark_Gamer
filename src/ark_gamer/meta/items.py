@@ -10,6 +10,68 @@ from ..simulator.enemy_generator import Rng
 from .inventory import Inventory, Piece
 from .pool import SharedPool, base_chess_id
 
+#: Blackboard keys that cap how many layers a stacking effect reaches.
+#:
+#: 0.4.2 applies the equipment caps in battle
+#: (``server/sim/content/items/battle.js``) and the garrison cap in the
+#: prep-end handler (``server/sim/content/garrisons/meta.js``).  This meta
+#: layer owns the cap arithmetic; the battle engine still applies the
+#: equipment layers itself, so both keys stay partial until that path reads
+#: them:
+#:
+#: * ``atk_speed_layer_max`` — 灵巧涡轮手套 (``chess_item_2_10``): after a
+#:   deployment, one ``attack_speed`` layer per second, at most ``20`` layers.
+#:   Taking damage (not 流失) clears the layers and a new deployment restarts
+#:   from zero, so the cap is 20 × +2 ASPD (+3 for the golden glove).
+#: * ``max_layer`` — 佣兵名牌 (``chess_item_5_08``): ``atk``/``hp`` scale with
+#:   the player's active bonds, at most ``8`` bonds counted, so the cap is
+#:   8 × +6% (+12% golden).  Garrisons ``garrison_91``/``garrison_236`` reuse
+#:   the key to cap the bond layers a round's refreshes add: 8/16 layers for
+#:   叙拉古 and 4/8 for 奇迹.
+#:
+#: ``layer_max`` (乌萨斯呼吸器's per-deployment cell stacks) is already read
+#: by the combat engine, so it is not part of this meta-side pair.
+LAYER_CAP_KEYS = ("atk_speed_layer_max", "max_layer")
+
+
+def layer_caps(raw: dict[str, Any]) -> dict[str, int]:
+    """Return the layer caps one item or garrison record declares.
+
+    Item records keep the cap inside ``buffs[*].bb`` (mirrored in ``params``);
+    garrison records keep it in the top-level ``bb``.  Both shapes are read so
+    the same helper answers how high an effect may stack.  Only positive
+    numbers are recorded and floats are floored, like the 0.4.2 guards.
+    """
+
+    blackboards: list[Any] = [raw.get("bb"), raw.get("params")]
+    for buff in raw.get("buffs") or []:
+        if isinstance(buff, dict):
+            blackboards.append(buff.get("bb"))
+    caps: dict[str, int] = {}
+    for bb in blackboards:
+        if not isinstance(bb, dict):
+            continue
+        for key in LAYER_CAP_KEYS:
+            value = bb.get(key)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                continue
+            cap = int(value)
+            if cap > 0:
+                caps[key] = max(caps.get(key, 0), cap)
+    return caps
+
+
+def capped_layers(layers: int, cap: int | None) -> int:
+    """Clamp an accumulated layer count to ``cap``.
+
+    ``None`` (or a non-positive cap) means the effect is uncapped.
+    """
+
+    count = max(0, int(layers))
+    if cap is None or cap <= 0:
+        return count
+    return min(count, cap)
+
 
 class EquipmentSystem:
     def __init__(self, data: StrongholdData) -> None:
@@ -361,6 +423,17 @@ class EquipmentSystem:
                 start = int(bb.get("value") or 0)
                 values[item.uid] = values.get(item.uid, start) + delta
         return values
+
+    def layer_caps(self, item_id: str) -> dict[str, int]:
+        """Layer caps declared by item ``item_id`` (empty when uncapped)."""
+
+        raw = self.data.items.get(item_id) or {}
+        return layer_caps(raw)
+
+    def stack_layers(self, item_id: str, key: str, layers: int) -> int:
+        """Clamp ``layers`` of ``key`` to the cap item ``item_id`` declares."""
+
+        return capped_layers(layers, self.layer_caps(item_id).get(key))
 
     def prep_end_layers(self, player: Any, inventory: Inventory) -> list[tuple[str, int]]:
         """Equipped ``prep_end_act_bond`` items add layers to the carrier's active bonds."""

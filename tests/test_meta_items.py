@@ -8,6 +8,7 @@ import pytest
 from ark_gamer.data import load_stronghold_data
 from ark_gamer.data.item_keys import SUPPORTED_ITEM_BUFF_KEYS
 from ark_gamer.meta.economy import ShopSlot
+from ark_gamer.meta.items import EquipmentSystem, capped_layers, layer_caps
 from ark_gamer.meta.match import MatchPhase, MatchPlayer, MatchSimulator
 
 ACT3_DATA = (
@@ -18,6 +19,7 @@ ACT3_DATA = (
     / "versions"
     / "act3autochess-v3_1"
 )
+ACT3_DATA_V3_1_1 = ACT3_DATA.parent / "act3autochess-v3_1_1"
 
 CHESS = {
     "c1": {"tier": 1, "bonds": ["alpha"], "visible": True},
@@ -392,3 +394,87 @@ def test_act3_special_shop_items_match_executed_keys() -> None:
     tier_gift = data.items["chess_item_5_02_e_a"]["buffs"][0]
     assert tier_gift["key"] == "equip_tier_recr_gift"
     assert tier_gift["bb"] == {"refresh_cnt": 2, "choice_cnt": 1}
+
+
+@pytest.mark.skipif(not ACT3_DATA_V3_1_1.exists(), reason="Stronghold data is not installed")
+def test_equipment_layer_caps_read_v3_1_1_items() -> None:
+    data = load_stronghold_data(ACT3_DATA_V3_1_1)
+    equipment = EquipmentSystem(data)
+
+    # 灵巧涡轮手套: 部署后每秒 +2/+3 攻速，最多 20 层，受击清空。
+    assert equipment.layer_caps("chess_item_2_10_e_a") == {"atk_speed_layer_max": 20}
+    assert equipment.layer_caps("chess_item_2_10_e_b") == {"atk_speed_layer_max": 20}
+    # 佣兵名牌: 每个激活盟约 +6%/+12% 攻防，最多计 8 个盟约。
+    assert equipment.layer_caps("chess_item_5_08_e_a") == {"max_layer": 8}
+    assert equipment.layer_caps("chess_item_5_08_e_b") == {"max_layer": 8}
+    # 不叠层的普通装备不声明层数上限。
+    assert equipment.layer_caps("chess_item_1_01_e_a") == {}
+
+
+@pytest.mark.skipif(not ACT3_DATA_V3_1_1.exists(), reason="Stronghold data is not installed")
+def test_equipment_layer_caps_clamp_real_v3_1_1_stacks() -> None:
+    data = load_stronghold_data(ACT3_DATA_V3_1_1)
+    equipment = EquipmentSystem(data)
+
+    glove = data.items["chess_item_2_10_e_a"]["buffs"][0]["bb"]
+    assert glove["attack_speed"] == 2
+    assert [
+        equipment.stack_layers("chess_item_2_10_e_a", "atk_speed_layer_max", layers)
+        for layers in (0, 1, 19, 20, 21, 60)
+    ] == [0, 1, 19, 20, 20, 20]
+    # 20 层封顶后攻速加成为 +40；金色每层 +3，封顶 +60。
+    assert equipment.stack_layers("chess_item_2_10_e_a", "atk_speed_layer_max", 60) * 2 == 40
+    golden_glove = data.items["chess_item_2_10_e_b"]["buffs"][0]["bb"]
+    assert golden_glove["attack_speed"] == 3
+    assert equipment.stack_layers("chess_item_2_10_e_b", "atk_speed_layer_max", 60) * 3 == 60
+
+    tag = data.items["chess_item_5_08_e_a"]["buffs"][0]["bb"]
+    assert (tag["atk"], tag["hp"]) == (0.06, 0.06)
+    layers = equipment.stack_layers("chess_item_5_08_e_a", "max_layer", 12)
+    assert layers == 8
+    # 12 种激活盟约只按 8 层结算：+48% 攻击力/生命上限。
+    assert tag["atk"] * layers == pytest.approx(0.48)
+    golden_tag = data.items["chess_item_5_08_e_b"]["buffs"][0]["bb"]
+    assert (golden_tag["atk"], golden_tag["hp"]) == (0.12, 0.12)
+    assert golden_tag["atk"] * equipment.stack_layers(
+        "chess_item_5_08_e_b", "max_layer", 12
+    ) == pytest.approx(0.96)
+
+
+@pytest.mark.skipif(not ACT3_DATA_V3_1_1.exists(), reason="Stronghold data is not installed")
+def test_max_layer_caps_garrison_refresh_layers() -> None:
+    data = load_stronghold_data(ACT3_DATA_V3_1_1)
+    # 休整期结束时: 本回合每次刷新 +multiplier 层，每回合至多 max_layer 层。
+    expected = {
+        "garrison_91_a": (2, 8),
+        "garrison_91_b": (4, 16),
+        "garrison_236_a": (1, 4),
+        "garrison_236_b": (2, 8),
+    }
+    for garrison_id, (multiplier, cap) in expected.items():
+        raw = data.garrisons[garrison_id]
+        assert raw["bb"]["multiplier"] == multiplier
+        assert layer_caps(raw) == {"max_layer": cap}
+        # 本回合刷新 5 次：5 × multiplier 层，封顶到 max_layer。
+        assert capped_layers(5 * multiplier, layer_caps(raw)["max_layer"]) == min(
+            5 * multiplier, cap
+        )
+
+
+@pytest.mark.skipif(not ACT3_DATA_V3_1_1.exists(), reason="Stronghold data is not installed")
+def test_layer_cap_items_equip_as_passive_equipment() -> None:
+    match = MatchSimulator(
+        load_stronghold_data(ACT3_DATA_V3_1_1),
+        seed=13,
+        players=[MatchPlayer("p1")],
+    )
+    player = match.player("p1")
+    operator = match.recruit_operator("p1", "chess_char_1_01_a")
+    assert operator is not None
+
+    glove = _give(match, "chess_item_2_10_e_a")
+    result = match.equip_item("p1", glove.uid, operator)
+    assert result["ok"] and not result["consumed"]
+    piece = match._inventory(player).find(operator)
+    assert piece is not None and "chess_item_2_10_e_a" in piece.items
+    assert match.items.layer_caps("chess_item_2_10_e_a") == {"atk_speed_layer_max": 20}
