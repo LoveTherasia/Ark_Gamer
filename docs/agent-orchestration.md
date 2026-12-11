@@ -157,5 +157,25 @@ unsupported 350 / 661
 pytest 656 passed
 ```
 
-下一批建议先做 WP01（5 keys）、WP02（10）、WP05（10），再按批次推进
-WP13 / WP14 大包。
+### 第三批：WP01 / WP10 / WP13 / WP09 运行时 / WP02
+
+| WP | 子提交 | 合并 | 结果 |
+|---|---|---|---|
+| WP01 Boss 形态 | `6365536` | `5ffb9f6` | 1 partial + 3 unsupported + 1 partial |
+| WP10 地形/弹道 | `ce61a85` | `ca345ed` | 7 项实现/部分实现 |
+| WP13 kit b01 | `3fdb165` | `da75f1a` | 10 个 kit key 按 key 分别处理 |
+| WP09 运行时 | `923549e` | `4a68af9` | `mingold/maxgold` 升为 supported |
+| WP02 条件敌人属性 | `e2b576e` | `6d48f28` | 3 个 key 升为 supported |
+| WP13 kit b02 | `d7b3f0c` | `5811566` | 10 个 `atk_scale` 变体 |
+
+合并后：
+
+```text
+supported 561 / 3158
+partial   375 / 1645
+unsupported 347 / 658
+pytest 685 passed
+```
+
+下一批建议：WP03（19）、WP05（10）、WP12（22）、WP14（249），
+并继续 WP13 的 b03+ 批次。

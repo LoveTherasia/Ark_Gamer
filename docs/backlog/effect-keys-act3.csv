@@ -259,9 +259,6 @@ unsupported,Mode_Fuchou_Passive.mass_level,1,enemy.talent
 unsupported,Mode_Shushi_Passive.mass_level,1,enemy.talent
 unsupported,Mode_Youling_Passive.mass_level,1,enemy.talent
 unsupported,MoveSpeedUp.speed_up_duration,1,enemy.talent
-unsupported,Passive.attack@projectile_range,1,enemy.talent
-unsupported,Passive.magic_max_count,1,enemy.talent
-unsupported,Passive.phy_max_count,1,enemy.talent
 unsupported,Passive2.invincible_time,1,enemy.talent
 unsupported,ProtectionTime.protection_duration,1,enemy.talent
 unsupported,ReturnToDust.life_value,1,enemy.talent

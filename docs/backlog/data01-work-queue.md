@@ -4,7 +4,7 @@
 
 - 数据版本：`act3autochess@V3_1_1`
 - 生成日期：2026-12-11
-- 待实现：725 keys / 2306 entries (partial 375，unsupported 350)
+- 待实现：722 keys / 2303 entries (partial 375，unsupported 347)
 - 工作包：15 个，批次 80 个，每批最多 10 keys
 
 ## 工作包
@@ -12,7 +12,7 @@
 | 工作包 | 标题 | keys | entries | partial | unsupported | 批次 | 锁定文件 |
 |---|---|---:|---:|---:|---:|---:|---|
 | `WP01_boss_phase_machines` | Boss 阶段/形态状态机 | 5 | 5 | 2 | 3 | 1 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_enemy_state_machines.py` |
-| `WP02_conditional_enemy_stats` | 条件敌人属性 | 10 | 16 | 5 | 5 | 1 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_enemy_special_skills.py` |
+| `WP02_conditional_enemy_stats` | 条件敌人属性 | 7 | 13 | 5 | 2 | 1 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_enemy_special_skills.py` |
 | `WP03_summon_death_branch` | 召唤/死亡分支 | 19 | 26 | 11 | 8 | 2 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_enemy_special_skills.py`<br>`tests/test_tokens.py` |
 | `WP04_death_explosion_zone` | 死亡爆炸/持续区域 | 1 | 2 | 1 | 0 | 1 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_effects_engine.py`<br>`tests/test_enemy_special_skills.py` |
 | `WP05_aura_element` | 光环/元素 | 10 | 63 | 6 | 4 | 1 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_effects_engine.py` |
@@ -32,7 +32,7 @@
 | 批次 | WP | keys | entries | 示例 |
 |---|---|---:|---:|---|
 | `WP01_boss_phase_machines-b01` | `WP01_boss_phase_machines` | 5 | 5 | `Mode_Fuchou_Anger.atk`, `Mode_Fuchou_Passive.mass_level`, `Mode_Shushi_Passive.mass_level` |
-| `WP02_conditional_enemy_stats-b01` | `WP02_conditional_enemy_stats` | 10 | 16 | `Passive.atk`, `Passive.attack@atk_scale`, `Passive.attack@projectile_range` |
+| `WP02_conditional_enemy_stats-b01` | `WP02_conditional_enemy_stats` | 7 | 13 | `Passive.atk`, `Passive.attack@atk_scale`, `Passive.attack_speed` |
 | `WP03_summon_death_branch-b01` | `WP03_summon_death_branch` | 10 | 13 | `Attack.attack@chain.atk_scale`, `Attack.attack@chain.max_target`, `Attack.attack@freeze` |
 | `WP03_summon_death_branch-b02` | `WP03_summon_death_branch` | 9 | 13 | `Summon.cnt`, `Summon.duration`, `offset_bound` |
 | `WP04_death_explosion_zone-b01` | `WP04_death_explosion_zone` | 1 | 2 | `DeadBoom.interval` |

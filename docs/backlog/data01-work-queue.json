@@ -4,10 +4,10 @@
   "generated_at": "2026-12-11",
   "source": "data/processed/effect-coverage-act3.json",
   "summary": {
-    "keys": 725,
-    "entries": 2306,
+    "keys": 722,
+    "entries": 2303,
     "partial": 375,
-    "unsupported": 350,
+    "unsupported": 347,
     "work_packages": 15,
     "batches": 80,
     "batch_size": 10
@@ -69,14 +69,14 @@
     {
       "id": "WP02_conditional_enemy_stats",
       "title": "条件敌人属性",
-      "keys": 10,
-      "entries": 16,
+      "keys": 7,
+      "entries": 13,
       "status": {
         "partial": 5,
-        "unsupported": 5
+        "unsupported": 2
       },
       "sources": {
-        "enemy.talent": 10
+        "enemy.talent": 7
       },
       "owner_paths": [
         "src/ark_gamer/simulator/effects.py"
@@ -92,27 +92,21 @@
           "keys": [
             "Passive.atk",
             "Passive.attack@atk_scale",
-            "Passive.attack@projectile_range",
             "Passive.attack_speed",
             "Passive.def",
-            "Passive.magic_max_count",
             "Passive.max_stack_cnt",
-            "Passive.phy_max_count",
             "Passive.sp",
             "traitAbility.taunt_level"
           ],
-          "entries": 16
+          "entries": 13
         }
       ],
       "key_list": [
         "Passive.atk",
         "Passive.attack@atk_scale",
-        "Passive.attack@projectile_range",
         "Passive.attack_speed",
         "Passive.def",
-        "Passive.magic_max_count",
         "Passive.max_stack_cnt",
-        "Passive.phy_max_count",
         "Passive.sp",
         "traitAbility.taunt_level"
       ]
