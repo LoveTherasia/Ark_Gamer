@@ -663,16 +663,16 @@
     {
       "id": "WP13_operator_kits",
       "title": "干员专属 kit",
-      "keys": 356,
-      "entries": 1573,
+      "keys": 358,
+      "entries": 1577,
       "status": {
-        "unsupported": 183,
+        "unsupported": 185,
         "partial": 173
       },
       "sources": {
         "band": 5,
         "chess.talent": 115,
-        "chess.skill": 254,
+        "chess.skill": 256,
         "bond": 8,
         "chess.trait": 25,
         "enemy.skill": 17,
@@ -1087,6 +1087,7 @@
             "skill@sluggish",
             "skill_duration",
             "skill_index",
+            "slow_down_duration",
             "sluggish",
             "sp",
             "sp_max",
@@ -1097,14 +1098,14 @@
             "splash_atk_scale_bonus",
             "stack_cnt_check",
             "stack_duration",
-            "status_resistance[limit]",
-            "super_scale"
+            "status_resistance[limit]"
           ],
           "entries": 99
         },
         {
           "id": "WP13_operator_kits-b17",
           "keys": [
+            "super_scale",
             "surtr_t_2[withdraw].interval",
             "svash2_s_1[deck].cost",
             "svash2_s_1[deck].shield",
@@ -1121,16 +1122,17 @@
             "talent_cool_down",
             "talent_duration",
             "talent_magic_scale",
+            "talent_range_flag",
             "talent_scale",
-            "talent_scale_multiplier",
-            "thorns_s_3[b].duration",
-            "times_2"
+            "talent_scale_multiplier"
           ],
           "entries": 62
         },
         {
           "id": "WP13_operator_kits-b18",
           "keys": [
+            "thorns_s_3[b].duration",
+            "times_2",
             "token_cost_modify",
             "trait_scale",
             "trait_up",
@@ -1148,7 +1150,7 @@
             "wave_speed",
             "weak[limit]"
           ],
-          "entries": 95
+          "entries": 99
         }
       ],
       "key_list": [
@@ -1460,6 +1462,7 @@
         "skill@sluggish",
         "skill_duration",
         "skill_index",
+        "slow_down_duration",
         "sluggish",
         "sp",
         "sp_max",
@@ -1488,6 +1491,7 @@
         "talent_cool_down",
         "talent_duration",
         "talent_magic_scale",
+        "talent_range_flag",
         "talent_scale",
         "talent_scale_multiplier",
         "thorns_s_3[b].duration",
@@ -2118,14 +2122,13 @@
     {
       "id": "WP15_caledo_kit",
       "title": "镜匠 (char_4169_caledo) 专属 kit",
-      "keys": 4,
-      "entries": 8,
+      "keys": 2,
+      "entries": 4,
       "status": {
-        "unsupported": 4
+        "unsupported": 2
       },
       "sources": {
-        "chess.talent": 2,
-        "chess.skill": 2
+        "chess.talent": 2
       },
       "owner_paths": [
         "src/ark_gamer/simulator/kits.py"
@@ -2139,18 +2142,14 @@
           "id": "WP15_caledo_kit-b01",
           "keys": [
             "hp_ratio_1",
-            "hp_ratio_2",
-            "slow_down_duration",
-            "talent_range_flag"
+            "hp_ratio_2"
           ],
-          "entries": 8
+          "entries": 4
         }
       ],
       "key_list": [
         "hp_ratio_1",
-        "hp_ratio_2",
-        "slow_down_duration",
-        "talent_range_flag"
+        "hp_ratio_2"
       ]
     }
   ]

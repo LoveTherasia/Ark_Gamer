@@ -24,7 +24,7 @@ DEFAULT_MARKDOWN = ROOT / "docs" / "backlog" / "data01-work-queue.md"
 BATCH_SIZE = 20
 
 # Keys owned by the new V3_1_1 operator (镜匠 / char_4169_caledo).
-_CALEDO_KEYS = {"hp_ratio_1", "hp_ratio_2", "slow_down_duration", "talent_range_flag"}
+_CALEDO_KEYS = {"hp_ratio_1", "hp_ratio_2"}
 
 WP_DEFS: dict[str, dict[str, Any]] = {
     "WP01_boss_phase_machines": {

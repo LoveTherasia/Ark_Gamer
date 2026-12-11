@@ -23,9 +23,9 @@
 | `WP10_terrain_devices` | 地形/装置/弹道 | 19 | 95 | 9 | 10 | 1 | `src/ark_gamer/simulator/battle_grid.py`<br>`src/ark_gamer/simulator/deterministic.py`<br>`tests/test_battle_grid.py` |
 | `WP11_animation_display` | 动画/表现型长尾 | 21 | 34 | 5 | 16 | 2 | `src/ark_gamer/simulator/effect_coverage.py` |
 | `WP12_enemy_ai_long_tail` | 敌人 AI 长尾 | 22 | 26 | 7 | 15 | 2 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_enemy_state_machines.py` |
-| `WP13_operator_kits` | 干员专属 kit | 356 | 1573 | 173 | 183 | 18 | `src/ark_gamer/simulator/kits.py`<br>`tests/test_operator_kits.py` |
+| `WP13_operator_kits` | 干员专属 kit | 358 | 1577 | 173 | 185 | 18 | `src/ark_gamer/simulator/kits.py`<br>`tests/test_operator_kits.py` |
 | `WP14_generic_long_tail` | 通用长尾 | 249 | 413 | 145 | 104 | 13 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_effects_engine.py` |
-| `WP15_caledo_kit` | 镜匠 (char_4169_caledo) 专属 kit | 4 | 8 | 0 | 4 | 1 | `src/ark_gamer/simulator/kits.py`<br>`tests/test_operator_kits.py` |
+| `WP15_caledo_kit` | 镜匠 (char_4169_caledo) 专属 kit | 2 | 4 | 0 | 2 | 1 | `src/ark_gamer/simulator/kits.py`<br>`tests/test_operator_kits.py` |
 
 ## 批次
 
@@ -61,8 +61,8 @@
 | `WP13_operator_kits-b14` | `WP13_operator_kits` | 20 | 49 | `mitm_s_2[to_token].hp`, `mlyss_s_1[cost].cost`, `mlyss_s_1[cost].interval` |
 | `WP13_operator_kits-b15` | `WP13_operator_kits` | 20 | 166 | `peak_performance.hp_ratio`, `per_active`, `per_kill_reduce` |
 | `WP13_operator_kits-b16` | `WP13_operator_kits` | 20 | 99 | `shield_atk_scale`, `shield_cnt`, `shield_scale` |
-| `WP13_operator_kits-b17` | `WP13_operator_kits` | 20 | 62 | `surtr_t_2[withdraw].interval`, `svash2_s_1[deck].cost`, `svash2_s_1[deck].shield` |
-| `WP13_operator_kits-b18` | `WP13_operator_kits` | 16 | 95 | `token_cost_modify`, `trait_scale`, `trait_up` |
+| `WP13_operator_kits-b17` | `WP13_operator_kits` | 20 | 62 | `super_scale`, `surtr_t_2[withdraw].interval`, `svash2_s_1[deck].cost` |
+| `WP13_operator_kits-b18` | `WP13_operator_kits` | 18 | 99 | `thorns_s_3[b].duration`, `times_2`, `token_cost_modify` |
 | `WP14_generic_long_tail-b01` | `WP14_generic_long_tail` | 20 | 40 | `0.cnt`, `0.hp_ratio`, `0.interval` |
 | `WP14_generic_long_tail-b02` | `WP14_generic_long_tail` | 20 | 25 | `1.scale_attribute`, `1.shield_ratio`, `2.hit_times_to_switch` |
 | `WP14_generic_long_tail-b03` | `WP14_generic_long_tail` | 20 | 23 | `BmbcarBuff.range_radius`, `Bundling.duration`, `Bundling.hp_ratio` |
@@ -76,7 +76,7 @@
 | `WP14_generic_long_tail-b11` | `WP14_generic_long_tail` | 20 | 37 | `magic_res_max_min`, `magic_res_max_per_stack`, `magic_resist_penetrate` |
 | `WP14_generic_long_tail-b12` | `WP14_generic_long_tail` | 20 | 29 | `pow.add_max_atk`, `pow.time`, `prob_base` |
 | `WP14_generic_long_tail-b13` | `WP14_generic_long_tail` | 9 | 13 | `time_per_stack`, `unbalanced_bleed.interval`, `undeadable_duration` |
-| `WP15_caledo_kit-b01` | `WP15_caledo_kit` | 4 | 8 | `hp_ratio_1`, `hp_ratio_2`, `slow_down_duration` |
+| `WP15_caledo_kit-b01` | `WP15_caledo_kit` | 2 | 4 | `hp_ratio_1`, `hp_ratio_2` |
 
 ## 协议
 

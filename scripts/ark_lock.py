@@ -10,13 +10,35 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCK_DIR = ROOT / ".git" / "ark-locks"
+
+
+def _git_common_dir() -> Path:
+    """The shared .git directory, also when ROOT is a linked worktree."""
+
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--git-common-dir"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ROOT / ".git"
+    if result.returncode == 0 and result.stdout.strip():
+        value = Path(result.stdout.strip())
+        return value if value.is_absolute() else (ROOT / value).resolve()
+    return ROOT / ".git"
+
+
+LOCK_DIR = _git_common_dir() / "ark-locks"
 GUARD = LOCK_DIR / ".registry"
 DEFAULT_TTL = 1800
 
