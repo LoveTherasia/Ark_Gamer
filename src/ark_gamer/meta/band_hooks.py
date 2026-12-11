@@ -23,10 +23,19 @@ WP09 audit notes for keys that intentionally stay partial/unsupported:
   ``aceffect_band_107..110`` unlock chain (``availCount`` 1..4), which is
   already handled by :class:`ark_gamer.meta.bands.BandCommandSystem`.
 - ``round`` / ``coin``: every prep/economy buff reads them (``income``,
-  ``round_start_grants``, ``prep_start_grants``); the remaining partial
-  occurrences belong to enemy-replacement / enemy position-effect kits
-  (``round_start_all_player_change_enemy_2``, ``skill_add_pos_effect_enemy``)
-  that need battle-side support.
+  ``round_start_grants``, ``prep_start_grants``, ``refresh_coin``).  ``coin`` is
+  always a funds amount, never equipment gold.  ``round`` is either the exact
+  trigger round (``give_coin_in_round``: 老鲤 pays 15 in round 3,
+  ``preparation_start_gain_chess_from_round``) or the every-N period
+  (``n_round_refresh_cnt_gain_coin``, ``preparation_start_gain_chess_every_n_round``).
+  The remaining partial occurrences belong to enemy-replacement / enemy
+  position-effect kits (``round_start_all_player_change_enemy_2``,
+  ``skill_add_pos_effect_enemy``) that need battle-side support.
+- ``mingold`` / ``maxgold``: only 小贾斯汀's command row
+  ``skill_gain_gold_cd_by_gold`` (``aceffect_band_80``, 私募基金): the funds
+  interval ``[mingold, maxgold]`` of the random payout, whose cooldown equals
+  the rolled funds.  :meth:`BandHooks.command_gold` consumes the pair; it is
+  not equipment gold.
 - ``skill_target_chess`` / ``minweight`` / ``maxweight``: active-skill target
   selectors and enemy-replacement weight bounds, not prep/economy numbers.
 """
@@ -83,6 +92,14 @@ class BandIncome:
 class BandLayerGrant:
     bond_id: str
     layers: int
+
+
+@dataclass(frozen=True)
+class BandCommandGold:
+    """小贾斯汀's 私募基金 payout: the rolled funds and their cooldown."""
+
+    gold: int
+    cooldown: int
 
 
 class BandHooks:
@@ -346,6 +363,36 @@ class BandHooks:
                 continue
             return bond, max(1, _int(bb.get("count"), 1))
         return None
+
+    # ------------------------------------------------------------------ commands
+    def command_gold_range(self) -> tuple[int, int] | None:
+        """``(mingold, maxgold)`` of ``skill_gain_gold_cd_by_gold``, or ``None``.
+
+        小贾斯汀's 私募基金 (``aceffect_band_80``) rolls its payout from this
+        funds interval; the pair is not equipment gold.  A negative or reversed
+        blackboard is normalised so the roll always stays inside the range.
+        """
+
+        for bb in self._buffs("skill_gain_gold_cd_by_gold"):
+            low = max(0, _int(bb.get("mingold"), 0))
+            high = max(low, _int(bb.get("maxgold"), low))
+            return low, high
+        return None
+
+    def command_gold(self, rng: Rng) -> BandCommandGold | None:
+        """Roll the command payout; its cooldown equals the rolled funds.
+
+        Official ``aceffect_band_80``: 「点击使用：随机获得1-6资金（冷却回合数
+        等同于获得资金）」.  The cooldown therefore follows the result, not a
+        fixed ``maxgold`` bound.  Bands without the row return ``None``.
+        """
+
+        bounds = self.command_gold_range()
+        if bounds is None:
+            return None
+        low, high = bounds
+        gold = low + rng.int(high - low + 1)
+        return BandCommandGold(gold=gold, cooldown=gold)
 
     # ------------------------------------------------------------------ layers
     def round_start_layers(
