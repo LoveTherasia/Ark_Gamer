@@ -1904,9 +1904,24 @@ def _tier5_agoat2(operator: SimOperator) -> Kit:
 
 
 def _tier5_headb2(operator: SimOperator) -> Kit:
+    """怒潮凛冬: S3's ``atk_base`` is its ATK bonus; the hammers stay approximate."""
+
+    skills: dict[str, SkillKit] = {}
+    s3 = _skill(operator, "skchr_headb2_3")
+    if s3 is not None:
+        atk_base = _number(s3.bb.get("atk_base"))
+        if atk_base > 0:
+            # The S3 blackboard carries the ATK bonus as ``atk_base`` instead of
+            # the generic ``atk`` key; SkillKit.atk_pct is additive to the
+            # generic parse, which is empty for this skill.
+            skills["skchr_headb2_3"] = SkillKit(atk_pct=atk_base)
     return _notes_kit(
         operator,
-        notes=("high-ground splash, delayed hammers and the all-field skill aura are not modeled",),
+        skills=skills,
+        notes=(
+            "S3's five hammers, its per-hammer ATK step (atk_step) and the "
+            "all-field skill aura are not modeled",
+        ),
     )
 
 
@@ -2040,13 +2055,15 @@ def _tier5_siege2(operator: SimOperator) -> Kit:
 
 
 def _tier5_rosmon(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=(
-            "DEF ignore, splash profile changes and the caster link are not "
-            "modeled; tactical tokens are data-driven",
-        ),
-    )
+    s2 = _skill(operator, "skchr_rosmon_2")
+    add_times = _number(s2.bb.get("add_times")) if s2 is not None else 0.0
+    notes = ["DEF ignore, splash profile changes and the caster link are not modeled"]
+    if add_times > 0:
+        notes.append(
+            f"S2's add_times +{add_times:g} extra aftershocks have no engine shock counter"
+        )
+    notes.append("tactical tokens are data-driven")
+    return _notes_kit(operator, notes=tuple(notes))
 
 
 def _tier5_etlchi(operator: SimOperator) -> Kit:
@@ -2116,32 +2133,56 @@ def _tier5_tocka(operator: SimOperator) -> Kit:
 
 
 def _tier5_amiya3(operator: SimOperator) -> Kit:
+    """阿米娅（医疗）: S2's opening volley slow comes from the debuff blackboard."""
+
+    skills: dict[str, SkillKit] = {}
+    s2 = _skill(operator, "skchr_amiya3_2")
+    if s2 is not None:
+        duration = _number(s2.bb.get("amiya3_s_2[debuff].duration"))
+        slow = abs(_number(s2.bb.get("amiya3_s_2[debuff].move_speed")))
+        if duration > 0 and slow > 0:
+            # ``amiya3_s_2[debuff].duration`` is the debuff lifetime shared by
+            # the -60 ASPD and -60% move speed riders.  Only the slow has an
+            # engine status; the ASPD rider and the opening-volley-only
+            # application are not modeled.
+            skills["skchr_amiya3_2"] = SkillKit(
+                on_hit=(OnHitStatus(key="slow", duration=duration, value=slow),),
+            )
     return _notes_kit(
         operator,
+        skills=skills,
         notes=(
-            "the max-HP aura, heal-on-hit and once-per-battle true-damage phase are not modeled",
+            "the max-HP aura, heal-on-hit and once-per-battle true-damage phase "
+            "are not modeled; S2's -60 ASPD debuff is not modeled and the slow "
+            "is applied on every skill hit instead of only the opening volley",
         ),
     )
 
 
 def _tier6_thorn2(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=(
-            "drifting alchemy zones, healing-taken reduction and straight-road "
-            "geometry are not modeled",
-        ),
-    )
+    s3 = _skill(operator, "skchr_thorn2_3")
+    per_interval = _number(s3.bb.get("atk_per_interval")) if s3 is not None else 0.0
+    max_atk = _number(s3.bb.get("max_atk")) if s3 is not None else 0.0
+    notes = [
+        "drifting alchemy zones, healing-taken reduction and straight-road geometry are not modeled"
+    ]
+    if per_interval:
+        notes.append(
+            f"S3's enemy ATK ramp (atk_per_interval {per_interval:g} per stack, "
+            f"max_atk {max_atk:g}) is not modeled"
+        )
+    return _notes_kit(operator, notes=tuple(notes))
 
 
 def _tier6_blaze2(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=(
-            "burn gauge/burst riders, the downed shield state and burning "
-            "ground tiles are not modeled",
-        ),
-    )
+    s3 = _skill(operator, "skchr_blaze2_3")
+    ammo_recover = _number(s3.bb.get("ammo_recover")) if s3 is not None else 0.0
+    notes = [
+        "burn gauge/burst riders, the downed shield state and burning ground tiles are not modeled"
+    ]
+    if ammo_recover > 0:
+        notes.append(f"S3's ammo_recover +{ammo_recover:g} on burn bursts has no ammo-refill hook")
+    return _notes_kit(operator, notes=tuple(notes))
 
 
 def _tier6_skadi2(operator: SimOperator) -> Kit:
@@ -2184,10 +2225,16 @@ def _tier6_whitw2(operator: SimOperator) -> Kit:
 
 
 def _tier6_logos(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=("execute thresholds, projectile slowing and per-hit ramps are not modeled",),
-    )
+    talent = _talent_bb(operator)
+    addition = _number(talent.get("atk_addition"))
+    res = _number(talent.get("magic_resistance"))
+    notes = ["execute thresholds, projectile slowing and per-hit ramps are not modeled"]
+    if addition or res:
+        notes.append(
+            f"剜魂具辞's +{addition:g} flat arts addition and {res:g} RES shred "
+            "(atk_addition) have no target-debuff field"
+        )
+    return _notes_kit(operator, notes=tuple(notes))
 
 
 def _tier6_mantra(operator: SimOperator) -> Kit:
@@ -2260,9 +2307,15 @@ def _tier6_mcnist(operator: SimOperator) -> Kit:
 
 
 def _tier6_oxi(operator: SimOperator) -> Kit:
+    # 怒火 is data-driven: the generic static-effect parser reads
+    # arcane_idle_delay / arcane_step_interval / arcane_step / arcane_max and
+    # deterministic.py applies the idle-ramped arts multiplier.
     return _notes_kit(
         operator,
-        notes=("burn gauge/footprints, rage stacks and lane volleys are not modeled",),
+        notes=(
+            "burn gauge/footprints and lane volleys are not modeled; "
+            "the 怒火 arcane multiplier is data-driven",
+        ),
     )
 
 
@@ -2279,9 +2332,29 @@ def _tier6_dusk(operator: SimOperator) -> Kit:
 
 
 def _tier6_lemuen(operator: SimOperator) -> Kit:
+    """蕾缪安: 逃犯引渡手续 adds ammo to every ammo skill after its 20 s timer."""
+
+    talent = _talent_bb(operator)
+    add_count = int(max(0.0, _number(talent.get("add_count"))))
+    skills: dict[str, SkillKit] = {}
+    if add_count > 0:
+        for skill_id in ("skchr_lemuen_1", "skchr_lemuen_2", "skchr_lemuen_3"):
+            skill = _skill(operator, skill_id)
+            if skill is None:
+                continue
+            base_ammo = int(max(0.0, _number(skill.bb.get("attack@trigger_time"))))
+            if base_ammo > 0:
+                # SkillKit.ammo replaces the parsed magazine.  The 20 s timer
+                # is not modeled, so the bonus is granted on every cast.
+                skills[skill_id] = SkillKit(ammo=base_ammo + add_count)
     return _notes_kit(
         operator,
-        notes=("wanted timers, ammo add-ons and delayed shells are not modeled",),
+        skills=skills,
+        notes=(
+            "wanted timers and delayed shells are not modeled; the 20 s delay of "
+            "逃犯引渡手续 is not modeled, so add_count applies to every cast; "
+            "the laterano-bond ex_add_count for allied ammo skills is not modeled",
+        ),
     )
 
 

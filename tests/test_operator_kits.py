@@ -7,6 +7,7 @@ import pytest
 from ark_gamer.data import load_stronghold_data
 from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
+from ark_gamer.simulator.effects import skill_from_record
 from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.kits import (
     Kit,
@@ -1675,3 +1676,152 @@ def test_real_caledo_kit_uses_v3_1_1_data() -> None:
     )
     result = DeterministicBattleSimulator().simulate_scenario(scenario, seed=1)
     assert result is not None
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_headb2_s3_atk_base_becomes_skill_atk_pct() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.chess["chess_char_5_02_a"]
+    raw_s3 = next(skill for skill in raw["skills"] if skill["skillId"] == "skchr_headb2_3")
+    assert raw_s3["bb"]["atk_base"] == pytest.approx(0.65)
+    s3 = skill_from_record(raw_s3)
+    s3.init_sp = s3.sp_cost
+    operator = _operator("char_1051_headb2", atk=100, interval=1000, skills=[s3])
+
+    kit = build_kit(operator)
+    assert kit is not None
+    assert kit.skills["skchr_headb2_3"].atk_pct == pytest.approx(0.65)
+
+    # The instant burst and the opening normal attack both use the +65% ATK.
+    kitted, _ = _run(operator, _enemy(hp=100000), seconds=0.1)
+    baseline_operator = operator.model_copy(update={"char_id": "char_test_headb2"})
+    baseline, _ = _run(baseline_operator, _enemy(hp=100000), seconds=0.1)
+    assert kitted.damage_by_type["phys"] == pytest.approx(baseline.damage_by_type["phys"] * 1.65)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_amiya3_s2_debuff_duration_slows_the_target() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.chess["chess_char_5_26_a"]
+    raw_s2 = next(skill for skill in raw["skills"] if skill["skillId"] == "skchr_amiya3_2")
+    assert raw_s2["bb"]["amiya3_s_2[debuff].duration"] == pytest.approx(6.0)
+    assert raw_s2["bb"]["amiya3_s_2[debuff].move_speed"] == pytest.approx(-0.6)
+    s2 = skill_from_record(raw_s2)
+    s2.init_sp = s2.sp_cost
+    operator = _operator(
+        "char_1037_amiya3",
+        atk=100,
+        interval=1000,
+        sub_profession="incantationmedic",
+        skills=[s2],
+    )
+
+    kit = build_kit(operator)
+    assert kit is not None
+    status = kit.skills["skchr_amiya3_2"].on_hit[0]
+    assert status == OnHitStatus(key="slow", duration=6.0, value=0.6)
+
+    result, _ = _run(operator, _enemy(hp=100000), seconds=0.2)
+    assert "status:slow" in result.applied_effects
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_lemuen_add_count_raises_ammo_magazines() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    operator = make_operator(data, "chess_char_6_18_a", GridPosition(row=9, col=5))
+    assert operator.char_id == "char_4193_lemuen"
+    skill = operator.skills[0]
+    assert skill.skill_id == "skchr_lemuen_3"
+    assert skill.ammo == 5
+
+    kit = build_kit(operator)
+    assert kit is not None
+    assert kit.skills["skchr_lemuen_3"].ammo == 6
+
+    skill.init_sp = skill.sp_cost
+    ammo_seen: list[int] = []
+    bus = HookBus()
+
+    def on_tick(event) -> None:
+        ammo_seen.extend(state.ammo_remaining for state in event["operators"])
+
+    bus.on("tick", on_tick)
+    scenario = SimScenario(
+        scenario_id="lemuen-ammo",
+        life=10,
+        max_time_s=0.1,
+        operators=[operator],
+        enemies=[
+            SimEnemy(
+                enemy_id="dummy",
+                hp=100000,
+                atk=0,
+                speed=0,
+                count=1,
+                path=[GridPosition(row=9, col=6), GridPosition(row=9, col=7)],
+            )
+        ],
+    )
+    DeterministicBattleSimulator().simulate_scenario(scenario, seed=1, hooks=bus)
+    assert max(ammo_seen, default=0) == 6
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_oxi_arcane_keys_reach_the_operator_state() -> None:
+    from ark_gamer.simulator.deterministic import _make_operator_state
+
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    operator = make_operator(data, "chess_char_6_16_a", GridPosition(row=9, col=5))
+    assert operator.char_id == "char_4247_oxi"
+    state = _make_operator_state(operator)
+    assert state.arcane_idle_delay == pytest.approx(3.0)
+    assert state.arcane_step_interval == pytest.approx(0.5)
+    assert state.arcane_step == pytest.approx(0.03)
+    assert state.arcane_max == pytest.approx(0.18)
+
+    kit = build_kit(operator)
+    assert kit is not None
+    assert any("data-driven" in note for note in kit.notes)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_partial_wp13_keys_are_documented_in_kit_notes() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+
+    rosmon = make_operator(data, "chess_char_5_15_a", GridPosition(row=9, col=5))
+    assert any("add_times +2" in note for note in build_kit(rosmon).notes)
+
+    blaze2 = make_operator(data, "chess_char_6_02_a", GridPosition(row=9, col=5))
+    assert any("ammo_recover +2" in note for note in build_kit(blaze2).notes)
+
+    logos = make_operator(data, "chess_char_6_08_a", GridPosition(row=9, col=5))
+    assert any(
+        "atk_addition" in note and "+165" in note and "-10" in note
+        for note in build_kit(logos).notes
+    )
+
+    thorn2_raw = data.chess["chess_char_6_01_a"]
+    thorn2_s3 = next(
+        skill for skill in thorn2_raw["skills"] if skill["skillId"] == "skchr_thorn2_3"
+    )
+    assert thorn2_s3["bb"]["atk_per_interval"] == pytest.approx(-0.006)
+    thorn2 = _operator("char_1039_thorn2", skills=[skill_from_record(thorn2_s3)])
+    assert any(
+        "atk_per_interval -0.006" in note and "max_atk -0.21" in note
+        for note in build_kit(thorn2).notes
+    )
