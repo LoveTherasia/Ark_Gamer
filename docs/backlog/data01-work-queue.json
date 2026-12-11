@@ -4,9 +4,9 @@
   "generated_at": "2026-12-11",
   "source": "data/processed/effect-coverage-act3.json",
   "summary": {
-    "keys": 727,
-    "entries": 2308,
-    "partial": 377,
+    "keys": 725,
+    "entries": 2306,
+    "partial": 375,
     "unsupported": 350,
     "work_packages": 15,
     "batches": 80,
@@ -393,13 +393,13 @@
     {
       "id": "WP09_band_mechanics",
       "title": "策略（band）机制",
-      "keys": 4,
-      "entries": 37,
+      "keys": 2,
+      "entries": 35,
       "status": {
-        "partial": 4
+        "partial": 2
       },
       "sources": {
-        "band": 4
+        "band": 2
       },
       "owner_paths": [
         "src/ark_gamer/meta/band_hooks.py",
@@ -419,17 +419,13 @@
           "id": "WP09_band_mechanics-b01",
           "keys": [
             "coin",
-            "maxgold",
-            "mingold",
             "round"
           ],
-          "entries": 37
+          "entries": 35
         }
       ],
       "key_list": [
         "coin",
-        "maxgold",
-        "mingold",
         "round"
       ]
     },

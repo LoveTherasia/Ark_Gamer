@@ -578,10 +578,11 @@ def test_wp07_wp08_wp09_keys_are_partial() -> None:
         "ex_bond_char_cnt",
         "atk_speed_layer_max",
         "max_layer",
-        "mingold",
-        "maxgold",
     ):
         assert keys[key]["status"] == "partial", key
+    # WP09 wires ``skill_gain_gold_cd_by_gold`` into the match runtime.
+    assert keys["mingold"]["status"] == "supported"
+    assert keys["maxgold"]["status"] == "supported"
 
 
 @pytest.mark.skipif(not BASELINE_DATA.exists(), reason="Stronghold data is not installed")

@@ -267,7 +267,7 @@ python scripts/backlog.py render
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：基线已切换到 act3autochess@V3_1_1：supported 556 键/3153 条；partial 377 键/1647 条；unsupported 350 键/661 条；not_applicable 24 键/55 条。WP15 镜匠 kit（142 kits）与 WP04 DeadBoom.interval 仍 partial；WP06 headshot_trapdamage 已解析但缺友方装置路径；WP07 谢拉格风暴四键与 ex_bond_char_cnt 已投影为 partial；WP08 atk_speed_layer_max/max_layer 已读取封顶为 partial；WP09 coin/round 与 mingold/maxgold 已由 BandHooks 消费为 partial。
+  - 当前状态：基线已切换到 act3autochess@V3_1_1：supported 558 键/3155 条；partial 375 键/1645 条；unsupported 350 键/661 条；not_applicable 24 键/55 条。WP09 已将 mingold/maxgold 接入 match 运行时并升为 supported；coin/round 仍 partial。WP01 Boss 形态 1 项 partial、3 项 unsupported、1 项 partial；WP06 爆头装置、WP07 谢拉格风暴/ex、WP08 装备层数上限仍 partial；WP13 kit 批次按 key 分别 supported/partial；WP15 镜匠与 WP04 DeadBoom.interval 仍 partial。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告

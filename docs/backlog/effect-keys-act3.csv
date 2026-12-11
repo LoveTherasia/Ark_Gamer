@@ -710,8 +710,6 @@ partial,magic_res_max_base,1,bond
 partial,magic_res_max_min,1,bond
 partial,magic_res_max_per_stack,1,bond
 partial,max_free_respawn_cnt,1,bond
-partial,maxgold,1,band
-partial,mingold,1,band
 partial,periodic_damage.damage,1,enemy.talent
 partial,pow.add_max_atk,1,enemy.talent
 partial,range.attack@atk_scale_range,1,enemy.talent

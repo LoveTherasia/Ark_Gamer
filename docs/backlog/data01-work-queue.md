@@ -4,7 +4,7 @@
 
 - 数据版本：`act3autochess@V3_1_1`
 - 生成日期：2026-12-11
-- 待实现：727 keys / 2308 entries (partial 377，unsupported 350)
+- 待实现：725 keys / 2306 entries (partial 375，unsupported 350)
 - 工作包：15 个，批次 80 个，每批最多 10 keys
 
 ## 工作包
@@ -19,7 +19,7 @@
 | `WP06_enemy_on_hit` | 敌人命中/爆头 | 1 | 2 | 1 | 0 | 1 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_enemy_special_skills.py` |
 | `WP07_bond_layers` | 盟约层数/上阶效果 | 4 | 4 | 4 | 0 | 1 | `src/ark_gamer/meta/bonds.py`<br>`src/ark_gamer/meta/bond_hooks.py`<br>`tests/test_bond_hooks.py` |
 | `WP08_item_mechanics` | 装备机制 | 2 | 4 | 2 | 0 | 1 | `src/ark_gamer/meta/items.py`<br>`tests/test_meta_items.py` |
-| `WP09_band_mechanics` | 策略（band）机制 | 4 | 37 | 4 | 0 | 1 | `src/ark_gamer/meta/band_hooks.py`<br>`src/ark_gamer/meta/match.py`<br>`src/ark_gamer/meta/bands.py`<br>`src/ark_gamer/data/band_keys.py`<br>`tests/test_band_hooks.py`<br>`tests/test_meta_match.py` |
+| `WP09_band_mechanics` | 策略（band）机制 | 2 | 35 | 2 | 0 | 1 | `src/ark_gamer/meta/band_hooks.py`<br>`src/ark_gamer/meta/match.py`<br>`src/ark_gamer/meta/bands.py`<br>`src/ark_gamer/data/band_keys.py`<br>`tests/test_band_hooks.py`<br>`tests/test_meta_match.py` |
 | `WP10_terrain_devices` | 地形/装置/弹道 | 19 | 95 | 9 | 10 | 2 | `src/ark_gamer/simulator/battle_grid.py`<br>`src/ark_gamer/simulator/deterministic.py`<br>`tests/test_battle_grid.py` |
 | `WP11_animation_display` | 动画/表现型长尾 | 21 | 34 | 5 | 16 | 3 | `src/ark_gamer/simulator/effect_coverage.py` |
 | `WP12_enemy_ai_long_tail` | 敌人 AI 长尾 | 22 | 26 | 7 | 15 | 3 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_enemy_state_machines.py` |
@@ -40,7 +40,7 @@
 | `WP06_enemy_on_hit-b01` | `WP06_enemy_on_hit` | 1 | 2 | `shotbuff.attack@headshot_trapdamage` |
 | `WP07_bond_layers-b01` | `WP07_bond_layers` | 4 | 4 | `bond_eff_kjerag[storm].base_time`, `bond_eff_kjerag[storm].interval`, `bond_eff_kjerag[storm].time_per_stack` |
 | `WP08_item_mechanics-b01` | `WP08_item_mechanics` | 2 | 4 | `atk_speed_layer_max`, `max_layer` |
-| `WP09_band_mechanics-b01` | `WP09_band_mechanics` | 4 | 37 | `coin`, `maxgold`, `mingold` |
+| `WP09_band_mechanics-b01` | `WP09_band_mechanics` | 2 | 35 | `coin`, `round` |
 | `WP10_terrain_devices-b01` | `WP10_terrain_devices` | 10 | 23 | `1.projectile_life_time`, `1.projectile_range`, `M0SpeedUp.duration` |
 | `WP10_terrain_devices-b02` | `WP10_terrain_devices` | 9 | 72 | `max_projectile_count`, `projectile_delay_time`, `projectile_extend` |
 | `WP11_animation_display-b01` | `WP11_animation_display` | 10 | 11 | `AtkUp.enemy_blkswb_t_1[reborn].atk`, `RopeTriggerAbility.aoe_scale`, `RopeTriggerAbility.stun_cd` |
