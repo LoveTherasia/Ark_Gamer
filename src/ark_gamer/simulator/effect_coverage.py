@@ -257,9 +257,12 @@ PARTIAL_ENEMY_KEYS = {
     "dynamic",
     "projectile_delay_time",
     "projectile_life_time",
-    # 寻路者阵地破坏者 / 信使: a headshot deals extra arts damage to a
-    # device ("冰淇淋机").  The lane engine has no enemy-vs-device headshot
-    # path, so only the headshot scale/disarm/SP part is executed.
+    # 寻路者阵地破坏者 / 信使 (upstream 0.4.2 ``kitMtrbty``): after the single
+    # headshot normal attack lands, deal the flat blackboard value as **arts**
+    # damage to the struck ally *device* (the 冰淇淋机; 3000 / 5000).  The lane
+    # engine has no ally ``device`` class, so
+    # ``effects._enemy_headshot_trapdamage`` surfaces the value but no combat
+    # path consumes it.  Kept partial: do not promote without a device target.
     "shotbuff.attack@headshot_trapdamage",
 }
 
