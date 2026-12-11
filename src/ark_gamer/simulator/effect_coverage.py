@@ -952,11 +952,14 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 "DeadBoom.attack_speed_add",
                 "DeadBoom.duration",
             }
-            # ``DeadBoom.interval`` is the period of the extra ASPD-cut tick
-            # driven by ``DeadBoom.attack_speed_add``.  Every shipped record
-            # sets that addend to 0 and the layered periodic re-application is
-            # not modeled, so the key stays partial via the generic
-            # ``interval`` tail.
+            # ``DeadBoom.interval`` is the period of the extra ASPD-cut layer
+            # driven by ``DeadBoom.attack_speed_add``.  ``enemy_death_effects``
+            # folds that addend once into the initial blast layer, but the
+            # periodic re-application and the independent per-layer lifetimes
+            # (PRTS: "可叠加，每层持续时间和效果独立计算") are not modeled.
+            # Every shipped record sets the addend to 0, so the tick itself is
+            # inert, but the key stays partial via the generic ``interval``
+            # tail until the engine can schedule and stack the extra layer.
             override = _enemy_runtime_override(enemy, key)
             if override is not None:
                 add("enemy.talent", key, value, _classify_enemy, override)
