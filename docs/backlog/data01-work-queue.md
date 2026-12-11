@@ -19,7 +19,7 @@
 | `WP06_enemy_on_hit` | 敌人命中/爆头 | 1 | 2 | 1 | 0 | 1 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_enemy_special_skills.py` |
 | `WP07_bond_layers` | 盟约层数/上阶效果 | 4 | 4 | 4 | 0 | 1 | `src/ark_gamer/meta/bonds.py`<br>`src/ark_gamer/meta/bond_hooks.py`<br>`tests/test_bond_hooks.py` |
 | `WP08_item_mechanics` | 装备机制 | 2 | 4 | 2 | 0 | 1 | `src/ark_gamer/meta/items.py`<br>`tests/test_meta_items.py` |
-| `WP09_band_mechanics` | 策略（band）机制 | 4 | 37 | 4 | 0 | 1 | `src/ark_gamer/meta/band_hooks.py`<br>`tests/test_band_hooks.py` |
+| `WP09_band_mechanics` | 策略（band）机制 | 4 | 37 | 4 | 0 | 1 | `src/ark_gamer/meta/band_hooks.py`<br>`src/ark_gamer/meta/match.py`<br>`src/ark_gamer/meta/bands.py`<br>`src/ark_gamer/data/band_keys.py`<br>`tests/test_band_hooks.py`<br>`tests/test_meta_match.py` |
 | `WP10_terrain_devices` | 地形/装置/弹道 | 19 | 95 | 9 | 10 | 2 | `src/ark_gamer/simulator/battle_grid.py`<br>`src/ark_gamer/simulator/deterministic.py`<br>`tests/test_battle_grid.py` |
 | `WP11_animation_display` | 动画/表现型长尾 | 21 | 34 | 5 | 16 | 3 | `src/ark_gamer/simulator/effect_coverage.py` |
 | `WP12_enemy_ai_long_tail` | 敌人 AI 长尾 | 22 | 26 | 7 | 15 | 3 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_enemy_state_machines.py` |

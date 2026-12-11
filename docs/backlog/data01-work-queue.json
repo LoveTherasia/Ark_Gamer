@@ -402,11 +402,17 @@
         "band": 4
       },
       "owner_paths": [
-        "src/ark_gamer/meta/band_hooks.py"
+        "src/ark_gamer/meta/band_hooks.py",
+        "src/ark_gamer/meta/match.py",
+        "src/ark_gamer/meta/bands.py"
       ],
       "lock_files": [
         "src/ark_gamer/meta/band_hooks.py",
-        "tests/test_band_hooks.py"
+        "src/ark_gamer/meta/match.py",
+        "src/ark_gamer/meta/bands.py",
+        "src/ark_gamer/data/band_keys.py",
+        "tests/test_band_hooks.py",
+        "tests/test_meta_match.py"
       ],
       "batches": [
         {

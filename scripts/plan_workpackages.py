@@ -111,8 +111,19 @@ WP_DEFS: dict[str, dict[str, Any]] = {
     },
     "WP09_band_mechanics": {
         "title": "策略（band）机制",
-        "owner_paths": ["src/ark_gamer/meta/band_hooks.py"],
-        "lock_files": ["src/ark_gamer/meta/band_hooks.py", "tests/test_band_hooks.py"],
+        "owner_paths": [
+            "src/ark_gamer/meta/band_hooks.py",
+            "src/ark_gamer/meta/match.py",
+            "src/ark_gamer/meta/bands.py",
+        ],
+        "lock_files": [
+            "src/ark_gamer/meta/band_hooks.py",
+            "src/ark_gamer/meta/match.py",
+            "src/ark_gamer/meta/bands.py",
+            "src/ark_gamer/data/band_keys.py",
+            "tests/test_band_hooks.py",
+            "tests/test_meta_match.py",
+        ],
     },
     "WP10_terrain_devices": {
         "title": "地形/装置/弹道",
