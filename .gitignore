@@ -25,6 +25,7 @@ coverage.xml
 
 # Local data, captures and generated artifacts
 .external/
+.worktrees/
 sub-agent/
 data/raw/*
 !data/raw/.gitkeep
