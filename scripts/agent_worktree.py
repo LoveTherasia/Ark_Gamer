@@ -152,6 +152,7 @@ def prepare(args: argparse.Namespace) -> int:
         [
             sys.executable,
             str(LOCK_SCRIPT),
+            "--json",
             "acquire",
             "--package",
             package["id"],
@@ -161,7 +162,6 @@ def prepare(args: argparse.Namespace) -> int:
             *package["lock_files"],
             "--ttl",
             str(args.ttl),
-            "--json",
         ]
     )
     if lease.returncode != 0:
