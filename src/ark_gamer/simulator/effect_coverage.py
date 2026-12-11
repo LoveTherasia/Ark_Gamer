@@ -462,8 +462,14 @@ _IBERIA_SLOW_EXECUTED_KEYS = frozenset(
 # Keys that deliberately stay partial/unsupported because the engine has no
 # execution path for their state yet:
 #   Passive.atk / .def / .attack_speed / .max_stack_cnt — 家族灭迹人 only
-#     enables them inside the un-modelled ``清算时刻`` mode state.
-#   Passive.sp — 扎罗's 血债账款 resource is mode-specific and not simulated.
+#     enables them inside the un-modelled ``清算时刻`` mode state.  Upstream
+#     0.4.2 ``content/enemies/invisible.js`` maps both records to plain
+#     ``kitStealth`` and marks 清算时刻 as ``n/a``; the extra stats must not be
+#     applied for a whole battle.
+#   Passive.sp — 扎罗's 血债账款 resource is mode-specific and not simulated
+#     (0.4.2 ``content/enemies/leaders.js`` ``kitWolfLord``: "Not modelled:
+#     血债账款 / 【狂暴怒嗥】").  The value is the resource's 1 SP/s regen, not
+#     the lane runtime's per-attack enemy skill charge.
 #   Mode_Fuchou_Anger.atk — 转译基底's 寻仇者 form grants ATK +100 % below half
 #     HP; ``enemy_conditional_stats`` executes it as the record-wide low-HP ATK
 #     layer, but the engine has no form-gated buff, so the arts form would
@@ -476,10 +482,13 @@ _IBERIA_SLOW_EXECUTED_KEYS = frozenset(
 #     still have no target-form mapping in the record and stay partial.
 #   SwitchMode.interval — 不眠雪山's 覆雪坐定 → 覆雪苏醒 timer (5 s without an
 #     attack); the token model has one ranged form, so the key stays partial.
-#   Passive.attack@atk_scale / .projectile_range — 假想敌 隐秘核心's empowered
-#     attack scaling / chain jumps are event-mode mechanics; the shipped
-#     atk_scale is 1 and the chain has no modelled stack source.
-#   traitAbility.taunt_level — every shipped value is 0 (no enemy taunt).
+#   Passive.attack@atk_scale — 假想敌：鳍's empowered normal attack is
+#     ``ShieldGen.damage_scale`` (1.5) upstream; 0.4.2 ``kitEel`` never reads
+#     the talent key and every shipped value is the neutral 1.0.
+#   traitAbility.taunt_level — 深池伙友卫队's taunt is the static
+#     ``stats.tauntLevel`` (1) that 0.4.2 ``kitHolyGuard`` uses "taunt from
+#     data"; the talent field is 0 everywhere and the lane runtime has no
+#     enemy-taunt target priority.
 
 # Data aliases whose meaning is already implemented under another key.
 # ``hp`` is deliberately absent: item data spells a max-HP percentage as
@@ -609,6 +618,7 @@ def _enemy_runtime_override(enemy: dict[str, Any], key: str) -> CoverageStatus |
     """
 
     from .effects import (
+        enemy_charge_effect,
         enemy_conditional_stats,
         enemy_enhance_effect,
         enemy_mode_effect,
@@ -653,6 +663,33 @@ def _enemy_runtime_override(enemy: dict[str, Any], key: str) -> CoverageStatus |
     if key == "atkup.atk":
         conditional = enemy_conditional_stats(enemy)
         return "supported" if float(conditional.get("low_hp_atk_pct", 0.0) or 0) > 0 else None
+
+    # 转译基底·α: the 4th physical / arts hit flips the form
+    # (``deterministic._record_enemy_mode_hit``).  The counter is only executed
+    # together with its matching ``Mode_*_Passive`` block, so a lone synthetic
+    # key does not promote.
+    if key in {"Passive.phy_max_count", "Passive.magic_max_count"}:
+        modes = enemy_mode_effect(enemy)
+        if modes is None:
+            return None
+        if key == "Passive.phy_max_count" and modes.physical is not None and modes.phys_hits > 0:
+            return "supported"
+        if key == "Passive.magic_max_count" and modes.arts is not None and modes.magic_hits > 0:
+            return "supported"
+        return None
+
+    # 假想敌：鳍: ``Passive.attack@projectile_range`` is the chained projectile
+    # jump radius parsed by ``enemy_charge_effect`` (upstream 0.4.2 ``kitEel``);
+    # without the ``Charge`` chain targets the radius has no consumer.
+    if key == "Passive.attack@projectile_range":
+        charge = enemy_charge_effect(enemy)
+        if (
+            charge is not None
+            and charge.chain_radius > 0
+            and (charge.chain_targets > 0 or charge.targets_per_stack > 0)
+        ):
+            return "supported"
+        return None
 
     talents = enemy.get("talents") or {}
     if not isinstance(talents, dict):
