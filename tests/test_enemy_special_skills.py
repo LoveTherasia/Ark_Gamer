@@ -2226,6 +2226,73 @@ def test_bleeding_and_headshot_trap_key_coverage() -> None:
     assert _classify_enemy("shotbuff.attack@headshot_trapdamage") == "partial"
 
 
+@pytest.mark.skipif(
+    not LATEST_VERSION_DATA.exists(),
+    reason="Stronghold act3 v3_1_1 data is not installed",
+)
+def test_v3_1_1_headshot_trapdamage_parses_as_device_arts_rider() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(LATEST_VERSION_DATA)
+    expected = {"enemy_1216_cansld": 3000.0, "enemy_1219_mtrbty": 5000.0}
+    for enemy_id, trap in expected.items():
+        raw = data.enemies[enemy_id]
+        assert raw["talents"]["bb"]["shotbuff.attack@headshot_trapdamage"] == pytest.approx(trap)
+        parsed: dict[str, float] = {}
+        for effect in enemy_talent_effects(raw):
+            parsed.update(effect.bb)
+        assert parsed["headshot_trapdamage"] == pytest.approx(trap)
+        # The rider is a separate flat arts hit; it must not become ATK or a
+        # headshot multiplier.
+        assert "atk" not in parsed
+        assert "headshot_atk_scale" not in parsed
+
+    # 寻路者狙击手 uses the shotbuff namespace without the device rider.
+    sniper = enemy_talent_effects(data.enemies["enemy_1213_mtrsnp"])
+    assert all("headshot_trapdamage" not in effect.bb for effect in sniper)
+
+
+@pytest.mark.skipif(
+    not LATEST_VERSION_DATA.exists(),
+    reason="Stronghold act3 v3_1_1 data is not installed",
+)
+def test_headshot_trapdamage_does_not_hit_operator_targets() -> None:
+    from ark_gamer.data import load_stronghold_data
+
+    data = load_stronghold_data(LATEST_VERSION_DATA)
+    raw = data.enemies["enemy_1216_cansld"]
+    stats = raw.get("stats") or {}
+    enemy = _enemy("enemy_1216_cansld", name="寻路者阵地破坏者")
+    enemy.hp = float(stats.get("maxHp") or 1)
+    enemy.atk = 800.0
+    enemy.defense = 0.0
+    enemy.res = 0.0
+    enemy.speed = 0.0
+    enemy.attack_interval = 1.0
+    enemy.range_radius = 2.5
+    enemy.apply_way = "RANGED"
+    enemy.damage_type = "phys"
+    enemy.talents = enemy_talent_effects(raw)
+
+    scenario = SimScenario(
+        scenario_id="headshot-trap-no-device",
+        life=28,
+        max_time_s=2.5,
+        auto_cast_skills=False,
+        operators=[_operator_at("op", hp=30000, col=8, defense=0)],
+        enemies=[enemy],
+    )
+    _, snapshot = _run_and_capture(scenario)
+    state = _by_id(snapshot["operators"])["op"]
+    # Strikes at t=0, 1, 2: 3 * 800 phys.  The second strike is the engine's
+    # one-shot headshot, but its scale is 1.0 and the 3000 arts device rider
+    # must never be applied to an operator.
+    assert state.hp == pytest.approx(30000.0 - 3 * 800.0)
+    enemy_state = _by_id(snapshot["enemies"])["enemy_1216_cansld"]
+    assert enemy_state.headshot_scale == pytest.approx(1.0)
+    assert enemy_state.headshot_used is True
+
+
 @pytest.mark.skipif(not VERSION_DATA.exists(), reason="Stronghold act3 data is not installed")
 def test_bombardier_shell_lands_after_delay() -> None:
     from ark_gamer.data import load_stronghold_data

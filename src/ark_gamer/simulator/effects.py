@@ -1151,6 +1151,34 @@ def _enemy_attack_config(raw_bb: dict[str, float]) -> dict[str, float]:
     return config
 
 
+def _enemy_headshot_trapdamage(raw_bb: dict[str, float]) -> dict[str, float]:
+    """Carry the ``shotbuff.attack@headshot_trapdamage`` device rider.
+
+    Upstream 0.4.2 ``kitMtrbty`` (寻路者信使) applies the value as one flat
+    **arts** hit after the single headshot normal attack lands, and only when
+    the struck ally is a ``device``::
+
+        if (trap > 0 && u.kind === 'device' && u.alive)
+          hurt(b, e, u, trap, 'arts');
+
+    The two V3_1_1 users are 寻路者阵地破坏者 (3000) and 寻路者信使 (5000);
+    both descriptions name the target as the 冰淇淋机 device.  This is a
+    fixed rider, not an ATK/headshot multiplier, so it must never be folded
+    into ``atk`` or ``headshot_atk_scale``.
+
+    The lane engine has no ally ``device`` unit class — enemies only strike
+    operators/tokens — so ``deterministic._make_enemy_state`` intentionally
+    has no consumer for the field.  It is still surfaced here so the real-data
+    value is inspectable and a future enemy-vs-device path can read it without
+    re-parsing the record.
+    """
+
+    trap = _ci_value(raw_bb, "shotbuff.attack@headshot_trapdamage")
+    if trap is None or trap <= 0:
+        return {}
+    return {"headshot_trapdamage": trap}
+
+
 def _enemy_summon_config(raw_bb: dict[str, float]) -> dict[str, float]:
     """On-taken-damage ASPD debuff from the bone defender's ``Summon.*`` keys.
 
@@ -1181,6 +1209,7 @@ def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
     raw_bb = _numeric_bb(talents.get("bb"))
     bb.update(_enemy_bleeding_config(raw_bb))
     bb.update(_enemy_attack_config(raw_bb))
+    bb.update(_enemy_headshot_trapdamage(raw_bb))
     bb.update(_enemy_summon_config(raw_bb))
     # ``Passive.damage_resistance`` is a permanent self modifier (扎罗 0.3);
     # other ``Passive.*`` families are conditional and parsed separately.
