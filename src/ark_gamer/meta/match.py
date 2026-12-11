@@ -1230,8 +1230,29 @@ class MatchSimulator:
                 self._command_gain_all_shop(player)
             elif key == "skill_refresh_shop_high_tier":
                 self._command_refresh_shop_high_tier(player, params)
+            elif key == "skill_gain_gold_cd_by_gold":
+                self._command_gain_gold(player, effect_id)
             elif key == "skill_sell_char_bond_layer":
                 self._command_sell_bond_layer(player, target or {})
+
+    def _command_gain_gold(self, player: MatchPlayer, effect_id: str) -> None:
+        """私募基金: roll the configured funds; the cooldown equals the payout."""
+
+        hooks = self._band_hooks(player)
+        roll = hooks.command_gold(self._shop_rng) if hooks is not None else None
+        if roll is None:
+            return
+        self.add_funds(player.player_id, roll.gold)
+        record = player.command.records.get(effect_id)
+        if record is not None:
+            record.ready_round = self.round + roll.cooldown
+        self.record_event(
+            "band:command-gold",
+            player_id=player.player_id,
+            effect_id=effect_id,
+            gold=roll.gold,
+            cooldown=roll.cooldown,
+        )
 
     def _command_gain_all_shop(self, player: MatchPlayer) -> None:
         """打包速递: move every chess currently offered by the shop into hand."""
