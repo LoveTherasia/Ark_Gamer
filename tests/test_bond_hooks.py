@@ -20,6 +20,10 @@ ACT3_DATA = (
     / "act3autochess-v3_1"
 )
 
+# V3_1_1 adds the 谢拉格 storm fields and ``ex_bond_char_cnt``; the V3_1 tree
+# above is still the default for the prep-side tests.
+ACT3_1_1_DATA = ACT3_DATA.parent / "act3autochess-v3_1_1"
+
 CHESS = {
     "c1": {"tier": 1, "bonds": ["deputShip"], "visible": True},
     "c2": {"tier": 2, "bonds": ["visiShip"], "visible": True},
@@ -82,6 +86,10 @@ def _data() -> object:
 
 def _real_data() -> object:
     return load_stronghold_data(ACT3_DATA)
+
+
+def _real_data_v3_1_1() -> object:
+    return load_stronghold_data(ACT3_1_1_DATA)
 
 
 def _match(seed: int = 1) -> MatchSimulator:
@@ -205,6 +213,61 @@ def test_lethania_attack_threshold_and_big_probability_projections() -> None:
     assert hooks.lethania_big_prob(0) == pytest.approx(0.3)
     assert hooks.lethania_big_prob(100) == pytest.approx(0.4)
     assert hooks.lethania_big_prob(10_000) == pytest.approx(1.0)
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_kjerag_storm_projection_matches_official_data() -> None:
+    data = _real_data_v3_1_1()
+    hooks = BondHooks(data, "kjeragShip")  # type: ignore[arg-type]
+    storm = hooks.kjerag_storm()
+    assert storm is not None
+    assert storm.interval == pytest.approx(25.0)
+    assert storm.base_time == pytest.approx(20.0)
+    assert storm.time_per_stack == pytest.approx(0.1)
+
+    # The wind starts on the 6-member tier: first gust one interval after
+    # battle start, then one every 25 s; each gust is 20 + 0.1 × layers cold.
+    assert hooks.kjerag_power_count() == 6
+    assert not hooks.kjerag_storm_ready(5)
+    assert hooks.kjerag_storm_ready(6)
+    assert storm.first_gust == pytest.approx(25.0)
+    assert storm.duration(0) == pytest.approx(20.0)
+    assert storm.duration(50) == pytest.approx(25.0)
+
+    # ``bondeffect_kjerag`` repeats the same three fields; a swapped effect id
+    # must project the identical wind.
+    effect = BondHooks(data, "kjeragShip", effect_id="bondeffect_kjerag")  # type: ignore[arg-type]
+    assert effect.kjerag_storm() == storm
+    assert effect.kjerag_power_count() == 6
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_ex_bond_char_cnt_is_a_separate_upper_tier() -> None:
+    data = _real_data_v3_1_1()
+
+    # 叙拉古's 6 is also a listed threshold, so the 6-member tier covers it.
+    siracusa = BondHooks(data, "siracusaShip")  # type: ignore[arg-type]
+    assert siracusa.thresholds == (3, 6)
+    assert siracusa.ex_bond_count() == 6
+    assert siracusa.ex_bond_reached(6)
+    assert not siracusa.ex_bond_reached(5)
+    assert siracusa.ex_bond_reached(5, tier=2)
+    assert not siracusa.ex_bond_reached(5, tier=1)
+
+    # 炎's act1 effect adds a 9-member tier on top of [3, 6]; 9 is not a listed
+    # threshold, so only the member count can unlock it (never tier 2 at 6).
+    yan = BondHooks(data, "yanShip", effect_id="bondeffect_yan")  # type: ignore[arg-type]
+    assert yan.thresholds == (3, 6)
+    assert yan.ex_bond_count() == 9
+    assert yan.ex_bond_count() != 6
+    assert yan.ex_bond_reached(9)
+    assert not yan.ex_bond_reached(8)
+    assert not yan.ex_bond_reached(8, tier=2)
+
+    # This season's 炎 effect (bondeffect_yan_2) has no 9-member tier at all.
+    current = BondHooks(data, "yanShip")  # type: ignore[arg-type]
+    assert current.ex_bond_count() == 0
+    assert not current.ex_bond_reached(9)
 
 
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
