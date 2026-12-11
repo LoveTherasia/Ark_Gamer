@@ -39,3 +39,11 @@ def test_queue_protocol_and_paths_are_consistent() -> None:
         assert package["lock_files"]
         for path in package["lock_files"]:
             assert (ROOT / path).exists(), f"{package['id']}: missing {path}"
+
+
+def test_caledo_package_only_owns_its_two_talent_keys() -> None:
+    queue = _queue()
+    package = next(item for item in queue["work_packages"] if item["id"] == "WP15_caledo_kit")
+    assert set(package["key_list"]) == {"hp_ratio_1", "hp_ratio_2"}
+    assert "slow_down_duration" not in package["key_list"]
+    assert "talent_range_flag" not in package["key_list"]
