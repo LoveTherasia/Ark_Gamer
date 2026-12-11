@@ -630,6 +630,12 @@ class _EnemyState:
     delayed_cancel_on_stun: bool = False
     rush_until: float = -1.0
     rush_mult: float = 1.0
+    # ``M0SpeedUp.*`` (吉兆飞鳞): the first damage taken grants a timed
+    # movement multiplier.  The blackboard keys are namespaced talent values,
+    # so they are read from ``spec.talents`` (see ``_enemy_talent_values``).
+    first_damage_speed_up_used: bool = False
+    speed_up_until: float = -1.0
+    speed_up_mult: float = 1.0
     chimera_active: bool = False
     chimera_next: float = -1.0
     shield_burst_at: float = -1.0
@@ -692,6 +698,9 @@ class _OperatorProjectile:
     talent: Talent | None = None
     returning: bool = False
     return_to: _OperatorState | None = None
+    # ``attack@projectile_delay_time``: the boomerang stays at the impact point
+    # for this long before it starts flying home.
+    return_delay: float = 0.0
     visual: str = "arrow"
     turn_speed: float = 0.0
     dir_row: float = 0.0
@@ -2383,12 +2392,36 @@ def _enemy_heading(enemy: _EnemyState) -> tuple[int, int]:
     )
 
 
+def _enemy_talent_values(state: _EnemyState) -> dict[str, float]:
+    """Merge numeric namespaced enemy talent keys carried on ``spec.talents``.
+
+    ``effects.enemy_talent_effects`` drops namespaced keys (``M0SpeedUp.*``,
+    ``1.projectile_*``, ``epdamage.*``): flattening them there would apply
+    conditional buffs unconditionally.  The deterministic runtime reads them
+    from the talent effect when a scenario carries the raw blackboard; the
+    remaining ingestion gap is tracked per key in the WP report.
+
+    Unsupported here: ``MoveSpeedUp.speed_up_duration`` (salt-cannon release),
+    ``M1SpeedUp.*`` (carrying mode) and ``bridge_duration`` (upstream 0.4.2
+    leaves bridges out too).
+    """
+
+    values: dict[str, float] = {}
+    for effect in state.spec.talents:
+        for key, value in effect.bb.items():
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                values[str(key)] = float(value)
+    return values
+
+
 def _enemy_move_multiplier(state: _EnemyState, time_s: float) -> float:
     multiplier = 1.0
     if time_s + 1e-9 < state.slow_until:
         multiplier *= max(0.0, state.slow_mult)
     if time_s + 1e-9 < state.rush_until:
         multiplier *= max(0.0, state.rush_mult)
+    if time_s + 1e-9 < state.speed_up_until:
+        multiplier *= max(0.0, state.speed_up_mult)
     multiplier *= max(0.0, state.device_speed_mult)
     multiplier *= max(0.0, state.terrain_move_mult)
     multiplier *= max(0.0, state.rage_move_mult)
@@ -4564,6 +4597,36 @@ class DeterministicBattleSimulator:
                     )
                 )
                 combat_events.add("enemy:death-zone")
+            else:
+                # 假想敌：蚀裂 (``enemy_9006_actoxi``): a death cloud on the
+                # killer.  The ``1.*`` namespace is a talent blackboard, so the
+                # runtime reads it from ``spec.talents``; putting the cloud on
+                # the death tile approximates the killer's projectile landing
+                # point (continuous body positions are not modelled).
+                values = _enemy_talent_values(enemy)
+                cloud_radius = max(0.0, values.get("1.projectile_range", 0.0))
+                cloud_life = max(0.0, values.get("1.projectile_life_time", 0.0))
+                cloud_scale = max(0.0, values.get("1.damage_atk_scale", 0.0))
+                if cloud_radius > 0 and cloud_life > 0 and cloud_scale > 0:
+                    cloud = SimEnemyDeathZone(
+                        radius=cloud_radius,
+                        duration=cloud_life,
+                        interval=max(0.05, values.get("1.interval", 1.0)),
+                        damage_low=enemy.atk * cloud_scale,
+                        damage_high=enemy.atk * cloud_scale,
+                        damage_type="arts",
+                    )
+                    death_zones.append(
+                        (
+                            enemy,
+                            enemy.row,
+                            enemy.col,
+                            time_s_state[0] + frame_seconds(cloud_life),
+                            time_s_state[0],
+                            cloud,
+                        )
+                    )
+                    combat_events.add("enemy:death-cloud")
             for survivor in enemies:
                 rage = survivor.spec.triggerrage
                 if (
@@ -5810,8 +5873,26 @@ class DeterministicBattleSimulator:
                 return
 
         def note_enemy_first_damage(enemy: _EnemyState, time_s: float) -> None:
-            """Reactive hook shared by every operator damage path (Bomb)."""
+            """Reactive hooks shared by every operator damage path.
 
+            * ``Bomb`` — first damage while unblocked fires the cardinal volley.
+            * ``M0SpeedUp.*`` (吉兆飞鳞) — the first damage taken grants the
+              ``M0SpeedUp.move_speed`` multiplier for ``M0SpeedUp.duration`` s.
+              Upstream never applies it in 晕眩模式; the stun mode itself is not
+              modelled, so the buff is granted directly.
+            * ``M1SpeedUp.*`` is the 搬运模式 layer (carrying a 寻险水手) and
+              stays unsupported: the carrying checkpoint/mode is absent.
+            """
+
+            if not enemy.first_damage_speed_up_used:
+                values = _enemy_talent_values(enemy)
+                duration = max(0.0, values.get("M0SpeedUp.duration", 0.0))
+                multiplier = max(1.0, values.get("M0SpeedUp.move_speed", 1.0))
+                if duration > 0 and multiplier > 1.0:
+                    enemy.first_damage_speed_up_used = True
+                    enemy.speed_up_until = time_s + frame_seconds(duration)
+                    enemy.speed_up_mult = multiplier
+                    combat_events.add("enemy:speed-up:M0")
             if enemy.blocked_by is None and _enemy_has_prefab(enemy, "Bomb"):
                 trigger_bomb_volley(enemy, time_s)
 
@@ -7954,6 +8035,74 @@ class DeterministicBattleSimulator:
                 result.append(previous)
             return result
 
+        def apply_epdamage_chain(
+            enemy: _EnemyState,
+            target: _OperatorState,
+            time_s: float,
+        ) -> None:
+            """``epdamage.attack@*`` chain (责罚者 ``kitDkmage``).
+
+            After a normal attack lands, up to ``max_target - 1`` nearest other
+            operators within ``projectile_range`` of the previous victim take
+            ``chain.atk_scale``-decaying arts damage (and apoptosis gauge when
+            ``ep_damage_ratio`` is present).  The talent blackboard is read from
+            ``spec.talents``; skill-dealt damage does not trigger the chain yet.
+            """
+
+            values = _enemy_talent_values(enemy)
+            radius = max(0.0, values.get("epdamage.attack@projectile_range", 0.0))
+            jumps = max(0, int(values.get("epdamage.attack@max_target", 0.0)) - 1)
+            scale = max(0.0, values.get("epdamage.attack@chain.atk_scale", 0.0))
+            ratio = max(0.0, values.get("epdamage.attack@ep_damage_ratio", 0.0))
+            if radius <= 0 or jumps <= 0 or scale <= 0:
+                return
+            base = _enemy_attack_power(enemy, time_s)
+            seen = {id(target)}
+            previous = target
+            multiplier = scale
+            for _ in range(min(8, jumps)):
+                candidates = [
+                    ally
+                    for ally in operators
+                    if ally.hp > 0
+                    and id(ally) not in seen
+                    and math.hypot(
+                        ally.spec.position.row - previous.spec.position.row,
+                        ally.spec.position.col - previous.spec.position.col,
+                    )
+                    <= radius + 1e-9
+                ]
+                if not candidates:
+                    break
+                previous = min(
+                    candidates,
+                    key=lambda ally: (
+                        math.hypot(
+                            ally.spec.position.row - previous.spec.position.row,
+                            ally.spec.position.col - previous.spec.position.col,
+                        ),
+                        ally.spec.aggro_seq,
+                    ),
+                )
+                seen.add(id(previous))
+                damage_operator(
+                    enemy,
+                    previous,
+                    base * multiplier,
+                    "arts",
+                    time_s,
+                )
+                if ratio > 0 and previous.hp > 0:
+                    apply_element_gauge(
+                        previous,
+                        "apoptosis",
+                        base * ratio * multiplier,
+                        time_s,
+                        enemy,
+                    )
+                multiplier *= scale
+            combat_events.add("enemy:epdamage-chain")
+
         def resolve_enemy_strike(
             enemy: _EnemyState,
             target: _OperatorState,
@@ -8079,6 +8228,8 @@ class DeterministicBattleSimulator:
             target.hp -= hp_damage
             record_operator_damage_taken(target, hp_damage)
             record_enemy_damage(enemy, hp_damage)
+            if hp_damage > 0:
+                apply_epdamage_chain(enemy, target, time_s)
             extra_targets = normal_attack_extra_targets(enemy, target)
             for ally in extra_targets:
                 damage_operator(
@@ -10209,9 +10360,43 @@ class DeterministicBattleSimulator:
                 )
                 if active and skill_kit is not None and skill_kit.damage_type is not None:
                     damage_type = skill_kit.damage_type
+                # ``attack@chain.max_target`` + ``attack@projectile_range`` on
+                # the selected skill (溯光星源 S1): the skill turns the normal
+                # attack into a chain jump even when the profession has none.
+                # Upstream treats ``chain.max_target`` as the number of jumps
+                # ("可跳跃3次"), so total victims = jumps + 1.
+                chain_count = operator.spec.chain_count
+                chain_radius = operator.spec.chain_radius
+                chain_falloff = operator.spec.chain_falloff
+                skill_chain_jumps = 0
+                if active and skill is not None:
+                    raw_chain = skill.bb.get("attack@chain.max_target")
+                    if raw_chain is not None and int(raw_chain) > 0:
+                        skill_chain_jumps = int(raw_chain)
+                        chain_count = skill_chain_jumps + 1
+                        raw_radius = skill.bb.get("attack@projectile_range")
+                        if raw_radius is not None and float(raw_radius) > 0:
+                            chain_radius = float(raw_radius)
+                        raw_chain_scale = skill.bb.get("attack@chain.atk_scale")
+                        chain_falloff = (
+                            max(0.0, min(1.0, 1.0 - float(raw_chain_scale)))
+                            if raw_chain_scale is not None
+                            else 0.0
+                        )
                 splash_radius = operator.spec.splash_radius
                 if active and skill is not None and skill.splash_radius > 0:
                     splash_radius = skill.splash_radius
+                elif active and skill is not None and skill_chain_jumps <= 0:
+                    # A skill's ``attack@projectile_range`` is its splash radius
+                    # when no explicit ``attack@range_radius`` was parsed and
+                    # the attack is not a chain/volley.  Kept conservative for
+                    # operators whose trait already supplies a larger splash.
+                    raw_projectile_range = skill.bb.get("attack@projectile_range")
+                    if (
+                        raw_projectile_range is not None
+                        and float(raw_projectile_range) > splash_radius
+                    ):
+                        splash_radius = float(raw_projectile_range)
                 if skill_kit is not None and skill_kit.splash_radius is not None:
                     splash_radius = skill_kit.splash_radius
                 blocked_targets = [enemy for enemy in targets if enemy.blocked_by is operator]
@@ -10278,14 +10463,33 @@ class DeterministicBattleSimulator:
                         operator.last_attack_at = time_s
                         combat_events.add("trait:ammo")
                     projectile_kind = operator.spec.projectile.lower()
+                    extrabomb_scale = (
+                        max(0.0, float(skill.bb.get("attack@extrabomb.atk_scale") or 0.0))
+                        if active and skill is not None
+                        else 0.0
+                    )
+                    extrabomb_radius = (
+                        max(
+                            0.0,
+                            float(skill.bb.get("attack@extrabomb.projectile_range") or 0.0),
+                        )
+                        if active and skill is not None
+                        else 0.0
+                    )
+                    extrabomb_stun = (
+                        max(0.0, float(skill.bb.get("attack@extrabomb.stun") or 0.0))
+                        if active and skill is not None
+                        else 0.0
+                    )
                     if (
                         projectile_kind in OPERATOR_PROJECTILE_SPEEDS
                         and len(selected) == 1
                         and max_targets == 1
                         and splash_radius <= 0
                         and not operator.spec.range_aoe
-                        and operator.spec.chain_count <= 1
+                        and chain_count <= 1
                         and hit_times == 1
+                        and extrabomb_scale <= 0
                     ):
                         target = selected[0]
                         operator_projectiles.append(
@@ -10316,6 +10520,16 @@ class DeterministicBattleSimulator:
                                 life_time=(
                                     skill.projectile_life_time
                                     if active and skill is not None
+                                    else 0.0
+                                ),
+                                return_delay=(
+                                    max(
+                                        0.0,
+                                        float(skill.bb.get("attack@projectile_delay_time") or 0.0),
+                                    )
+                                    if active
+                                    and skill is not None
+                                    and projectile_kind == "boomerang"
                                     else 0.0
                                 ),
                             )
@@ -10908,10 +11122,10 @@ class DeterministicBattleSimulator:
                                 time_s=time_s,
                             )
                         combat_events.add("kit:attack-self-heal")
-                    if operator.spec.chain_count > 1 and selected:
+                    if chain_count > 1 and selected:
                         chained = {id(enemy) for enemy in selected}
                         current: _EnemyState = selected[0]
-                        for jump in range(1, operator.spec.chain_count):
+                        for jump in range(1, chain_count):
                             # Upstream keeps chaining from the previous victim's last
                             # position even when that victim died from this hit.
                             # Upstream chains by continuous body distance, not by tile:
@@ -10926,7 +11140,7 @@ class DeterministicBattleSimulator:
                                     enemy.row - current.row,
                                     enemy.col - current.col,
                                 )
-                                <= operator.spec.chain_radius + 1e-9
+                                <= chain_radius + 1e-9
                             ]
                             if not chain_candidates:
                                 break
@@ -10940,7 +11154,7 @@ class DeterministicBattleSimulator:
                                     -enemy.progress,
                                 ),
                             )
-                            chain_scale = (1.0 - operator.spec.chain_falloff) ** jump
+                            chain_scale = (1.0 - chain_falloff) ** jump
                             chain_damage = _damage(
                                 attack
                                 * atk_scale
@@ -10982,6 +11196,56 @@ class DeterministicBattleSimulator:
                             )
                             combat_events.add("status:slow")
                         combat_events.add("trait:chain")
+                        if skill_chain_jumps > 0:
+                            combat_events.add("skill:projectile-chain")
+                    if active and skill is not None and selected:
+                        # 灰毫 S3 (``attack@extrabomb.*``): every normal attack
+                        # fires an extra bomb at the main target.  The travel
+                        # delay is not modelled; the blast lands immediately for
+                        # ``atk_scale`` x ATK physical damage in
+                        # ``projectile_range`` and stuns for ``stun`` seconds.
+                        bomb_primary = selected[0] if selected[0] in enemies else None
+                        if (
+                            extrabomb_scale > 0
+                            and extrabomb_radius > 0
+                            and bomb_primary is not None
+                        ):
+                            bomb_tile = _current_tile(bomb_primary)
+                            bomb_amount = attack * extrabomb_scale
+                            for other in list(enemies):
+                                if other.hp <= 0:
+                                    continue
+                                if operator.spec.ground_only and other.spec.flying:
+                                    continue
+                                if operator.spec.can_hit_fly is False and other.spec.flying:
+                                    continue
+                                other_tile = _current_tile(other)
+                                if (
+                                    math.hypot(
+                                        other_tile.row - bomb_tile.row,
+                                        other_tile.col - bomb_tile.col,
+                                    )
+                                    > extrabomb_radius + 1e-9
+                                ):
+                                    continue
+                                bomb_damage = _damage(
+                                    bomb_amount
+                                    * _target_damage_scale(operator, other, time_s)
+                                    * operator.damage_mult,
+                                    _enemy_defense(other, time_s),
+                                    other.res,
+                                    "phys",
+                                    other.spec.element_res,
+                                )
+                                bomb_damage *= _enemy_damage_taken_mult(other, "phys")
+                                damage_enemy(operator, other, bomb_damage, "phys", time_s)
+                                if other.hp > 0 and extrabomb_stun > 0:
+                                    other.stun_until = max(
+                                        other.stun_until,
+                                        time_s + frame_seconds(extrabomb_stun),
+                                    )
+                                    combat_events.add("status:stun")
+                            combat_events.add("skill:extrabomb")
                     bus.emit(
                         "after_attack",
                         source=operator,
@@ -11042,6 +11306,10 @@ class DeterministicBattleSimulator:
                     combat_events.add("projectile:expire")
                     continue
                 if operator_projectile.returning:
+                    if operator_projectile.age < 0:
+                        # ``attack@projectile_delay_time`` still holds the
+                        # boomerang at the impact point.
+                        continue
                     return_to = operator_projectile.return_to
                     if return_to is None or return_to not in operators:
                         operator_projectiles.remove(operator_projectile)
@@ -11118,6 +11386,8 @@ class DeterministicBattleSimulator:
                                 speed=BOOMERANG_RETURN_SPEED,
                                 returning=True,
                                 return_to=operator_projectile.source,
+                                return_delay=operator_projectile.return_delay,
+                                age=-operator_projectile.return_delay,
                                 visual="boomerang",
                             )
                         )
