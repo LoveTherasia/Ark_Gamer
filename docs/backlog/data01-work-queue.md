@@ -4,7 +4,7 @@
 
 - 数据版本：`act3autochess@V3_1_1`
 - 生成日期：2026-12-11
-- 待实现：727 keys / 2308 entries (partial 369，unsupported 358)
+- 待实现：727 keys / 2308 entries (partial 377，unsupported 350)
 - 工作包：15 个，批次 80 个，每批最多 10 keys
 
 ## 工作包
@@ -17,9 +17,9 @@
 | `WP04_death_explosion_zone` | 死亡爆炸/持续区域 | 1 | 2 | 1 | 0 | 1 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_effects_engine.py`<br>`tests/test_enemy_special_skills.py` |
 | `WP05_aura_element` | 光环/元素 | 10 | 63 | 6 | 4 | 1 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_effects_engine.py` |
 | `WP06_enemy_on_hit` | 敌人命中/爆头 | 1 | 2 | 1 | 0 | 1 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_enemy_special_skills.py` |
-| `WP07_bond_layers` | 盟约层数/上阶效果 | 4 | 4 | 0 | 4 | 1 | `src/ark_gamer/meta/bonds.py`<br>`src/ark_gamer/meta/bond_hooks.py`<br>`tests/test_bond_hooks.py` |
-| `WP08_item_mechanics` | 装备机制 | 2 | 4 | 0 | 2 | 1 | `src/ark_gamer/meta/items.py`<br>`tests/test_meta_items.py` |
-| `WP09_band_mechanics` | 策略（band）机制 | 4 | 37 | 2 | 2 | 1 | `src/ark_gamer/meta/band_hooks.py`<br>`tests/test_band_hooks.py` |
+| `WP07_bond_layers` | 盟约层数/上阶效果 | 4 | 4 | 4 | 0 | 1 | `src/ark_gamer/meta/bonds.py`<br>`src/ark_gamer/meta/bond_hooks.py`<br>`tests/test_bond_hooks.py` |
+| `WP08_item_mechanics` | 装备机制 | 2 | 4 | 2 | 0 | 1 | `src/ark_gamer/meta/items.py`<br>`tests/test_meta_items.py` |
+| `WP09_band_mechanics` | 策略（band）机制 | 4 | 37 | 4 | 0 | 1 | `src/ark_gamer/meta/band_hooks.py`<br>`tests/test_band_hooks.py` |
 | `WP10_terrain_devices` | 地形/装置/弹道 | 19 | 95 | 9 | 10 | 2 | `src/ark_gamer/simulator/battle_grid.py`<br>`src/ark_gamer/simulator/deterministic.py`<br>`tests/test_battle_grid.py` |
 | `WP11_animation_display` | 动画/表现型长尾 | 21 | 34 | 5 | 16 | 3 | `src/ark_gamer/simulator/effect_coverage.py` |
 | `WP12_enemy_ai_long_tail` | 敌人 AI 长尾 | 22 | 26 | 7 | 15 | 3 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_enemy_state_machines.py` |

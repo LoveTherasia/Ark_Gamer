@@ -6,8 +6,8 @@
   "summary": {
     "keys": 727,
     "entries": 2308,
-    "partial": 369,
-    "unsupported": 358,
+    "partial": 377,
+    "unsupported": 350,
     "work_packages": 15,
     "batches": 80,
     "batch_size": 10
@@ -324,7 +324,7 @@
       "keys": 4,
       "entries": 4,
       "status": {
-        "unsupported": 4
+        "partial": 4
       },
       "sources": {
         "bond": 4
@@ -363,7 +363,7 @@
       "keys": 2,
       "entries": 4,
       "status": {
-        "unsupported": 2
+        "partial": 2
       },
       "sources": {
         "item": 2
@@ -396,8 +396,7 @@
       "keys": 4,
       "entries": 37,
       "status": {
-        "partial": 2,
-        "unsupported": 2
+        "partial": 4
       },
       "sources": {
         "band": 4

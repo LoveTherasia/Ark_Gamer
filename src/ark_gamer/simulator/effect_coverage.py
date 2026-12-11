@@ -726,6 +726,10 @@ def _item_key_status(buff: dict[str, Any], key: str) -> CoverageStatus | None:
         return "supported"
     if key in SUPPORTED_EQUIPMENT_KEYS:
         return "supported"
+    if key in {"atk_speed_layer_max", "max_layer"}:
+        # ``meta.items.EquipmentSystem`` reads and caps the layer count; the
+        # deterministic battle engine still applies the resulting stats.
+        return "partial"
     if key == "cold" and "prob" in (buff.get("bb") or {}):
         # 谢拉格不融冰: prob + cold is applied by the equipment on-hit path.
         return "supported"
@@ -747,6 +751,10 @@ def _band_key_status(buff_key: str, key: str, bb: dict[str, float]) -> CoverageS
         and ("count" in bb or "respawn_time" in bb)
     ):
         return "not_applicable"
+    if buff_key == "skill_gain_gold_cd_by_gold" and key in {"mingold", "maxgold"}:
+        # ``BandHooks.command_gold`` rolls the payout interval; match-level
+        # command wiring still has to call it.
+        return "partial"
     return None
 
 
@@ -842,6 +850,13 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 lookup_key in implemented and lookup_key not in UNUSED_BOND_KEYS
             ):
                 status: CoverageStatus | None = "supported"
+            elif lookup_key.startswith("bond_eff_kjerag[storm].") or lookup_key == (
+                "ex_bond_char_cnt"
+            ):
+                # ``meta.bond_hooks`` projects the storm parameters and the
+                # extra member gate; the deterministic battle has no tick
+                # scheduler/cold→freeze chain and no combat consumer for ex yet.
+                status = "partial"
             elif (
                 lookup_key
                 in {

@@ -43,7 +43,6 @@ unsupported,ammo_recover,2,chess.skill
 unsupported,arcane_idle_delay,2,chess.talent
 unsupported,arcane_max,2,chess.talent
 unsupported,arcane_step,2,chess.talent
-unsupported,atk_speed_layer_max,2,item
 unsupported,attack@aim_duration,2,chess.skill
 unsupported,attack@aim_interval,2,chess.skill
 unsupported,attack@cetsyr_s_3[cal_hp_ratio].interval,2,chess.skill
@@ -157,7 +156,6 @@ unsupported,max_dist,2,chess.trait
 unsupported,max_distance,2,chess.skill
 unsupported,max_duration,2,chess.skill
 unsupported,max_hit_cnt,2,enemy.skill
-unsupported,max_layer,2,item
 unsupported,max_projectile_count,2,enemy.skill
 unsupported,max_sp,2,chess.talent
 unsupported,max_target_attack,2,chess.skill
@@ -300,9 +298,6 @@ unsupported,big_prob_base,1,bond
 unsupported,big_prob_max,1,bond
 unsupported,big_prob_per_stack,1,bond
 unsupported,bleed_duration,1,bond
-unsupported,bond_eff_kjerag[storm].base_time,1,bond
-unsupported,bond_eff_kjerag[storm].interval,1,bond
-unsupported,bond_eff_kjerag[storm].time_per_stack,1,bond
 unsupported,bus.half_cnt,1,enemy.talent
 unsupported,bus.max_cnt,1,enemy.talent
 unsupported,cd_duration,1,bond
@@ -317,7 +312,6 @@ unsupported,duration_wait,1,enemy.skill
 unsupported,emit_count,1,chess.talent
 unsupported,end_duration,1,bond
 unsupported,enemy_cnvsax[cd].cooldown,1,enemy.skill
-unsupported,ex_bond_char_cnt,1,bond
 unsupported,ex_char_cnt,1,bond
 unsupported,extra_add,1,chess.trait
 unsupported,fixed_duration,1,enemy.skill
@@ -333,10 +327,8 @@ unsupported,max_hp_2,1,band
 unsupported,max_hp_3,1,band
 unsupported,max_hp_per_cnt,1,band
 unsupported,max_valid_stack_cnt,1,chess.talent
-unsupported,maxgold,1,band
 unsupported,maxhp,1,enemy.skill
 unsupported,maxweight,1,band
-unsupported,mingold,1,band
 unsupported,minweight,1,band
 unsupported,no_attack_duration,1,bond
 unsupported,pow.time,1,enemy.talent
@@ -456,6 +448,7 @@ partial,atk_scale_link,2,chess.skill
 partial,atk_scale_per_interval,2,chess.skill
 partial,atk_scale_s1,2,chess.skill
 partial,atk_scale_up,2,chess.talent
+partial,atk_speed_layer_max,2,item
 partial,atkboostCore.attack@stun_duration,2,enemy.talent
 partial,atkboostCore.max_stack_count,2,enemy.talent
 partial,atkup.atk_scale,2,enemy.talent
@@ -568,6 +561,7 @@ partial,magic_resistance_per_interval,2,chess.skill
 partial,max_add_on_scale,2,chess.talent
 partial,max_atk,2,chess.skill
 partial,max_def,2,chess.skill
+partial,max_layer,2,item
 partial,max_magic_resistance,2,chess.skill
 partial,max_respawn_cnt,2,item
 partial,min_add_on_scale,2,chess.talent
@@ -683,6 +677,9 @@ partial,base_damage_value,1,bond
 partial,base_ex_damage_scale,1,bond
 partial,block_free_time,1,enemy.skill
 partial,blockee_atk_scale,1,enemy.skill
+partial,bond_eff_kjerag[storm].base_time,1,bond
+partial,bond_eff_kjerag[storm].interval,1,bond
+partial,bond_eff_kjerag[storm].time_per_stack,1,bond
 partial,check_block.hit,1,enemy.talent
 partial,combat_atk_scale,1,enemy.skill
 partial,damage_scale_extra,1,bond
@@ -697,6 +694,7 @@ partial,enemy_cnvsax[cd].interval,1,enemy.skill
 partial,enemy_dyjsww_blink_buff[ally].duration,1,enemy.skill
 partial,enemy_dyjsww_blink_buff[enemy].duration,1,enemy.skill
 partial,enrage.hp_ratio,1,enemy.talent
+partial,ex_bond_char_cnt,1,bond
 partial,ex_damage_duration,1,bond
 partial,growup1.hp_ratio,1,enemy.talent
 partial,growup1.interval,1,enemy.talent
@@ -712,6 +710,8 @@ partial,magic_res_max_base,1,bond
 partial,magic_res_max_min,1,bond
 partial,magic_res_max_per_stack,1,bond
 partial,max_free_respawn_cnt,1,bond
+partial,maxgold,1,band
+partial,mingold,1,band
 partial,periodic_damage.damage,1,enemy.talent
 partial,pow.add_max_atk,1,enemy.talent
 partial,range.attack@atk_scale_range,1,enemy.talent

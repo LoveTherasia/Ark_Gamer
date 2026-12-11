@@ -568,6 +568,23 @@ def test_caledo_burst_ratios_are_partial() -> None:
 
 
 @pytest.mark.skipif(not BASELINE_DATA.exists(), reason="Stronghold data is not installed")
+def test_wp07_wp08_wp09_keys_are_partial() -> None:
+    report = effect_coverage(BASELINE_DATA)
+    keys = {row["key"]: row for row in report["keys"]}
+    for key in (
+        "bond_eff_kjerag[storm].base_time",
+        "bond_eff_kjerag[storm].interval",
+        "bond_eff_kjerag[storm].time_per_stack",
+        "ex_bond_char_cnt",
+        "atk_speed_layer_max",
+        "max_layer",
+        "mingold",
+        "maxgold",
+    ):
+        assert keys[key]["status"] == "partial", key
+
+
+@pytest.mark.skipif(not BASELINE_DATA.exists(), reason="Stronghold data is not installed")
 def test_act3_coverage_does_not_regress() -> None:
     import json
 

@@ -22,9 +22,11 @@ def test_every_remaining_key_has_a_domain() -> None:
     stored = json.loads(path.read_text(encoding="utf-8"))
     assert stored["domains"] == domains
     assert report["summary"]["unsupported_keys"] > 0
-    # V3_1_1 adds four bond and four damage long-tail keys; the stored baseline
-    # equality above is the regression guard for their exact domain counts.
-    assert domains["bond"]["unsupported"] == 4
+    # WP07 moves the four Kjerag/ex bond keys to partial; damage still has
+    # four unsupported long-tail keys.  The stored-domain equality above is
+    # the regression guard for the exact counts.
+    assert domains["bond"].get("unsupported", 0) == 0
+    assert domains["bond"]["partial"] == 4
     assert domains["damage"]["unsupported"] == 4
 
 

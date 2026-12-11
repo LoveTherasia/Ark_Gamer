@@ -263,11 +263,11 @@ python scripts/backlog.py render
     - [ ] replacedCount float32/banker rounding
     - [ ] timing 重算并保持窗口
 
-- [ ] **DATA-01 — 剩余 blackboard 长尾（358 unsupported / 671 条）**
+- [ ] **DATA-01 — 剩余 blackboard 长尾（350 unsupported / 661 条）**
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：基线已切换到 act3autochess@V3_1_1：supported 556 键/3153 条；partial 369 键/1637 条；unsupported 358 键/671 条；not_applicable 24 键/55 条。WP15 已注册镜匠 char_4169_caledo 专属 kit（142 kits），hp_ratio_1/hp_ratio_2 已读取并降为 partial；WP04 已补 DeadBoom.interval 初始层语义，但仍 partial。V3_1→V3_1_1 新增 11 个 unsupported 键：谢拉格风暴 base_time/interval/time_per_stack、bond base_damage/damage_per_stack/end_duration/ex_bond_char_cnt、镜匠 hp_ratio_1/hp_ratio_2（已 partial）与 slow_down_duration/talent_range_flag（属于截云/诗怀雅）。
+  - 当前状态：基线已切换到 act3autochess@V3_1_1：supported 556 键/3153 条；partial 377 键/1647 条；unsupported 350 键/661 条；not_applicable 24 键/55 条。WP15 镜匠 kit（142 kits）与 WP04 DeadBoom.interval 仍 partial；WP06 headshot_trapdamage 已解析但缺友方装置路径；WP07 谢拉格风暴四键与 ex_bond_char_cnt 已投影为 partial；WP08 atk_speed_layer_max/max_layer 已读取封顶为 partial；WP09 coin/round 与 mingold/maxgold 已由 BandHooks 消费为 partial。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告
