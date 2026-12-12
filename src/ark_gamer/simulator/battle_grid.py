@@ -8,10 +8,10 @@ data does not precompute.
 It is intentionally independent of the battle loop: route expansion and tests
 can use it before the engine grows continuous positions.
 
-Enemy ``BuildBridge`` (``bridge_duration``) is not applied here: the enemy path
-is the stage's precomputed ``groundPathsWithDevices`` flow field, so this module
-does not mutate passability at runtime.  Upstream 0.4.2 also leaves the 架桥船工
-bridges out of its simulation.
+Enemy ``BuildBridge`` (``bridge_duration`` / ``time_each_tile``) is not applied
+here: the enemy path is the stage's precomputed ``groundPathsWithDevices`` flow
+field, so this module does not mutate passability at runtime.  Upstream 0.4.2
+also leaves the 架桥船工 bridges out of its simulation.
 """
 
 from __future__ import annotations

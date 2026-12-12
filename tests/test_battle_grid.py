@@ -9,7 +9,7 @@ from ark_gamer.data import load_stronghold_data
 from ark_gamer.schemas.common import GridPosition
 from ark_gamer.simulator.battle_grid import BattleGrid
 from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
-from ark_gamer.simulator.effects import skill_from_record
+from ark_gamer.simulator.effects import enemy_skills, skill_from_record
 from ark_gamer.simulator.scenario import (
     SimEffect,
     SimEnemy,
@@ -470,3 +470,150 @@ def test_parrot_m0_speed_up_duration_shortens_leak_time() -> None:
     # ~10 s, so only the boosted run clears the path inside 68 s.
     assert not baseline.leaks
     assert boosted.leaks
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_lrmzrd_max_projectile_count_orbits_and_hits() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.enemies["enemy_1431_lrmzrd"]
+    skills = enemy_skills(raw)
+    assert skills[0].prefab_key == "summonFireball"
+    assert skills[0].bb["max_projectile_count"] == 3
+    assert skills[0].atk_scale == pytest.approx(1.0)
+    operator = _operator(atk=0, row=0, col=0, offsets=[(0, 0)], skills=[])
+    enemy = _enemy(
+        "enemy_1431_lrmzrd",
+        hp=100000,
+        path=[(0, 1), (0, 2)],
+        atk=900,
+        speed=0.0,
+        damage_type="arts",
+    )
+    enemy.skills = skills
+    # Fragments spawn at 0 / 15 / 30 s and each sweeps over the adjacent tile
+    # once for 100 % ATK arts (900).
+    result = _simulate([operator], [enemy], seconds=33.0)
+    assert "enemy-skill:summonFireball:spawn" in result.applied_effects
+    assert "enemy-skill:summonFireball:hit" in result.applied_effects
+    stats = next(stats for stats in result.unit_stats if stats.unit_id == "operator:op")
+    assert stats.damage_taken == pytest.approx(3 * 900.0)
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_lrmzrd_max_projectile_count_caps_live_fragments() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.enemies["enemy_1431_lrmzrd"]
+    skills = enemy_skills(raw)
+    assert skills[0].bb["max_projectile_count"] == 3
+    far_operator = _operator(atk=0, row=5, col=5, offsets=[(0, 0)], skills=[])
+    enemy = _enemy(
+        "enemy_1431_lrmzrd",
+        hp=100000,
+        path=[(0, 1), (0, 2)],
+        atk=900,
+        speed=0.0,
+        damage_type="arts",
+    )
+    enemy.skills = skills
+    # No operator touches the three live fragments, so the 45 s cast is skipped.
+    result = _simulate([far_operator], [enemy], seconds=46.0)
+    assert "enemy-skill:summonFireball:cap" in result.applied_effects
+    assert "enemy-skill:summonFireball:hit" not in result.applied_effects
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_lasso_uses_projectile_life_time_for_stun_and_dot() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.enemies["enemy_9033_acdeer"]
+    skills = enemy_skills(raw)
+    lasso = next(skill for skill in skills if skill.prefab_key == "Lasso")
+    assert lasso.bb["projectile_life_time"] == pytest.approx(10.0)
+    assert lasso.atk_scale == pytest.approx(0.2)
+    operator = _operator(atk=0, row=0, col=0, offsets=[(0, 0)], skills=[])
+    enemy = _enemy(
+        "enemy_9033_acdeer",
+        hp=100000,
+        path=[(0, 1), (0, 2)],
+        atk=800,
+        speed=0.0,
+        damage_type="arts",
+    )
+    enemy.skills = skills
+    # Lasso's 40 s initial cooldown: the stun and 1 s rider last the data's
+    # 10 s, i.e. ten 20 % ATK arts ticks (160 each).
+    result = _simulate([operator], [enemy], seconds=52.0)
+    assert "enemy-skill:Lasso" in result.applied_effects
+    assert "status:stun" in result.applied_effects
+    assert "dot:operator" in result.applied_effects
+    stats = next(stats for stats in result.unit_stats if stats.unit_id == "operator:op")
+    assert stats.damage_taken == pytest.approx(10 * 160.0)
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_nymph_skill_plain_projectile_range_drives_splash() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.chess["chess_char_6_10_a"]
+    skill = skill_from_record(raw["skills"][1]).model_copy(update={"sp_cost": 0.0, "init_sp": 0.0})
+    assert skill.bb["atk_scale"] == pytest.approx(2.7)
+    assert skill.bb["projectile_range"] == pytest.approx(1.5)
+
+    def run(active_skill):
+        operator = _operator(
+            atk=100,
+            row=0,
+            col=0,
+            offsets=[(0, 1), (0, 2)],
+            skills=[active_skill],
+            damage_type="arts",
+        )
+        enemies = [
+            _enemy("main", hp=100000, path=[(0, 1), (0, 2)]),
+            _enemy("splash", hp=100000, path=[(0, 2), (0, 3)]),
+        ]
+        return _simulate([operator], enemies, seconds=0.5)
+
+    with_range = run(skill)
+    without_range = run(
+        skill.model_copy(
+            update={
+                "bb": {key: value for key, value in skill.bb.items() if key != "projectile_range"}
+            }
+        )
+    )
+    # 270 % ATK on the main target + the same damage on the 1.5-tile splash.
+    assert sum(with_range.damage_by_type.values()) == pytest.approx(540.0)
+    assert sum(without_range.damage_by_type.values()) == pytest.approx(270.0)
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold V3_1_1 data is not installed")
+def test_acrbot_talent_projectile_range_drives_death_explosion() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw = data.chess["chess_char_5_22_a"]
+    talent_raw = raw["talents"][0]["bb"]
+    assert talent_raw["projectile_range"] == pytest.approx(1.7)
+    assert talent_raw["atk_scale"] == pytest.approx(1.5)
+    talent = SimEffect(
+        source_id="talent:acrbot",
+        name="荒蛮之心",
+        kind="talent",
+        bb={
+            str(key): float(value)
+            for key, value in talent_raw.items()
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+        },
+    )
+    operator = _operator(
+        atk=100,
+        row=0,
+        col=1,
+        offsets=[(0, 0)],
+        skills=[],
+        talents=[talent],
+        block=1,
+    ).model_copy(update={"hp": 100})
+    enemy = _enemy("killer", hp=100000, path=[(0, 1), (0, 2)], atk=1000, interval=1.0)
+    result = _simulate([operator], [enemy], seconds=0.5)
+    assert "talent:death-explosion" in result.applied_effects
+    assert "status:stun" in result.applied_effects
+    # 150 % ATK arts on the killer inside the 1.7-tile death blast.
+    assert result.damage_by_type["arts"] == pytest.approx(150.0)
