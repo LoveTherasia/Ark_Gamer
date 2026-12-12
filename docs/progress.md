@@ -37,7 +37,7 @@
 - ✅ P1 全部完成（24/24）：SIM-05 地图装置、SIM-08 可选中、SIM-10 穿透/暴击/闪避/格挡、SIM-11 护盾/伤判链、SIM-12 治疗/孤立、SIM-14 状态叠加、SIM-15 元素 gauge、SIM-19 技能结束、SIM-22 Token、SIM-25 技能调度、SIM-26 形态切换、SIM-27 死亡爆炸/分裂/召唤、SIM-28 敌人光环/区域伤害、SIM-29 恐惧/诱导/隐匿恢复/传送、SIM-31 投射物/回环、SIM-32 DP 经济与再部署、SIM-33 战斗结果统计、GEN-05 悬赏敌人、META-01 Match 状态机、META-02 策略指令、META-03 机变、META-04 悬赏/商店/战术决策、TEST-04 覆盖阈值。
 - ✅ Meta 与多人玩法：META-05..12/14、SIM-30/34/35/36 已完成。
 - ✅ 剩余收尾：OBS-01/02、DATA-02/03/04、META-13/15/16 已完成；DATA-01 仍为 partial（V3_1_1 覆盖 360 unsupported / 675 条，bond/damage 各 4 个 unsupported）；总进度 68/69。
-- 🟡 DATA-01 工作队列（2026-12-11）：727 keys / 2308 entries 已全部分配到 15 WP / 80 批次；首批 WP15 镜匠 kit 已合入，编排协议见 `docs/agent-orchestration.md`。
+- 🟡 DATA-01 工作队列（2026-12-12）：722 keys / 2303 entries 已全部分配到 15 WP / 80 批次，并写入 80 项任务清单；五层子智能体探针通过（DEPTH5_OK），编排协议见 `docs/agent-orchestration.md`。
 - ✅ 0.4.0 规程房间已端到端跑通：room.create(version) → room.contentReady(cs) → ready/start → INFO/BAND/CUSTOM/BATTLE_CHECK → R1 PREP/COMBAT/SETTLE → R2；详见 `docs/verification/2026-11-24-final-gaps.md` 与 `scripts/verify_room_flow.py`。
 - ✅ 真实服务器复验（2026-12-10）：0.4.0/V3_1 与临时完整 0.4.2/V3_1_1 的单人、双人协作房间均完成 R1 → R2；新增 `scripts/verify_coop_flow.py`，详见 `docs/verification/2026-12-10-real-server-room-coop.md`。
 

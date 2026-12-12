@@ -12,7 +12,8 @@ coverage 报告
 
 ## 1. 深度与角色
 
-- 子智能体树最大深度：**4**（`opencode.json` 的 `experimental.subagent_depth`）。
+- 子智能体树最大深度：**5**（`opencode.json` 的 `experimental.subagent_depth`）。
+  2026-12-12 实测链：`DEPTH1_OK → DEPTH2_OK → DEPTH3_OK → DEPTH4_OK → DEPTH5_OK`。
 - 父智能体：只做编排、共享文件集成、合并与验收，不直接抢子智能体的文件。
 - 子智能体：只处理一个 WP / 批次；提交后释放租约并停止。
 - 共享集成文件（`effect_coverage.py`、覆盖率基线、`docs/backlog`）由父智能体串行更新，
@@ -34,8 +35,8 @@ python scripts/plan_workpackages.py
 当前结果：
 
 ```text
-727 keys / 2308 entries
-partial 367, unsupported 360
+722 keys / 2303 entries
+partial 375, unsupported 347
 15 WPs, 80 batches, 每批最多 10 keys
 ```
 
@@ -44,7 +45,14 @@ partial 367, unsupported 360
 - 队列 key 集合与 `effect-keys-act3.csv` 完全一致；
 - 每个 key 只分配一次；
 - WP 锁文件都存在；
-- 协议深度为 4。
+- 协议深度为 5。
+
+把 80 个批次装入会话任务清单：
+
+```powershell
+python scripts/sync_task_queue.py
+# loaded 80 batches into data/processed/tasklist.json
+```
 
 ## 3. worktree + 文件锁
 

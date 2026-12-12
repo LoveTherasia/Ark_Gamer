@@ -33,7 +33,7 @@ def test_queue_assigns_every_remaining_key_once() -> None:
 
 def test_queue_protocol_and_paths_are_consistent() -> None:
     queue = _queue()
-    assert queue["protocol"]["max_subagent_depth"] == 4
+    assert queue["protocol"]["max_subagent_depth"] == 5
     assert queue["protocol"]["worktree_root"] == ".worktrees"
     for package in queue["work_packages"]:
         assert package["lock_files"]

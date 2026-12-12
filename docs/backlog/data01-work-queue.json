@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "version": "act3autochess@V3_1_1",
-  "generated_at": "2026-12-11",
+  "generated_at": "2026-12-12",
   "source": "data/processed/effect-coverage-act3.json",
   "summary": {
     "keys": 722,
@@ -13,7 +13,7 @@
     "batch_size": 10
   },
   "protocol": {
-    "max_subagent_depth": 4,
+    "max_subagent_depth": 5,
     "worktree_root": ".worktrees",
     "lock_script": "scripts/ark_lock.py",
     "lease_package_field": "wp id",

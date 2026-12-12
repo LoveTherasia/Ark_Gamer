@@ -3,7 +3,7 @@
 > 由 `scripts/plan_workpackages.py` 从 data/processed/effect-coverage-act3.json 生成；请勿手改。
 
 - 数据版本：`act3autochess@V3_1_1`
-- 生成日期：2026-12-11
+- 生成日期：2026-12-12
 - 待实现：722 keys / 2303 entries (partial 375，unsupported 347)
 - 工作包：15 个，批次 80 个，每批最多 10 keys
 
@@ -114,7 +114,7 @@
 
 ## 协议
 
-- 子智能体树最大深度：4
+- 子智能体树最大深度：5
 - worktree 根目录：`.worktrees`
 - 文件锁：`scripts/ark_lock.py`，lease package = WP id
 - 每个 worktree 只处理一个 WP / 批次；合入前必须在该 worktree 跑针对性测试。

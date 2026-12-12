@@ -280,7 +280,7 @@ def build_queue(data_dir: Path) -> dict[str, Any]:
             "batch_size": BATCH_SIZE,
         },
         "protocol": {
-            "max_subagent_depth": 4,
+            "max_subagent_depth": 5,
             "worktree_root": ".worktrees",
             "lock_script": "scripts/ark_lock.py",
             "lease_package_field": "wp id",
