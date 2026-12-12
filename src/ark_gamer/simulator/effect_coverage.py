@@ -294,6 +294,123 @@ _TRIGGERED_SUMMON_KEYS = frozenset(
     }
 )
 
+# WP14-b02: the numbered ``1.*`` generic long tail of six V3_1_1 enemy kits.
+# Each key below is only promoted when the parser behind its mechanic really
+# builds state for this record; the rest stay partial/unsupported with the
+# upstream execution point recorded here:
+#
+# * ``1.block_damage_max_times`` — 9020 碎铳之簧 频次护盾: ``enemy_shield_effects``
+#   grants the spawn-time 5-hit shield (any HP damage type, as upstream
+#   ``shieldHits``).  The re-raise after ``1.regenerate_duration`` and the
+#   "unblockable while shielded" flag are not modelled, which keeps the
+#   regenerate key partial (below).
+# * ``1.damage_atk_scale`` — 9006 假想敌：蚀裂 death cloud: ``enemy_talent_effects``
+#   now carries the complete ``1.projectile_range`` / ``1.projectile_life_time``
+#   / ``1.interval`` / ``1.damage_atk_scale`` family, which is exactly what
+#   ``deterministic``'s death hook reads, so the zone ticks ``atk * 0.15`` arts
+#   per second.  The cloud is placed on the death tile instead of the killer's
+#   tile (the lane engine has no post-death projectile).
+# * ``1.interval`` — executed for the 蚀裂 cloud only.  元核孽生者
+#   (1439_dslntf / _2) uses it as a neural pulse period behind a "first damage
+#   taken" state; the engine has no such trigger and no neural aura field, so
+#   those entries stay partial.
+# * ``1.hp_ratio`` — executed for 假想敌：胄 (9013_acstmk / _2): upstream
+#   ``kitHelm`` reads the threshold here and the phys/arts damage-taken
+#   multiplier from ``1.damage_scale``, which maps onto the generic
+#   ``low_hp_dr_*`` pair.  管/弦 (9021/9022) spell the same number for their
+#   summon-cadence switch; that timer is absent, so the key stays partial.
+# * ``1.prob`` — 管's 10 % physical/arts dodge while below half HP, not a summon
+#   roll.  The engine has no enemy dodge state and no low-HP buff layer.
+# * ``1.range_radius`` — 元核孽生者 neural-pulse radius.  ``enemy_aura_effect``
+#   would apply it from spawn (no first-damage gate) and has no element field,
+#   so the pulse is not approximated.
+# * ``1.disarmed_duration`` / ``1.dynamic`` — 王权号令 equipment rows
+#   (10028/10029/10030): the wand's first-hit 3 s disarm and each piece's holder
+#   barrier.  Upstream ``kitLion`` reads the *enemy*-side barrier from its own
+#   ``store`` / ``storeA`` skill; the lane engine has no equipment-pickup flow
+#   for either side, so the values are only surfaced by
+#   ``enemy_talent_effects`` (``equipment_disarmed_duration`` /
+#   ``equipment_barrier_amount``).
+# * ``1.regenerate_duration`` — the 25 s shield re-raise of 9018/9019/9020.  The
+#   spawn shield and the arts barrier are separate layers (9018's
+#   ``1.shield_ratio`` is not modelled), and there is no re-raise scheduler or
+#   silence window, so the key is surfaced (``spring_regenerate_duration``) but
+#   partial.
+# * ``1.hit_times_to_switch`` — 余音 (9023_acdums) form switch after 10 ally
+#   damage instances.  The engine has no echo form machine (gold ASPD / dark
+#   ATK+move layers, area pulse on hit, ensemble skill), so the key stays
+#   unsupported rather than being approximated.
+_GENERIC_LONG_TAIL_KEYS = frozenset(
+    {
+        "1.block_damage_max_times",
+        "1.damage_atk_scale",
+        "1.disarmed_duration",
+        "1.dynamic",
+        "1.hit_times_to_switch",
+        "1.hp_ratio",
+        "1.interval",
+        "1.prob",
+        "1.range_radius",
+        "1.regenerate_duration",
+    }
+)
+
+
+def _generic_long_tail_status(
+    enemy: dict[str, Any],
+    key: str,
+) -> CoverageStatus | None:
+    """Record-aware status for one WP14-b02 numbered key."""
+
+    from .effects import (
+        enemy_conditional_stats,
+        enemy_shield_effects,
+        enemy_summon_rules,
+        enemy_talent_effects,
+    )
+
+    if key == "1.block_damage_max_times":
+        return (
+            "supported"
+            if any(
+                shield.hits > 0 and shield.group == "spring"
+                for shield in enemy_shield_effects(enemy)
+            )
+            else None
+        )
+    if key == "1.damage_atk_scale":
+        # The talent effect carries the key only when the whole death-cloud
+        # family is present, which is what the runtime death hook requires.
+        return (
+            "supported"
+            if any(
+                float(effect.bb.get("1.damage_atk_scale", 0.0) or 0.0) > 0
+                for effect in enemy_talent_effects(enemy)
+            )
+            else None
+        )
+    if key == "1.interval":
+        if any("1.interval" in effect.bb for effect in enemy_talent_effects(enemy)):
+            return "supported"
+        return "partial"
+    if key == "1.hp_ratio":
+        conditional = enemy_conditional_stats(enemy)
+        if float(conditional.get("low_hp_dr_value", 0.0) or 0.0) > 0:
+            return "supported"
+        if enemy_summon_rules(enemy) is not None:
+            return "partial"
+        return None
+    if key in {
+        "1.disarmed_duration",
+        "1.dynamic",
+        "1.prob",
+        "1.range_radius",
+        "1.regenerate_duration",
+    }:
+        return "partial"
+    return None
+
+
 # Top-level bond fields read by the hand-authored bond specs or expanded by
 # ``deterministic._bb_with_layers``:
 #   ursus_bond_spec: hp_base / hp_per_stack
@@ -768,6 +885,11 @@ def _enemy_runtime_override(
         if enemy_summon_rules(enemy) is not None:
             return "partial"
         return None
+
+    # WP14-b02 numbered ``1.*`` generic long tail: the status depends on the
+    # parser backing each record (see ``_GENERIC_LONG_TAIL_KEYS``).
+    if key in _GENERIC_LONG_TAIL_KEYS:
+        return _generic_long_tail_status(enemy, key)
 
     # ``Aura.range_radius`` / ``aura.range_radius`` is only meaningful when
     # ``enemy_aura_effect`` builds a runtime aura from the same record.  9034's
