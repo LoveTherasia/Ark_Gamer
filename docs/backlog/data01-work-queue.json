@@ -4,10 +4,10 @@
   "generated_at": "2026-12-12",
   "source": "data/processed/effect-coverage-act3.json",
   "summary": {
-    "keys": 722,
-    "entries": 2303,
+    "keys": 720,
+    "entries": 2301,
     "partial": 375,
-    "unsupported": 347,
+    "unsupported": 345,
     "work_packages": 15,
     "batches": 80,
     "batch_size": 10
@@ -1644,14 +1644,14 @@
     {
       "id": "WP14_generic_long_tail",
       "title": "通用长尾",
-      "keys": 249,
-      "entries": 413,
+      "keys": 247,
+      "entries": 411,
       "status": {
         "partial": 145,
-        "unsupported": 104
+        "unsupported": 102
       },
       "sources": {
-        "enemy.talent": 143,
+        "enemy.talent": 141,
         "item": 27,
         "band": 29,
         "enemy.skill": 24,
@@ -1685,8 +1685,6 @@
         {
           "id": "WP14_generic_long_tail-b02",
           "keys": [
-            "1.block_damage_max_times",
-            "1.damage_atk_scale",
             "1.disarmed_duration",
             "1.dynamic",
             "1.hit_times_to_switch",
@@ -1694,15 +1692,15 @@
             "1.interval",
             "1.prob",
             "1.range_radius",
-            "1.regenerate_duration"
+            "1.regenerate_duration",
+            "1.scale_attribute",
+            "1.shield_ratio"
           ],
           "entries": 22
         },
         {
           "id": "WP14_generic_long_tail-b03",
           "keys": [
-            "1.scale_attribute",
-            "1.shield_ratio",
             "2.hit_times_to_switch",
             "2.max_stack_cnt",
             "2.max_valid_stack_cnt",
@@ -1710,15 +1708,15 @@
             "2.range_radius",
             "2.value",
             "2.vtshld.dynamic",
-            "2.vtswd.dynamic"
+            "2.vtswd.dynamic",
+            "2.vtwand.disarmed_duration",
+            "2.vtwand.dynamic"
           ],
           "entries": 12
         },
         {
           "id": "WP14_generic_long_tail-b04",
           "keys": [
-            "2.vtwand.disarmed_duration",
-            "2.vtwand.dynamic",
             "2.work_time",
             "3.duration",
             "3.hp_ratio",
@@ -1726,15 +1724,15 @@
             "4.ep_damage_ratio_depassion",
             "4.ep_damage_ratio_passion",
             "Armor.hp_ratio",
-            "AtkUp.damage_resistance"
+            "AtkUp.damage_resistance",
+            "BmbcarBuff.range_radius",
+            "Bundling.duration"
           ],
           "entries": 13
         },
         {
           "id": "WP14_generic_long_tail-b05",
           "keys": [
-            "BmbcarBuff.range_radius",
-            "Bundling.duration",
             "Bundling.hp_ratio",
             "Bundling.taunt_level",
             "Bus.max_cnt",
@@ -1742,15 +1740,15 @@
             "ClearSp.hp_ratio",
             "ClearSp.range_radius",
             "ColdShield.def",
-            "ColdShield.interval"
+            "ColdShield.interval",
+            "ColdShield.magic_resistance",
+            "ColdShield.max_stack_cnt"
           ],
           "entries": 10
         },
         {
           "id": "WP14_generic_long_tail-b06",
           "keys": [
-            "ColdShield.magic_resistance",
-            "ColdShield.max_stack_cnt",
             "CriticalHit.duration",
             "DamageOrBullet.attack@minus_bullet",
             "DamageUp.add_on",
@@ -1758,15 +1756,15 @@
             "DetectStorm.range_radius",
             "DmgUp.sheltr_atk_scale",
             "Driver.sp",
-            "Empty.attack@chuang_atk_scale"
+            "Empty.attack@chuang_atk_scale",
+            "Empty.sp",
+            "EndRotate.rotate_duration"
           ],
-          "entries": 13
+          "entries": 14
         },
         {
           "id": "WP14_generic_long_tail-b07",
           "keys": [
-            "Empty.sp",
-            "EndRotate.rotate_duration",
             "Evade.duration",
             "Evade.hp_ratio",
             "Evade.prob",
@@ -1774,15 +1772,15 @@
             "Expose.weak[limit]",
             "Falldown.max_valid_stack_cnt",
             "Init.damage_threshold",
-            "Init.max_offset_per_second"
+            "Init.max_offset_per_second",
+            "Init.move_step",
+            "InitEat.cnt"
           ],
-          "entries": 15
+          "entries": 14
         },
         {
           "id": "WP14_generic_long_tail-b08",
           "keys": [
-            "Init.move_step",
-            "InitEat.cnt",
             "InvisibleShield.duration",
             "LevelUp.interval",
             "M0Shield.attack_speed",
@@ -1790,15 +1788,15 @@
             "Madness.attack@max_cnt",
             "MeltShield.interval",
             "Mode.mode",
-            "Overload.block_volume"
+            "Overload.block_volume",
+            "Passive2.invincible_time",
+            "Poison.attack@duration"
           ],
           "entries": 11
         },
         {
           "id": "WP14_generic_long_tail-b09",
           "keys": [
-            "Passive2.invincible_time",
-            "Poison.attack@duration",
             "ProtectionTime.protection_duration",
             "ReturnToDust.life_value",
             "ReturnToDust.max_stack_cnt",
@@ -1806,15 +1804,15 @@
             "RotateDamage.attack@range_radius",
             "RotateDamage.interval",
             "Rush.mhboar_t_predelay.predelay",
-            "SelfFear.speed_duration"
+            "SelfFear.speed_duration",
+            "Shield.max_stack_cnt",
+            "Shield.min_stack_cnt"
           ],
           "entries": 12
         },
         {
           "id": "WP14_generic_long_tail-b10",
           "keys": [
-            "Shield.max_stack_cnt",
-            "Shield.min_stack_cnt",
             "StateController.cnt",
             "StateController.delay",
             "Stun.duration",
@@ -1822,15 +1820,15 @@
             "Trample.range_radius",
             "Weak.weak[limit]",
             "Weather.interval",
-            "ab_buff_duration"
+            "ab_buff_duration",
+            "advance.hp_ratio",
+            "atk_1"
           ],
           "entries": 10
         },
         {
           "id": "WP14_generic_long_tail-b11",
           "keys": [
-            "advance.hp_ratio",
-            "atk_1",
             "atk_2",
             "atk_3",
             "atk_buff_cnt",
@@ -1838,15 +1836,15 @@
             "atk_per_cnt",
             "atk_per_hammer",
             "atk_scale_per_stack",
-            "atkboostCore.attack@stun_duration"
+            "atkboostCore.attack@stun_duration",
+            "atkboostCore.max_stack_count",
+            "atkup.atk"
           ],
-          "entries": 13
+          "entries": 16
         },
         {
           "id": "WP14_generic_long_tail-b12",
           "keys": [
-            "atkboostCore.max_stack_count",
-            "atkup.atk",
             "atkup.atk_scale",
             "atkup.attack_speed",
             "atkup.max_stack_cnt",
@@ -1854,15 +1852,15 @@
             "atkup2.atk",
             "base_damage",
             "base_damage_value",
-            "base_duration"
+            "base_duration",
+            "base_ex_damage_scale",
+            "base_time"
           ],
-          "entries": 14
+          "entries": 11
         },
         {
           "id": "WP14_generic_long_tail-b13",
           "keys": [
-            "base_ex_damage_scale",
-            "base_time",
             "batch_max_target",
             "big_prob_base",
             "big_prob_max",
@@ -1870,15 +1868,15 @@
             "bleed_duration",
             "block_free_time",
             "blockee_atk_scale",
-            "bus.half_cnt"
+            "bus.half_cnt",
+            "bus.max_cnt",
+            "can_double"
           ],
-          "entries": 13
+          "entries": 14
         },
         {
           "id": "WP14_generic_long_tail-b14",
           "keys": [
-            "bus.max_cnt",
-            "can_double",
             "cd_duration",
             "char_605_cmedic#1",
             "char_605_cmedic#2_multi_only",
@@ -1886,15 +1884,15 @@
             "char_605_cmedic#4_multi_only",
             "char_613_acmedc#1",
             "char_613_acmedc#2_multi_only",
-            "char_613_acmedc#3"
+            "char_613_acmedc#3",
+            "char_613_acmedc#4_multi_only",
+            "check_block.hit"
           ],
           "entries": 18
         },
         {
           "id": "WP14_generic_long_tail-b15",
           "keys": [
-            "char_613_acmedc#4_multi_only",
-            "check_block.hit",
             "check_hp_ratio",
             "checker.delay",
             "combat_atk_scale",
@@ -1902,15 +1900,15 @@
             "damage_per_stack",
             "damage_scale_extra",
             "damage_scale_minus",
-            "damage_scale_normal"
+            "damage_scale_normal",
+            "damage_value",
+            "damage_value_per_stack"
           ],
-          "entries": 67
+          "entries": 66
         },
         {
           "id": "WP14_generic_long_tail-b16",
           "keys": [
-            "damage_value",
-            "damage_value_per_stack",
             "def_reduce.change1_stack_cnt",
             "def_reduce.change2_stack_cnt",
             "dekght_2[aoe].interval",
@@ -1918,15 +1916,15 @@
             "dog_duration",
             "dot.duration",
             "dot.interval",
-            "dot_damage"
+            "dot_damage",
+            "double_damage",
+            "duration_bleed"
           ],
-          "entries": 16
+          "entries": 17
         },
         {
           "id": "WP14_generic_long_tail-b17",
           "keys": [
-            "double_damage",
-            "duration_bleed",
             "duration_per_stack",
             "duration_s",
             "duration_wait",
@@ -1934,15 +1932,15 @@
             "duspfr_flame[cd].duration",
             "end_duration",
             "enrage.hp_ratio",
-            "evade.prob"
+            "evade.prob",
+            "ex_atk_scale_base",
+            "ex_atk_scale_max"
           ],
-          "entries": 14
+          "entries": 15
         },
         {
           "id": "WP14_generic_long_tail-b18",
           "keys": [
-            "ex_atk_scale_base",
-            "ex_atk_scale_max",
             "ex_atk_scale_per_stack",
             "ex_char_cnt",
             "ex_damage_duration",
@@ -1950,15 +1948,15 @@
             "ex_max_hp",
             "extra_skill_time",
             "fixed_duration",
-            "growup1.hp_ratio"
+            "growup1.hp_ratio",
+            "growup1.interval",
+            "growup2.hp_ratio"
           ],
-          "entries": 16
+          "entries": 14
         },
         {
           "id": "WP14_generic_long_tail-b19",
           "keys": [
-            "growup1.interval",
-            "growup2.hp_ratio",
             "growup2.interval",
             "have_splash_damage",
             "heal.hp_ratio",
@@ -1966,15 +1964,15 @@
             "hit_interval",
             "hp",
             "hp_ratio_base",
-            "hp_ratio_offset"
+            "hp_ratio_offset",
+            "init_max_hp",
+            "inside.ability_range_forward_extend"
           ],
-          "entries": 14
+          "entries": 15
         },
         {
           "id": "WP14_generic_long_tail-b20",
           "keys": [
-            "init_max_hp",
-            "inside.ability_range_forward_extend",
             "inside.atk_scale_crhro",
             "inside.atk_scale_crvln",
             "inside.atk_scale_normal",
@@ -1982,15 +1980,15 @@
             "killed.value",
             "loop_duration",
             "magic_res_add",
-            "magic_res_max_base"
+            "magic_res_max_base",
+            "magic_res_max_min",
+            "magic_res_max_per_stack"
           ],
-          "entries": 13
+          "entries": 12
         },
         {
           "id": "WP14_generic_long_tail-b21",
           "keys": [
-            "magic_res_max_min",
-            "magic_res_max_per_stack",
             "magic_resist_penetrate",
             "max",
             "max_buff_stack_cnt",
@@ -1998,15 +1996,15 @@
             "max_free_respawn_cnt",
             "max_hit_cnt",
             "max_hp_1",
-            "max_hp_2"
+            "max_hp_2",
+            "max_hp_3",
+            "max_hp_per_cnt"
           ],
           "entries": 19
         },
         {
           "id": "WP14_generic_long_tail-b22",
           "keys": [
-            "max_hp_3",
-            "max_hp_per_cnt",
             "max_respawn_cnt",
             "maxhp",
             "maxweight",
@@ -2014,15 +2012,15 @@
             "minweight",
             "n",
             "no_attack_duration",
-            "periodic_damage.damage"
+            "periodic_damage.damage",
+            "pow.add_max_atk",
+            "pow.time"
           ],
           "entries": 18
         },
         {
           "id": "WP14_generic_long_tail-b23",
           "keys": [
-            "pow.add_max_atk",
-            "pow.time",
             "prob_base",
             "radius",
             "range.attack@atk_scale_range",
@@ -2030,15 +2028,15 @@
             "select_count",
             "selector.extra_per_stack",
             "selector.stack_per_extra",
-            "selfbuff.hp_ratio"
+            "selfbuff.hp_ratio",
+            "shield.attack_speed",
+            "shield.max_hp"
           ],
           "entries": 14
         },
         {
           "id": "WP14_generic_long_tail-b24",
           "keys": [
-            "shield.attack_speed",
-            "shield.max_hp",
             "skill_target_chess",
             "sp_each_person",
             "special_stun_duration",
@@ -2046,15 +2044,15 @@
             "takeDmg.range_radius",
             "taunt.taunt_level",
             "temp_stack_count_add",
-            "temp_stack_count_max"
+            "temp_stack_count_max",
+            "time_per_stack",
+            "unbalanced_bleed.interval"
           ],
-          "entries": 15
+          "entries": 17
         },
         {
           "id": "WP14_generic_long_tail-b25",
           "keys": [
-            "time_per_stack",
-            "unbalanced_bleed.interval",
             "undeadable_duration",
             "use_count",
             "value_1",
@@ -2063,7 +2061,7 @@
             "vampire.heal_scale",
             "yinyang.dynamic"
           ],
-          "entries": 13
+          "entries": 9
         }
       ],
       "key_list": [
@@ -2077,8 +2075,6 @@
         "1.acduml_t_1[low_hp].interval",
         "1.acdumm_t_1[high_hp].interval",
         "1.acdumm_t_1[low_hp].interval",
-        "1.block_damage_max_times",
-        "1.damage_atk_scale",
         "1.disarmed_duration",
         "1.dynamic",
         "1.hit_times_to_switch",

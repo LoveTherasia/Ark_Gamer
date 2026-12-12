@@ -4,7 +4,7 @@
 
 - 数据版本：`act3autochess@V3_1_1`
 - 生成日期：2026-12-12
-- 待实现：722 keys / 2303 entries (partial 375，unsupported 347)
+- 待实现：720 keys / 2301 entries (partial 375，unsupported 345)
 - 工作包：15 个，批次 80 个，每批最多 10 keys
 
 ## 工作包
@@ -24,7 +24,7 @@
 | `WP11_animation_display` | 动画/表现型长尾 | 21 | 34 | 5 | 16 | 3 | `src/ark_gamer/simulator/effect_coverage.py` |
 | `WP12_enemy_ai_long_tail` | 敌人 AI 长尾 | 22 | 26 | 7 | 15 | 3 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_enemy_state_machines.py` |
 | `WP13_operator_kits` | 干员专属 kit | 358 | 1577 | 173 | 185 | 36 | `src/ark_gamer/simulator/kits.py`<br>`tests/test_operator_kits.py` |
-| `WP14_generic_long_tail` | 通用长尾 | 249 | 413 | 145 | 104 | 25 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_effects_engine.py` |
+| `WP14_generic_long_tail` | 通用长尾 | 247 | 411 | 145 | 102 | 25 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_effects_engine.py` |
 | `WP15_caledo_kit` | 镜匠 (char_4169_caledo) 专属 kit | 2 | 4 | 2 | 0 | 1 | `src/ark_gamer/simulator/kits.py`<br>`tests/test_operator_kits.py` |
 
 ## 批次
@@ -86,30 +86,30 @@
 | `WP13_operator_kits-b35` | `WP13_operator_kits` | 10 | 26 | `thorns_s_3[b].duration`, `times_2`, `token_cost_modify` |
 | `WP13_operator_kits-b36` | `WP13_operator_kits` | 8 | 73 | `value`, `value1`, `value2` |
 | `WP14_generic_long_tail-b01` | `WP14_generic_long_tail` | 10 | 18 | `0.cnt`, `0.hp_ratio`, `0.interval` |
-| `WP14_generic_long_tail-b02` | `WP14_generic_long_tail` | 10 | 22 | `1.block_damage_max_times`, `1.damage_atk_scale`, `1.disarmed_duration` |
-| `WP14_generic_long_tail-b03` | `WP14_generic_long_tail` | 10 | 12 | `1.scale_attribute`, `1.shield_ratio`, `2.hit_times_to_switch` |
-| `WP14_generic_long_tail-b04` | `WP14_generic_long_tail` | 10 | 13 | `2.vtwand.disarmed_duration`, `2.vtwand.dynamic`, `2.work_time` |
-| `WP14_generic_long_tail-b05` | `WP14_generic_long_tail` | 10 | 10 | `BmbcarBuff.range_radius`, `Bundling.duration`, `Bundling.hp_ratio` |
-| `WP14_generic_long_tail-b06` | `WP14_generic_long_tail` | 10 | 13 | `ColdShield.magic_resistance`, `ColdShield.max_stack_cnt`, `CriticalHit.duration` |
-| `WP14_generic_long_tail-b07` | `WP14_generic_long_tail` | 10 | 15 | `Empty.sp`, `EndRotate.rotate_duration`, `Evade.duration` |
-| `WP14_generic_long_tail-b08` | `WP14_generic_long_tail` | 10 | 11 | `Init.move_step`, `InitEat.cnt`, `InvisibleShield.duration` |
-| `WP14_generic_long_tail-b09` | `WP14_generic_long_tail` | 10 | 12 | `Passive2.invincible_time`, `Poison.attack@duration`, `ProtectionTime.protection_duration` |
-| `WP14_generic_long_tail-b10` | `WP14_generic_long_tail` | 10 | 10 | `Shield.max_stack_cnt`, `Shield.min_stack_cnt`, `StateController.cnt` |
-| `WP14_generic_long_tail-b11` | `WP14_generic_long_tail` | 10 | 13 | `advance.hp_ratio`, `atk_1`, `atk_2` |
-| `WP14_generic_long_tail-b12` | `WP14_generic_long_tail` | 10 | 14 | `atkboostCore.max_stack_count`, `atkup.atk`, `atkup.atk_scale` |
-| `WP14_generic_long_tail-b13` | `WP14_generic_long_tail` | 10 | 13 | `base_ex_damage_scale`, `base_time`, `batch_max_target` |
-| `WP14_generic_long_tail-b14` | `WP14_generic_long_tail` | 10 | 18 | `bus.max_cnt`, `can_double`, `cd_duration` |
-| `WP14_generic_long_tail-b15` | `WP14_generic_long_tail` | 10 | 67 | `char_613_acmedc#4_multi_only`, `check_block.hit`, `check_hp_ratio` |
-| `WP14_generic_long_tail-b16` | `WP14_generic_long_tail` | 10 | 16 | `damage_value`, `damage_value_per_stack`, `def_reduce.change1_stack_cnt` |
-| `WP14_generic_long_tail-b17` | `WP14_generic_long_tail` | 10 | 14 | `double_damage`, `duration_bleed`, `duration_per_stack` |
-| `WP14_generic_long_tail-b18` | `WP14_generic_long_tail` | 10 | 16 | `ex_atk_scale_base`, `ex_atk_scale_max`, `ex_atk_scale_per_stack` |
-| `WP14_generic_long_tail-b19` | `WP14_generic_long_tail` | 10 | 14 | `growup1.interval`, `growup2.hp_ratio`, `growup2.interval` |
-| `WP14_generic_long_tail-b20` | `WP14_generic_long_tail` | 10 | 13 | `init_max_hp`, `inside.ability_range_forward_extend`, `inside.atk_scale_crhro` |
-| `WP14_generic_long_tail-b21` | `WP14_generic_long_tail` | 10 | 19 | `magic_res_max_min`, `magic_res_max_per_stack`, `magic_resist_penetrate` |
-| `WP14_generic_long_tail-b22` | `WP14_generic_long_tail` | 10 | 18 | `max_hp_3`, `max_hp_per_cnt`, `max_respawn_cnt` |
-| `WP14_generic_long_tail-b23` | `WP14_generic_long_tail` | 10 | 14 | `pow.add_max_atk`, `pow.time`, `prob_base` |
-| `WP14_generic_long_tail-b24` | `WP14_generic_long_tail` | 10 | 15 | `shield.attack_speed`, `shield.max_hp`, `skill_target_chess` |
-| `WP14_generic_long_tail-b25` | `WP14_generic_long_tail` | 9 | 13 | `time_per_stack`, `unbalanced_bleed.interval`, `undeadable_duration` |
+| `WP14_generic_long_tail-b02` | `WP14_generic_long_tail` | 10 | 22 | `1.disarmed_duration`, `1.dynamic`, `1.hit_times_to_switch` |
+| `WP14_generic_long_tail-b03` | `WP14_generic_long_tail` | 10 | 12 | `2.hit_times_to_switch`, `2.max_stack_cnt`, `2.max_valid_stack_cnt` |
+| `WP14_generic_long_tail-b04` | `WP14_generic_long_tail` | 10 | 13 | `2.work_time`, `3.duration`, `3.hp_ratio` |
+| `WP14_generic_long_tail-b05` | `WP14_generic_long_tail` | 10 | 10 | `Bundling.hp_ratio`, `Bundling.taunt_level`, `Bus.max_cnt` |
+| `WP14_generic_long_tail-b06` | `WP14_generic_long_tail` | 10 | 14 | `CriticalHit.duration`, `DamageOrBullet.attack@minus_bullet`, `DamageUp.add_on` |
+| `WP14_generic_long_tail-b07` | `WP14_generic_long_tail` | 10 | 14 | `Evade.duration`, `Evade.hp_ratio`, `Evade.prob` |
+| `WP14_generic_long_tail-b08` | `WP14_generic_long_tail` | 10 | 11 | `InvisibleShield.duration`, `LevelUp.interval`, `M0Shield.attack_speed` |
+| `WP14_generic_long_tail-b09` | `WP14_generic_long_tail` | 10 | 12 | `ProtectionTime.protection_duration`, `ReturnToDust.life_value`, `ReturnToDust.max_stack_cnt` |
+| `WP14_generic_long_tail-b10` | `WP14_generic_long_tail` | 10 | 10 | `StateController.cnt`, `StateController.delay`, `Stun.duration` |
+| `WP14_generic_long_tail-b11` | `WP14_generic_long_tail` | 10 | 16 | `atk_2`, `atk_3`, `atk_buff_cnt` |
+| `WP14_generic_long_tail-b12` | `WP14_generic_long_tail` | 10 | 11 | `atkup.atk_scale`, `atkup.attack_speed`, `atkup.max_stack_cnt` |
+| `WP14_generic_long_tail-b13` | `WP14_generic_long_tail` | 10 | 14 | `batch_max_target`, `big_prob_base`, `big_prob_max` |
+| `WP14_generic_long_tail-b14` | `WP14_generic_long_tail` | 10 | 18 | `cd_duration`, `char_605_cmedic#1`, `char_605_cmedic#2_multi_only` |
+| `WP14_generic_long_tail-b15` | `WP14_generic_long_tail` | 10 | 66 | `check_hp_ratio`, `checker.delay`, `combat_atk_scale` |
+| `WP14_generic_long_tail-b16` | `WP14_generic_long_tail` | 10 | 17 | `def_reduce.change1_stack_cnt`, `def_reduce.change2_stack_cnt`, `dekght_2[aoe].interval` |
+| `WP14_generic_long_tail-b17` | `WP14_generic_long_tail` | 10 | 15 | `duration_per_stack`, `duration_s`, `duration_wait` |
+| `WP14_generic_long_tail-b18` | `WP14_generic_long_tail` | 10 | 14 | `ex_atk_scale_per_stack`, `ex_char_cnt`, `ex_damage_duration` |
+| `WP14_generic_long_tail-b19` | `WP14_generic_long_tail` | 10 | 15 | `growup2.interval`, `have_splash_damage`, `heal.hp_ratio` |
+| `WP14_generic_long_tail-b20` | `WP14_generic_long_tail` | 10 | 12 | `inside.atk_scale_crhro`, `inside.atk_scale_crvln`, `inside.atk_scale_normal` |
+| `WP14_generic_long_tail-b21` | `WP14_generic_long_tail` | 10 | 19 | `magic_resist_penetrate`, `max`, `max_buff_stack_cnt` |
+| `WP14_generic_long_tail-b22` | `WP14_generic_long_tail` | 10 | 18 | `max_respawn_cnt`, `maxhp`, `maxweight` |
+| `WP14_generic_long_tail-b23` | `WP14_generic_long_tail` | 10 | 14 | `prob_base`, `radius`, `range.attack@atk_scale_range` |
+| `WP14_generic_long_tail-b24` | `WP14_generic_long_tail` | 10 | 17 | `skill_target_chess`, `sp_each_person`, `special_stun_duration` |
+| `WP14_generic_long_tail-b25` | `WP14_generic_long_tail` | 7 | 9 | `undeadable_duration`, `use_count`, `value_1` |
 | `WP15_caledo_kit-b01` | `WP15_caledo_kit` | 2 | 4 | `hp_ratio_1`, `hp_ratio_2` |
 
 ## 协议

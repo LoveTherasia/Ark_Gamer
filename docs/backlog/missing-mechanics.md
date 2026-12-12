@@ -263,11 +263,11 @@ python scripts/backlog.py render
     - [ ] replacedCount float32/banker rounding
     - [ ] timing 重算并保持窗口
 
-- [ ] **DATA-01 — 剩余 blackboard 长尾（347 unsupported / 658 条）**
+- [ ] **DATA-01 — 剩余 blackboard 长尾（345 unsupported / 654 条）**
   - 状态：`partial` · 优先级：`P0` · 规模：`XL` · 领域：`data`
   - 依赖：无
   - 上游依据：effect-coverage-act3.json；DATA.md
-  - 当前状态：基线已切换到 act3autochess@V3_1_1：supported 561 键/3158 条；partial 375 键/1645 条；unsupported 347 键/658 条；not_applicable 24 键/55 条。WP09 的 mingold/maxgold 已接入 match 运行时并升为 supported；WP02 的 Passive.phy_max_count、Passive.magic_max_count、Passive.attack@projectile_range 升为 supported；WP10 接入弹道射程/延迟/毒雾，attack@extrabomb.projectile_range 为 supported；WP01/WP06/WP07/WP08/WP13/WP15 仍按 key 分别 partial/supported。
+  - 当前状态：基线已切换到 act3autochess@V3_1_1：supported 563 键/3160 条；partial 375 键/1647 条；unsupported 345 键/654 条；not_applicable 24 键/55 条。WP09 的 mingold/maxgold、WP02 的 3 个条件属性、WP10 的 attack@extrabomb.projectile_range、WP14 的 1.block_damage_max_times/1.damage_atk_scale 已升为 supported；WP05/WP13/WP14 其余 key 按 key 分别 partial/supported。
   - 验收：
     - [ ] 按领域分批清零/降级为 partial
     - [ ] 每个批次更新 coverage 报告

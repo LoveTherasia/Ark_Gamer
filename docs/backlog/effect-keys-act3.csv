@@ -25,7 +25,6 @@ unsupported,offset_bound,4,enemy.skill
 unsupported,token_cost_modify,4,chess.skill
 unsupported,trig_cnt,4,chess.skill;chess.talent
 unsupported,value2,4,chess.skill;chess.talent
-unsupported,1.regenerate_duration,3,enemy.talent
 unsupported,add_count,3,band;chess.talent
 unsupported,aura.enemy_talent_disabled,3,enemy.talent
 unsupported,hit_interval,3,enemy.skill
@@ -234,7 +233,6 @@ unsupported,vigil_wolf_s_2.cost,2,chess.skill
 unsupported,wave_exit_distance,2,chess.skill
 unsupported,wave_speed,2,chess.skill
 unsupported,yu_t_1[enemy].interval,2,chess.talent
-unsupported,1.disarmed_duration,1,enemy.talent
 unsupported,1.hit_times_to_switch,1,enemy.talent
 unsupported,1.projectile_range,1,enemy.talent
 unsupported,1.shield_ratio,1,enemy.talent
@@ -397,6 +395,7 @@ partial,select_count,4,band;item
 partial,trait_scale,4,chess.skill
 partial,1.dynamic,3,enemy.talent
 partial,1.interval,3,enemy.talent
+partial,1.regenerate_duration,3,enemy.talent
 partial,Driver.sp,3,enemy.talent
 partial,SelfFear.speed_duration,3,enemy.talent
 partial,atk_scale_base,3,bond;chess.talent
@@ -598,8 +597,7 @@ partial,ulpia_t_1[abyssal].max_stack_cnt,2,chess.talent
 partial,vigil_wolf_s_2.hp_ratio,2,chess.skill
 partial,1.acdumm_t_1[high_hp].interval,1,enemy.talent
 partial,1.acdumm_t_1[low_hp].interval,1,enemy.talent
-partial,1.block_damage_max_times,1,enemy.talent
-partial,1.damage_atk_scale,1,enemy.talent
+partial,1.disarmed_duration,1,enemy.talent
 partial,1.projectile_life_time,1,enemy.talent
 partial,1.scale_attribute,1,enemy.talent
 partial,2.range_radius,1,enemy.talent
