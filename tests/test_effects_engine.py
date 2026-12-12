@@ -15,6 +15,7 @@ from ark_gamer.simulator.deterministic import (
     _make_enemy_state,
     _sync_enemy_refraction,
 )
+from ark_gamer.simulator.effect_coverage import effect_coverage
 from ark_gamer.simulator.effects import (
     bond_effect,
     bond_global_effects,
@@ -45,6 +46,21 @@ from ark_gamer.simulator.scenario import (
     SimScenario,
     SimSkill,
 )
+
+ROOT = Path(__file__).resolve().parents[1]
+V3_1_1_DATA = (
+    ROOT / ".external" / "Stronghold-Protocol" / "data" / "versions" / "act3autochess-v3_1_1"
+)
+
+
+def _real_data():
+    from ark_gamer.data.stronghold_data import load_stronghold_data
+
+    return load_stronghold_data(V3_1_1_DATA)
+
+
+def _chess_skill(chess: dict, skill_id: str) -> dict:
+    return next(skill for skill in chess.get("skills") or [] if skill.get("skillId") == skill_id)
 
 
 def _operator(
@@ -298,6 +314,70 @@ def test_skill_parser_reads_element_variants() -> None:
     assert skill.extra_element_damage_scale == 0.3
     assert skill.element_burst_recover_speed == 0.5
     assert skill.element_heal_ratio == 0.06
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_v3_1_1_operator_element_ratios_attach_only_own_hits() -> None:
+    data = _real_data()
+
+    caledo_s1 = skill_from_record(_chess_skill(data.chess["chess_char_1_20_a"], "skchr_caledo_1"))
+    assert caledo_s1.element == "necrosis"
+    assert caledo_s1.element_gauge_ratio == pytest.approx(0.5)
+    assert caledo_s1.element_of_damage is False
+
+    # The plain 0.15 conversion is shadowed by ``attack@ep_damage_ratio``
+    # (0.25) for the on-hit rider.
+    caledo_s2 = skill_from_record(_chess_skill(data.chess["chess_char_1_20_a"], "skchr_caledo_2"))
+    assert caledo_s2.element == "necrosis"
+    assert caledo_s2.element_gauge_ratio == pytest.approx(0.25)
+
+    clemnt = skill_from_record(_chess_skill(data.chess["chess_char_6_04_a"], "skchr_clemnt_1"))
+    assert clemnt.element == "erosion"
+    assert clemnt.element_gauge_ratio == pytest.approx(0.25)
+    assert clemnt.element_of_damage is True
+
+    # 余 S1 is a retaliatory burn and 酒神 S3 is a per-second DoT; neither is
+    # this skill's own per-hit gauge.
+    yu = skill_from_record(_chess_skill(data.chess["chess_char_4_07_a"], "skchr_yu_1"))
+    assert yu.element == "burn"
+    assert yu.element_gauge_ratio == 0.0
+
+    phatm_s3 = skill_from_record(_chess_skill(data.chess["chess_char_6_07_a"], "skchr_phatm2_3"))
+    assert phatm_s3.element == "neural"
+    assert phatm_s3.element_gauge_ratio == 0.0
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_v3_1_1_element_token_and_m_ratios_are_parsed_but_partial() -> None:
+    data = _real_data()
+    phatm_s2 = skill_from_record(_chess_skill(data.chess["chess_char_6_07_a"], "skchr_phatm2_2"))
+    assert phatm_s2.element == "neural"
+    assert phatm_s2.element_gauge_ratio == 0.0
+    assert phatm_s2.element_gauge_ratio_token == pytest.approx(0.15)
+
+    vvana_talent = data.chess["chess_char_5_11_a"]["talents"][0]["bb"]
+    assert vvana_talent["ep_damage_ratio_m"] == 0.0
+
+    rows = {row["key"]: row for row in effect_coverage(V3_1_1_DATA)["keys"]}
+    assert rows["ep_damage_ratio_token"]["status"] == "partial"
+    assert rows["ep_damage_ratio_m"]["status"] == "partial"
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_v3_1_1_enemy_element_ratio_feeds_skill_or_flame_zone() -> None:
+    data = _real_data()
+    flame = next(
+        skill
+        for skill in enemy_skills(data.enemies["enemy_1174_duholy"])
+        if skill.prefab_key == "Flame"
+    )
+    assert flame.zone is not None
+    assert flame.zone.element == "burn"
+    assert flame.zone.element_amount == pytest.approx(900.0)
+
+    mlasrt = enemy_skills(data.enemies["enemy_1183_mlasrt"])[0]
+    assert mlasrt.element == "erosion"
+    assert mlasrt.bb["ep_damage_ratio"] == pytest.approx(0.35)
 
 
 def test_skill_parser_reads_main_target_stun() -> None:
@@ -1071,6 +1151,61 @@ def test_enemy_aura_effect_parses_generic_auras() -> None:
     assert aspd_aura.operator_aspd == 20
 
     assert enemy_aura_effect({"talents": {"bb": {"atk": 10}}}) is None
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_v3_1_1_aura_radius_executes_only_runtime_auras() -> None:
+    from ark_gamer.simulator.effects import enemy_aura_effect
+
+    data = _real_data()
+
+    block_aura = enemy_aura_effect(data.enemies["enemy_9034_acblk"])
+    assert block_aura is not None
+    assert block_aura.radius == pytest.approx(1.8)
+    assert block_aura.block_penalty == 1
+
+    # 一个乐部's ASPD aura is the generic operator ASPD field; its stackStep
+    # has no bond-layer consumer (per_stack is 0 in the shipped record).
+    chorus = enemy_aura_effect(data.enemies["enemy_9026_acltm"])
+    assert chorus is not None
+    assert chorus.operator_aspd == pytest.approx(20.0)
+
+    # 9030's nearby-death summon, 10229's AuraAttributeUp, 1425's chimera aura
+    # and 1288/1292's burning-reed aura have no deterministic runtime field.
+    for enemy_id in (
+        "enemy_9030_acpara",
+        "enemy_10229_agactr_2",
+        "enemy_1425_lrcmra",
+        "enemy_1288_duskls",
+        "enemy_1292_duskld",
+    ):
+        assert enemy_aura_effect(data.enemies[enemy_id]) is None, enemy_id
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_v3_1_1_aura_element_coverage_is_honest() -> None:
+    rows = {row["key"]: row for row in effect_coverage(V3_1_1_DATA)["keys"]}
+    expected = {
+        "Aura.range_radius": ("partial", 2),
+        "Aura.stackStep": ("unsupported", 1),
+        "AuraAttributeUp.range_radius": ("partial", 1),
+        "OrigAura.sp_recover_ratio": ("unsupported", 2),
+        "aura.enemy_talent_disabled": ("unsupported", 3),
+        "aura.interval": ("unsupported", 2),
+        "aura.range_radius": ("partial", 3),
+        "ep_damage_ratio": ("partial", 45),
+        "ep_damage_ratio_m": ("partial", 2),
+        "ep_damage_ratio_token": ("partial", 2),
+    }
+    for key, (status, count) in expected.items():
+        assert rows[key]["status"] == status, key
+        assert rows[key]["count"] == count, key
+
+    # Lumen S1's HoT interval is present in the real record but has no
+    # periodic ally-heal consumer; the skill remains a documented gap.
+    lumen = _chess_skill(_real_data().chess["chess_char_4_06_a"], "skchr_lumen_1")
+    assert lumen["bb"]["aura.interval"] == pytest.approx(1.0)
+    assert skill_from_record(lumen).ally_heal_scale == 0.0
 
 
 def test_aura_block_penalty_reduces_effective_block() -> None:

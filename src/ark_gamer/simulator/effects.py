@@ -294,6 +294,10 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
         ("神经损伤", "neural"),
         ("侵蚀损伤", "erosion"),
         ("坏死损伤", "necrosis"),
+        # 狂躁 is the official ANGER element (Torappu ElementType 5); the
+        # simulator's legacy ``necrosis`` gauge stands in for it, matching
+        # 0.4.2 ``ver-caledo``.
+        ("狂躁损伤", "necrosis"),
     ):
         if marker in desc:
             element = element_name
@@ -301,7 +305,16 @@ def skill_from_record(raw: dict[str, Any], *, active: bool = True) -> SimSkill:
     if not element and "water_element" in bb:
         element = "erosion"
     element_gauge = _first_number(bb, "attack@ep_damage_ratio", "ep_damage_ratio")
-    element_attached = bool(element) and "附带" in desc and "其他友方" not in desc
+    # The skill's own hit attaches the gauge when the text says 附带/并造成/
+    # 额外造成 (0.4.2 ``generic.js`` + the hand-authored kits).  "受到攻击"
+    # (余 S1's retaliatory burn), "其他友方" (余 S3's firewall) and "每秒受到"
+    # (酒神 S3's DoT) describe another unit's damage or a periodic rider, not
+    # this skill's per-hit gauge.
+    element_attached = (
+        bool(element)
+        and any(marker in desc for marker in ("附带", "并造成", "额外造成"))
+        and not any(marker in desc for marker in ("受到攻击", "其他友方", "每秒受到"))
+    )
     element_of_damage = re.search(r"伤害\d+(?:\.\d+)?%的[^。，；]{0,3}损伤", desc) is not None
     ep_break = _first_number(bb, "attack@ep_break_duration", "ep_break_duration")
     element_gauge_ratio_boss = max(
@@ -1292,6 +1305,8 @@ _ELEMENT_CN_PHRASES = (
     ("神经损伤", "neural"),
     ("侵蚀损伤", "erosion"),
     ("灼燃损伤", "burn"),
+    # 狂躁 maps to the legacy ``necrosis`` gauge (0.4.2 ElementType 5 ANGER).
+    ("狂躁损伤", "necrosis"),
 )
 _ELEMENT_RATIO_TAILS = frozenset(
     {
@@ -1803,6 +1818,14 @@ def enemy_aura_effect(enemy_raw: dict[str, Any]) -> SimEnemyAura | None:
     keys stay in ``bb`` for the coverage report.  The radius is shared by the
     ``Aura.*``, ``defup.*`` and ``atkSpeedDown.*`` families because the data
     stores it under any of those prefixes.
+
+    Deliberate gaps in the V3_1_1 aura batch (documented in
+    ``effect_coverage``): ``Aura.stackStep`` only divides 莱塔尼亚 bond layers
+    in 0.4.2 ``bonds/regulation.js`` (the lane engine has no bond-layer
+    aura); ``aura.range_radius``/``AuraAttributeUp.range_radius`` are radii for
+    the burning-reed and enemy ASPD/RES auras, neither of which has a runtime
+    field; ``aura.enemy_talent_disabled`` is never read by 0.4.2 ``kitEmber``.
+    A lone radius is not turned into an empty aura here.
     """
 
     bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))

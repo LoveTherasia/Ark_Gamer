@@ -506,6 +506,36 @@ _KEY_ALIASES = {
     "act3autochess_bond_eff_lethania[enemy].power_bond_char_cnt": "power_bond_char_cnt",
 }
 
+# WP05 aura/element batch (V3_1_1) — execution map and deliberate gaps:
+# * ``ep_damage_ratio``: an operator skill is supported only when
+#   ``skill_from_record`` attaches this skill's own hit gauge; a plain value
+#   shadowed by ``attack@ep_damage_ratio`` stays partial.  Enemy skills are
+#   supported only when the parsed skill resolves an element and consumes that
+#   exact ratio (Flame's zone hardcodes burn).  Operator talents/traits and
+#   DoT/counter riders stay partial.
+# * ``Aura.range_radius`` / ``aura.range_radius``: the radius is read by
+#   ``enemy_aura_effect``.  ``enemy_9034_acblk``'s block aura executes, but
+#   9030's nearby-death summon (0.4.2 ``kitAcpara``), 1288/1292's burning-reed
+#   aura (0.4.2 ``kitEmber`` ignores ``aura.*``) and 10229's
+#   ``AuraAttributeUp`` have no deterministic consumer, so both keys stay
+#   partial at the record level.
+# * ``Aura.stackStep``: 0.4.2 ``bonds/regulation.js`` divides 莱塔尼亚 bond
+#   layers by it; the lane engine has no bond-layer aura.  The only shipped
+#   record also has ``Aura.attack_speed_per_stack == 0``.  Unsupported.
+# * ``AuraAttributeUp.range_radius``: no 0.4.2 kit for 10229 and no enemy
+#   ASPD/RES aura fields.  Partial.
+# * ``OrigAura.sp_recover_ratio``: 1425's chimera aura requires infection
+#   terrain and an SP-recovery multiplier; neither is modeled.  Unsupported.
+# * ``aura.enemy_talent_disabled``: 0.4.2 maps 1288/1292 to ``kitEmber`` and
+#   never reads the key.  Unsupported.
+# * ``aura.interval``: 0.4.2 Lumen S1 uses it as the HoT tick; the engine has
+#   no periodic ally-heal field.  Unsupported.
+# * ``ep_damage_ratio_m``: Vvana's talent rider is not modeled and every
+#   shipped value is 0.  Partial (via ``effect_triage``).
+# * ``ep_damage_ratio_token``: parsed into
+#   ``SimSkill.element_gauge_ratio_token``, but the 酒神 token DoT has no
+#   runtime consumer.  Partial (via ``effect_triage``).
+#
 # “裂管之音”/“断弦之音” spells its two-form element ratio as
 # ``ep_damage_ratio_passion`` / ``ep_damage_ratio_depassion``.  The engine only
 # executes the plain ratio (the form switch is not modelled), so the variants
@@ -517,6 +547,67 @@ _EP_DAMAGE_RATIO_ALIASES = frozenset(
     }
 )
 _EP_DAMAGE_RATIO_PLAIN = frozenset({"ep_damage_ratio"})
+
+
+def _operator_skill_ep_status(
+    skill: dict[str, Any], key: str, value: float
+) -> CoverageStatus | None:
+    """Per-skill honesty for an operator ``ep_damage_ratio`` entry.
+
+    ``skill_from_record`` attaches the gauge only when the description names
+    this skill's own hit.  ``attack@ep_damage_ratio`` wins over the plain field,
+    so a plain value that is not the consumed one (镜匠 S2's 15 % conversion)
+    stays partial.
+    """
+
+    if key != "ep_damage_ratio":
+        return None
+    from .effects import skill_from_record
+
+    parsed = skill_from_record(skill)
+    if parsed.element_gauge_ratio <= 0:
+        return "partial"
+    bb = skill.get("bb")
+    raw_value = bb.get(key) if isinstance(bb, dict) else None
+    if isinstance(raw_value, bool) or not isinstance(raw_value, (int, float)):
+        return "partial"
+    if abs(float(raw_value) - parsed.element_gauge_ratio) > 1e-9:
+        return "partial"
+    return "supported"
+
+
+def _enemy_skill_ep_status(
+    enemy: dict[str, Any], skill: dict[str, Any], key: str
+) -> CoverageStatus | None:
+    """Per-skill honesty for an enemy ``ep_damage_ratio`` entry.
+
+    The deterministic skill resolver reads the plain ``ep_damage_ratio`` and
+    applies the gauge only after resolving an element; ``Flame`` zones hardcode
+    burn.  Zero ratios and prefixed copies have no consumer.
+    """
+
+    if key != "ep_damage_ratio":
+        return "partial"
+    from .effects import enemy_skills
+
+    skill_id = str(skill.get("skillId") or skill.get("prefabKey") or "")
+    parsed = next((item for item in enemy_skills(enemy) if item.skill_id == skill_id), None)
+    if parsed is None:
+        return None
+    bb = skill.get("bb")
+    raw_value = bb.get(key) if isinstance(bb, dict) else None
+    if isinstance(raw_value, bool) or not isinstance(raw_value, (int, float)):
+        return "partial"
+    if float(raw_value) <= 0:
+        return "partial"
+    if parsed.prefab_key == "Flame":
+        return "supported"
+    consumed = float(parsed.bb.get("ep_damage_ratio", 0.0))
+    if parsed.element and abs(consumed - float(raw_value)) <= 1e-9:
+        return "supported"
+    return "partial"
+
+
 _PREFIX_RE = re.compile(r"^\d+\.")
 
 
@@ -601,7 +692,9 @@ def _classify_enemy(key: str) -> CoverageStatus:
     return "unsupported"
 
 
-def _enemy_runtime_override(enemy: dict[str, Any], key: str) -> CoverageStatus | None:
+def _enemy_runtime_override(
+    enemy: dict[str, Any], key: str, *, skill: dict[str, Any] | None = None
+) -> CoverageStatus | None:
     """Promote a gated key only when this record carries its state data.
 
     The key-only classifier must stay conservative (synthetic fixtures and an
@@ -618,6 +711,7 @@ def _enemy_runtime_override(enemy: dict[str, Any], key: str) -> CoverageStatus |
     """
 
     from .effects import (
+        enemy_aura_effect,
         enemy_charge_effect,
         enemy_conditional_stats,
         enemy_enhance_effect,
@@ -632,16 +726,27 @@ def _enemy_runtime_override(enemy: dict[str, Any], key: str) -> CoverageStatus |
 
     names = _key_names(key)
 
+    # ``Aura.range_radius`` / ``aura.range_radius`` is only meaningful when
+    # ``enemy_aura_effect`` builds a runtime aura from the same record.  9034's
+    # block aura qualifies; 9030's nearby-death summon and 1288/1292's
+    # burning-reed aura have no deterministic consumer and stay partial.
+    if key in {"Aura.range_radius", "aura.range_radius"}:
+        return "supported" if enemy_aura_effect(enemy) is not None else None
+
     # Element-ratio family: the deterministic resolver reads these only after
     # it has identified an element for this record.  Chinese-only ability text
     # is now parsed too, so a resolvable element promotes the family; without
     # one it stays partial (the ratio is ignored).  The passion/depassion form
-    # switch is not modelled and never promotes.
+    # switch is not modelled and never promotes.  Skill rows are judged one by
+    # one so a zero ratio or an unresolved skill does not inherit a sibling's
+    # element.
     if any(name in _EP_DAMAGE_RATIO_ALIASES for name in names):
         return "partial"
     if any(name in _EP_DAMAGE_RATIO_PLAIN for name in names):
+        if skill is not None:
+            return _enemy_skill_ep_status(enemy, skill, key)
         has_element = bool(enemy_normal_element(enemy)[0]) or any(
-            skill.element for skill in enemy_skills(enemy)
+            item.element for item in enemy_skills(enemy)
         )
         return "supported" if has_element else "partial"
 
@@ -841,8 +946,16 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
         if not isinstance(chess, dict):
             continue
         for skill in chess.get("skills") or []:
+            if not isinstance(skill, dict):
+                continue
             for key, value in _numeric_entries(skill.get("bb")):
-                add("chess.skill", key, value, _classify_operator)
+                add(
+                    "chess.skill",
+                    key,
+                    value,
+                    _classify_operator,
+                    _operator_skill_ep_status(skill, key, value),
+                )
         for talent in chess.get("talents") or []:
             for key, value in _numeric_entries(talent.get("bb")):
                 if key in {
@@ -852,6 +965,10 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                     "withdraw_cost_recover_ratio",
                 }:
                     add("chess.talent", key, value, _classify_operator, "supported")
+                elif key == "ep_damage_ratio":
+                    # Operator talent element riders (酒神/塔露拉/盟约辅助/黑键)
+                    # are not read by the operator runtime.
+                    add("chess.talent", key, value, _classify_operator, "partial")
                 else:
                     add("chess.talent", key, value, _classify_operator)
         trait = chess.get("trait") or {}
@@ -863,6 +980,10 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 "withdraw_cost_recover_ratio",
             }:
                 add("chess.trait", key, value, _classify_operator, "supported")
+            elif key == "ep_damage_ratio":
+                # Vvana's module rider only applies while the target is in a
+                # burn burst; the condition is not modeled.
+                add("chess.trait", key, value, _classify_operator, "partial")
             else:
                 add("chess.trait", key, value, _classify_operator)
 
@@ -1042,8 +1163,10 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
             else:
                 add("enemy.talent", key, value, _classify_enemy)
         for skill in enemy.get("skills") or []:
+            if not isinstance(skill, dict):
+                continue
             for key, value in _numeric_entries(skill.get("bb")):
-                override = _enemy_runtime_override(enemy, key)
+                override = _enemy_runtime_override(enemy, key, skill=skill)
                 add("enemy.skill", key, value, _classify_enemy, override)
 
     rows: list[KeyCount] = []
