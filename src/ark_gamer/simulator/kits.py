@@ -971,6 +971,15 @@ def _papyrs(operator: SimOperator) -> Kit:
     """莎草: every heal grants a barrier; S2 locks one ally."""
 
     talent = _talent_bb(operator)
+    s2 = _skill(operator, "skchr_papyrs_2")
+    extra = _number(s2.bb.get("attack@chain.extra_value")) if s2 is not None else 0.0
+    notes = ["S2 ally lock and chain-target extension are not modeled"]
+    if extra > 0:
+        notes.append(
+            f"S2's attack@chain.extra_value +{extra:g} extra chain jump needs a "
+            "heal-count override; the chain-healer profile keeps its fixed "
+            "3 jumps and 25% falloff"
+        )
     return Kit(
         char_id=operator.char_id,
         name=operator.name,
@@ -978,7 +987,7 @@ def _papyrs(operator: SimOperator) -> Kit:
             heal_shield_ratio=_number(talent.get("attack@scale")),
             heal_shield_duration=_number(talent.get("attack@shield_duration")),
         ),
-        notes=("S2 ally lock and chain-target extension are not modeled",),
+        notes=tuple(notes),
     )
 
 
@@ -1269,13 +1278,22 @@ def _tier3_billro(operator: SimOperator) -> Kit:
 
 
 def _tier3_turdus(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=(
-            "the extra self-hop, chain falloff and S2 heal-over-time are "
-            "approximated by the class healer",
-        ),
-    )
+    talent = _talent_bb(operator, "久病良医")
+    scale = _number(talent.get("attack@chain.atk_scale_2"), 1.0)
+    s1 = _skill(operator, "skchr_turdus_1")
+    extra = _number(s1.bb.get("attack@chain.extra_value")) if s1 is not None else 0.0
+    notes = [
+        "the extra self-hop, chain falloff and S2 heal-over-time are "
+        "approximated by the class healer",
+    ]
+    if scale > 1 or extra > 0:
+        notes.append(
+            f"天赋's attack@chain.atk_scale_2 {scale:g} self-hop heal and S1's "
+            f"attack@chain.extra_value +{extra:g} extra jump need per-hop chain "
+            "target selection; the chain-healer profile keeps its fixed jumps "
+            "and 25% falloff"
+        )
+    return _notes_kit(operator, notes=tuple(notes))
 
 
 def _tier3_highmo(operator: SimOperator) -> Kit:
@@ -1330,10 +1348,19 @@ def _tier3_aurora(operator: SimOperator) -> Kit:
 
 
 def _tier3_kjera(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=("the drone sub-units and the low-tile ATK talent are not modeled",),
-    )
+    s2 = _skill(operator, "skchr_kjera_2")
+    skills: dict[str, SkillKit] = {}
+    notes = ["the drone sub-units and the low-tile ATK talent are not modeled"]
+    if s2 is not None:
+        extra = max(0, int(_number(s2.bb.get("attack@cnt"))))
+        if extra > 0:
+            skills["skchr_kjera_2"] = SkillKit(drone_scale=float(extra))
+            notes.append(
+                f"S2's attack@cnt +{extra} released drone is one bonus arts "
+                "hit at the funnel ramp per attack; the release/lock/return "
+                "cycle is not modeled"
+            )
+    return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
 
 def _tier3_slbell(operator: SimOperator) -> Kit:
@@ -1572,13 +1599,17 @@ _CASTER_SUBS = (
 
 
 def _tier4_ebnhlz(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=(
-            "stored energy types, tile-priority summoning and delayed "
-            "remnant blasts are not modeled",
-        ),
-    )
+    s1 = _skill(operator, "skchr_ebnhlz_1")
+    notes = [
+        "stored energy types, tile-priority summoning and delayed remnant blasts are not modeled",
+    ]
+    if s1 is not None and "attack@cnt" in s1.bb:
+        notes.append(
+            f"S1's attack@cnt {_number(s1.bb.get('attack@cnt')):g} has no text "
+            "or upstream consumer (0.4.2 marks it [unused]); the energy store "
+            "is driven by times/times_2"
+        )
+    return _notes_kit(operator, notes=tuple(notes))
 
 
 def _tier4_amgoat(operator: SimOperator) -> Kit:
@@ -1634,10 +1665,21 @@ def _tier4_helage(operator: SimOperator) -> Kit:
 
 
 def _tier4_veen(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=("dual energy resources, per-shot stacks and bounce targeting are not modeled",),
-    )
+    s3 = _skill(operator, "skchr_veen_3")
+    skills: dict[str, SkillKit] = {}
+    notes = ["dual energy resources, per-shot stacks and bounce targeting are not modeled"]
+    if s3 is not None:
+        base = _number(s3.bb.get("attack@base_atk_scale"), 1.0)
+        bounce = _number(s3.bb.get("attack@bounce_atk_scale"), 1.0)
+        if base > 0:
+            skills["skchr_veen_3"] = SkillKit(atk_scale=base)
+        notes.append(
+            f"S3's attack@base_atk_scale {base:g} is the main bolt's scale; "
+            f"attack@bounce_atk_scale {bounce:g} scales every released stored "
+            "energy, but the engine's mystic store adds the stored energy as "
+            "extra hits of the main bolt, so bounce hits use the main scale"
+        )
+    return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
 
 def _tier4_weedy(operator: SimOperator) -> Kit:
@@ -2248,10 +2290,27 @@ def _tier5_ulpia(operator: SimOperator) -> Kit:
 
 
 def _tier5_vvana(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=("conversion shields, gauge riders and per-cast form changes are not modeled",),
-    )
+    s2 = _skill(operator, "skchr_vvana_2")
+    skills: dict[str, SkillKit] = {}
+    notes = ["conversion shields, gauge riders and per-cast form changes are not modeled"]
+    if s2 is not None:
+        twice = _number(s2.bb.get("attack@atk_scale_twice"), 1.0)
+        prob_twice = _number(s2.bb.get("attack@prob_twice"), -1.0)
+        if prob_twice < 0:
+            prob_twice = max(0.0, 1.0 - _number(s2.bb.get("attack@prob_once"), 1.0))
+        if twice > 0 and 0.0 < prob_twice < 1.0:
+            expected = 1.0 + prob_twice * (2.0 * twice - 1.0)
+            skills["skchr_vvana_2"] = SkillKit(
+                atk_scale=expected,
+                hit_all_blocked=True,
+            )
+            notes.append(
+                f"S2's attack@atk_scale_twice {twice:g} with attack@prob_twice "
+                f"{prob_twice:g} is collapsed to the expected {expected:g} scale "
+                "per attack; the per-attack once/twice roll is not modeled "
+                "(the 0.8/0.2 split becomes its mean)"
+            )
+    return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
 
 def _tier5_lisa(operator: SimOperator) -> Kit:
@@ -2310,8 +2369,11 @@ def _tier5_demkni(operator: SimOperator) -> Kit:
 
 def _tier5_halo2(operator: SimOperator) -> Kit:
     s2 = _skill(operator, "skchr_halo2_2")
+    s3 = _skill(operator, "skchr_halo2_3")
     skills: dict[str, SkillKit] = {}
-    notes = ["sluggish-to-ASPD stacks, target locks and damage sharing are not modeled"]
+    notes = [
+        "sluggish-to-ASPD stacks, target locks and the exact damage-transfer chain are not modeled"
+    ]
     if s2 is not None:
         link = _number(s2.bb.get("atk_scale_link"), _number(s2.bb.get("atk_scale"), 1.0))
         main_targets = max(1, int(_number(s2.bb.get("max_target_attack"), 1)))
@@ -2326,6 +2388,20 @@ def _tier5_halo2(operator: SimOperator) -> Kit:
                 f"the kit selects {main_targets} main + {linked} linked target(s), "
                 "but the generic force read pushes instead of pulling toward the "
                 "target and farthest-target selection is not modeled"
+            )
+    if s3 is not None:
+        share = _number(s3.bb.get("attack@atk_share"))
+        linked = max(0, int(_number(s3.bb.get("attack@max_target"))))
+        if share > 0 and linked > 0:
+            skills["skchr_halo2_3"] = SkillKit(
+                atk_scale=1.0 + share,
+                max_targets=linked,
+            )
+            notes.append(
+                f"S3's attack@atk_share {share:g} transfer between the {linked} "
+                f"linked targets is collapsed into a {1.0 + share:g} scale on "
+                "each hit; exact while two or more linked targets are hit, "
+                "overstated in a single-target fight"
             )
     return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
@@ -2474,10 +2550,32 @@ def _tier6_nearl2(operator: SimOperator) -> Kit:
 
 
 def _tier6_whitw2(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=("virtual drones, HP-stage talents and the silence rider are not modeled",),
-    )
+    skills: dict[str, SkillKit] = {}
+    counts: dict[str, int] = {}
+    for skill_id in ("skchr_whitw2_1", "skchr_whitw2_2", "skchr_whitw2_3"):
+        skill = _skill(operator, skill_id)
+        if skill is None:
+            continue
+        extra = max(0, int(_number(skill.bb.get("attack@cnt"))))
+        counts[skill_id] = extra
+        if extra > 0:
+            skills[skill_id] = SkillKit(drone_scale=float(extra))
+    notes = ["virtual drones, HP-stage talents and the silence rider are not modeled"]
+    if skills:
+        filled = ", ".join(
+            f"{label} +{counts[skill_id]}"
+            for skill_id, label in (
+                ("skchr_whitw2_2", "S2"),
+                ("skchr_whitw2_3", "S3"),
+            )
+            if counts.get(skill_id)
+        )
+        notes.append(
+            f"attack@cnt drones ({filled}) are collapsed into one bonus arts "
+            "hit at that scale per attack; the flying spread/lock/return drones "
+            "and the hidden talent's 0 placeholder are not modeled"
+        )
+    return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
 
 def _tier6_logos(operator: SimOperator) -> Kit:
@@ -2549,10 +2647,20 @@ def _tier6_haruka(operator: SimOperator) -> Kit:
 
 
 def _tier6_cetsyr(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=("orbiting motes, inspire and HP-ratio equalization are not modeled",),
-    )
+    s3 = _skill(operator, "skchr_cetsyr_3")
+    notes = ["orbiting motes, inspire and HP-ratio equalization are not modeled"]
+    if s3 is not None:
+        cal = _number(s3.bb.get("attack@cetsyr_s_3[cal_hp_ratio].interval"))
+        collect = _number(s3.bb.get("attack@cetsyr_s_3[collect_hp_ratio].interval"))
+        if cal > 0 or collect > 0:
+            notes.append(
+                "S3's HP redistribution cadence "
+                f"attack@cetsyr_s_3[cal_hp_ratio].interval {cal:g}s and "
+                f"attack@cetsyr_s_3[collect_hp_ratio].interval {collect:g}s "
+                "have no HP-equalization hook, so neither timer executes "
+                "(upstream 0.4.2 also reads only cal_hp_ratio)"
+            )
+    return _notes_kit(operator, notes=tuple(notes))
 
 
 def _tier6_surtr(operator: SimOperator) -> Kit:
@@ -2623,13 +2731,28 @@ def _tier6_oxi(operator: SimOperator) -> Kit:
     # 怒火 is data-driven: the generic static-effect parser reads
     # arcane_idle_delay / arcane_step_interval / arcane_step / arcane_max and
     # deterministic.py applies the idle-ramped arts multiplier.
-    return _notes_kit(
-        operator,
-        notes=(
-            "burn gauge/footprints and lane volleys are not modeled; "
-            "the 怒火 arcane multiplier is data-driven",
-        ),
-    )
+    s2 = _skill(operator, "skchr_oxi_2")
+    skills: dict[str, SkillKit] = {}
+    notes = [
+        "burn gauge/footprints and lane volleys are not modeled; "
+        "the 怒火 arcane multiplier is data-driven",
+    ]
+    if s2 is not None:
+        buffed = _number(s2.bb.get("attack@buffed_attack_atk_scale"), 1.0)
+        duration = _number(s2.bb.get("stack_duration"), 5.0)
+        skills["skchr_oxi_2"] = SkillKit(
+            runtime_kind="duration",
+            duration=duration,
+            hit_all_blocked=True,
+            atk_scale=buffed,
+        )
+        notes.append(
+            f"S2's attack@buffed_attack_atk_scale {buffed:g} buffed attack is "
+            f"modeled as a {duration:g}s window whose attacks hit every blocked "
+            "enemy; the 5-stack ATK/DEF ramp, the shelter decay and the "
+            "retaliate blast are not modeled"
+        )
+    return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
 
 def _tier6_dusk(operator: SimOperator) -> Kit:
