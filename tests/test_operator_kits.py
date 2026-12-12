@@ -33,6 +33,10 @@ def _has_stronghold_data(path: Path) -> bool:
     return (path / "config.json").is_file() and (path / "chess.json").is_file()
 
 
+def _real_skill(data, chess_id: str, skill_id: str) -> dict:
+    return next(skill for skill in data.chess[chess_id]["skills"] if skill["skillId"] == skill_id)
+
+
 def _operator(
     char_id: str,
     *,
@@ -3075,3 +3079,264 @@ def test_real_greyy2_trait_third_shockwave_hits_three_times() -> None:
 
     result, _ = _run(operator, _enemy(hp=100000), seconds=0.05)
     assert result.damage_by_type["phys"] == pytest.approx(300.0)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_demetr_s3_finish_listener_duration_is_documented() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    for chess_id in ("chess_char_5_13_a", "chess_char_5_13_b"):
+        raw_s3 = _real_skill(data, chess_id, "skchr_demetr_3")
+        assert raw_s3["bb"]["attack@finish_listener_duration"] == pytest.approx(3.0)
+
+    raw_s3 = _real_skill(data, "chess_char_5_13_a", "skchr_demetr_3")
+    operator = make_operator(data, "chess_char_5_13_a", GridPosition(row=9, col=5))
+    operator = operator.model_copy(update={"skills": [skill_from_record(raw_s3)]})
+    notes = build_kit(operator).notes
+    assert any(
+        "attack@finish_listener_duration 3s" in note
+        and "elite/leader" in note
+        and "move-redeploy" in note
+        for note in notes
+    )
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_taraxa_fly_keys_are_animation_only() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    for chess_id in ("chess_char_3_06_a", "chess_char_3_06_b"):
+        for skill_id in ("skchr_taraxa_1", "skchr_taraxa_2"):
+            bb = _real_skill(data, chess_id, skill_id)["bb"]
+            assert bb["attack@fly_duration"] == pytest.approx(0.5)
+            assert bb["attack@fly_end_duration"] == pytest.approx(0.35)
+            assert bb["attack@fly_height"] == pytest.approx(0.4)
+
+    raw_s2 = _real_skill(data, "chess_char_3_06_a", "skchr_taraxa_2")
+    operator = make_operator(data, "chess_char_3_06_a", GridPosition(row=9, col=5))
+    operator = operator.model_copy(update={"skills": [skill_from_record(raw_s2)]})
+    notes = build_kit(operator).notes
+    assert any(
+        "attack@fly_duration 0.5s" in note
+        and "attack@fly_end_duration 0.35s" in note
+        and "attack@fly_height 0.4" in note
+        and "animation only" in note
+        for note in notes
+    )
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_taraxa_s2_heal_scale_2_splash_is_documented() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    for chess_id, expected in (("chess_char_3_06_a", 0.4), ("chess_char_3_06_b", 0.5)):
+        raw_s2 = _real_skill(data, chess_id, "skchr_taraxa_2")
+        assert raw_s2["bb"]["attack@heal_scale_2"] == pytest.approx(expected)
+        assert raw_s2["bb"]["attack@splash_num"] == pytest.approx(2.0)
+
+    raw_s2 = _real_skill(data, "chess_char_3_06_a", "skchr_taraxa_2")
+    operator = make_operator(data, "chess_char_3_06_a", GridPosition(row=9, col=5))
+    operator = operator.model_copy(update={"skills": [skill_from_record(raw_s2)]})
+    notes = build_kit(operator).notes
+    assert any(
+        "attack@heal_scale_2 0.4" in note
+        and "attack@splash_num 2" in note
+        and "no ally splash-heal channel" in note
+        for note in notes
+    )
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_aosta_s2_frozen_duration_binds_targets() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    assert _real_skill(data, "chess_char_2_08_a", "skchr_aosta_2")["bb"][
+        "attack@frozen_duration"
+    ] == pytest.approx(1.0)
+    raw_s2 = _real_skill(data, "chess_char_2_08_b", "skchr_aosta_2")
+    assert raw_s2["bb"]["attack@frozen_duration"] == pytest.approx(1.2)
+
+    active_s2 = skill_from_record(raw_s2).model_copy(update={"cast_at_s": 0.0})
+    operator = _operator("char_346_aosta", atk=100.0, interval=1000.0, skills=[active_s2])
+    kit = build_kit(operator)
+    assert kit is not None
+    assert kit.skills["skchr_aosta_2"].on_hit == (OnHitStatus(key="bind", duration=1.2),)
+
+    result, _ = _run(operator, _enemy(hp=100000), seconds=0.1)
+    assert "status:bind" in result.applied_effects
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_chnut_s2_repeat_heal_scale_is_documented() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    assert _real_skill(data, "chess_char_1_15_a", "skchr_chnut_2")["bb"][
+        "attack@heal_continuously_scale"
+    ] == pytest.approx(1.2)
+    raw_s2 = _real_skill(data, "chess_char_1_15_b", "skchr_chnut_2")
+    assert raw_s2["bb"]["attack@heal_continuously_scale"] == pytest.approx(1.35)
+
+    operator = _operator("char_4041_chnut", skills=[skill_from_record(raw_s2)])
+    notes = build_kit(operator).notes
+    assert any(
+        "attack@heal_continuously_scale 1.35" in note
+        and "no per-target consecutive-heal tracker" in note
+        for note in notes
+    )
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_ctrail_height_offset_is_presentation_only() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    for chess_id in ("chess_char_2_11_a", "chess_char_2_11_b"):
+        for skill_id in ("skchr_ctrail_1", "skchr_ctrail_2"):
+            assert _real_skill(data, chess_id, skill_id)["bb"][
+                "attack@height_offset"
+            ] == pytest.approx(0.8)
+
+    raw_s2 = _real_skill(data, "chess_char_2_11_a", "skchr_ctrail_2")
+    operator = make_operator(data, "chess_char_2_11_a", GridPosition(row=9, col=5))
+    operator = operator.model_copy(update={"skills": [skill_from_record(raw_s2)]})
+    notes = build_kit(operator).notes
+    assert any("attack@height_offset 0.8" in note and "presentation only" in note for note in notes)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_hp_ratio_heals_are_mapped_to_self_heal_ratio() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+
+    for chess_id, expected in (("chess_char_1_10_a", 0.06), ("chess_char_1_10_b", 0.07)):
+        raw_s2 = _real_skill(data, chess_id, "skchr_varkis_2")
+        assert raw_s2["bb"]["attack@hp_ratio"] == pytest.approx(expected)
+        operator = _operator("char_4166_varkis", skills=[skill_from_record(raw_s2)])
+        kit = build_kit(operator)
+        assert kit.skills["skchr_varkis_2"].self_heal_ratio == pytest.approx(expected)
+        assert any(
+            f"attack@hp_ratio {expected:g}" in note and "self_heal_ratio" in note
+            for note in kit.notes
+        )
+
+    for chess_id in ("chess_char_4_21_a", "chess_char_4_21_b"):
+        raw_s3 = _real_skill(data, chess_id, "skchr_hodrer_3")
+        assert raw_s3["bb"]["attack@hp_ratio"] == pytest.approx(0.05)
+        operator = _operator("char_4088_hodrer", skills=[skill_from_record(raw_s3)])
+        kit = build_kit(operator)
+        assert kit.skills["skchr_hodrer_3"].self_heal_ratio == pytest.approx(0.05)
+        assert any(
+            "attack@hp_ratio 0.05" in note and "once per attack" in note for note in kit.notes
+        )
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_hp_ratio_self_loss_branches_are_documented() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    cases = (
+        (
+            "chess_char_4_10_a",
+            "chess_char_4_10_b",
+            "char_1023_ghost2",
+            "skchr_ghost2_3",
+            0.03,
+            "below hers",
+        ),
+        (
+            "chess_char_4_11_a",
+            "chess_char_4_11_b",
+            "char_437_mizuki",
+            "skchr_mizuki_3",
+            0.15,
+            "fewer than 3",
+        ),
+        (
+            "chess_char_6_02_a",
+            "chess_char_6_02_b",
+            "char_1040_blaze2",
+            "skchr_blaze2_2",
+            0.05,
+            "every attack",
+        ),
+    )
+    for chess_id, elite_id, char_id, skill_id, expected, needle in cases:
+        for variant_id in (chess_id, elite_id):
+            raw = _real_skill(data, variant_id, skill_id)
+            assert raw["bb"]["attack@hp_ratio"] == pytest.approx(expected)
+        raw = _real_skill(data, chess_id, skill_id)
+        operator = _operator(char_id, atk=100.0, skills=[skill_from_record(raw)])
+        notes = build_kit(operator).notes
+        assert any(f"attack@hp_ratio {expected:g}" in note and needle in note for note in notes)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_attack_interval_cut_and_aim_cadences() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+
+    for chess_id in ("chess_char_3_15_a", "chess_char_3_15_b"):
+        assert _real_skill(data, chess_id, "skchr_brigid_2")["bb"][
+            "attack@interval"
+        ] == pytest.approx(0.25)
+    raw_s2 = _real_skill(data, "chess_char_3_15_b", "skchr_brigid_2")
+    operator = _operator("char_4177_brigid", atk=100.0, skills=[skill_from_record(raw_s2)])
+    assert build_kit(operator).skills["skchr_brigid_2"].hits == 5
+
+    for chess_id in ("chess_char_2_19_a", "chess_char_2_19_b"):
+        assert _real_skill(data, chess_id, "skchr_rosesa_2")["bb"][
+            "attack@interval"
+        ] == pytest.approx(1.0)
+    raw_s2 = _real_skill(data, "chess_char_2_19_a", "skchr_rosesa_2")
+    operator = _operator("char_4163_rosesa", skills=[skill_from_record(raw_s2)])
+    assert any(
+        "attack@interval 1s" in note and "damage-deferral" in note
+        for note in build_kit(operator).notes
+    )
+
+    for chess_id in ("chess_char_6_18_a", "chess_char_6_18_b"):
+        assert _real_skill(data, chess_id, "skchr_lemuen_2")["bb"][
+            "attack@interval"
+        ] == pytest.approx(0.25)
+    raw_s2 = _real_skill(data, "chess_char_6_18_a", "skchr_lemuen_2")
+    operator = _operator("char_4193_lemuen", atk=100.0, skills=[skill_from_record(raw_s2)])
+    kit = build_kit(operator)
+    assert kit.skills["skchr_lemuen_2"].atk_scale == pytest.approx(3.55)
+    assert any("attack@interval 0.25s" in note for note in kit.notes)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_mcnist_s1_interval_volley_is_documented() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    for chess_id in ("chess_char_6_15_a", "chess_char_6_15_b"):
+        bb = _real_skill(data, chess_id, "skchr_mcnist_1")["bb"]
+        assert bb["attack@times"] == pytest.approx(5.0)
+        assert bb["attack@interval"] == pytest.approx(0.2)
+
+    raw_s1 = _real_skill(data, "chess_char_6_15_a", "skchr_mcnist_1")
+    operator = _operator("char_4230_mcnist", skills=[skill_from_record(raw_s1)])
+    notes = build_kit(operator).notes
+    assert any(
+        "attack@times 5" in note and "attack@interval 0.2s" in note and "all 5 hits" in note
+        for note in notes
+    )
