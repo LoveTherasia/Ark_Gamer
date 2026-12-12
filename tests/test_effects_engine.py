@@ -20,8 +20,10 @@ from ark_gamer.simulator.effects import (
     bond_effect,
     bond_global_effects,
     doc_bond_spec,
+    enemy_aura_effect,
     enemy_conditional_stats,
     enemy_death_effects,
+    enemy_echo_ratios,
     enemy_mode_effect,
     enemy_normal_attack_profile,
     enemy_normal_target_caps,
@@ -2804,12 +2806,14 @@ def test_v3_1_1_second_talent_family_is_surfaced_without_guessing() -> None:
         "equipment_barrier_amount": pytest.approx(5000.0)
     }
     # 冲击式施术单元: the ``2.*`` block additionally carries the operator-held
-    # rider (10 s 战栗 + 800 flat arts) and the 3 s disarm duplicate.
+    # rider (10 s 战栗 + 800 flat arts, gated by the 0.1 s ``2.work_time``
+    # window) and the 3 s disarm duplicate.
     assert enemy_talent_effects(data.enemies["enemy_10030_vtwand"])[0].bb == {
         "equipment_barrier_amount": pytest.approx(2000.0),
         "equipment_disarmed_duration": pytest.approx(3.0),
         "equipment_tremble_duration": pytest.approx(10.0),
         "equipment_bonus_arts_damage": pytest.approx(800.0),
+        "equipment_tremble_window": pytest.approx(0.1),
     }
     # A record that only carries the ``2.*`` spelling still surfaces the
     # barrier; the wand rider needs its own ``2.vtwand.`` block, so a lone
@@ -2828,6 +2832,9 @@ def test_v3_1_1_second_talent_family_is_surfaced_without_guessing() -> None:
         assert talent[0].bb == {
             "same_target_aspd_step": pytest.approx(80.0),
             "same_target_aspd_max_stacks": 5,
+            "gun_charge_duration": pytest.approx(15.0),
+            "gun_charge_move_speed": pytest.approx(2.0),
+            "gun_charge_atk_scale": pytest.approx(1.2 if enemy_id == "enemy_9017_achunt" else 1.5),
         }, enemy_id
         enemy = _enemy(hp=record["stats"]["maxHp"])
         enemy.enemy_id = enemy_id
@@ -2859,6 +2866,130 @@ def test_v3_1_1_second_talent_family_is_surfaced_without_guessing() -> None:
         "2.vtswd.dynamic": ("partial", 1),
         "2.vtwand.disarmed_duration": ("partial", 1),
         "2.vtwand.dynamic": ("partial", 1),
+    }
+    for key, (status, count) in expected.items():
+        assert rows[key]["status"] == status, key
+        assert rows[key]["count"] == count, key
+        assert rows[key]["sources"] == ["enemy.talent"], key
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_v3_1_1_third_fourth_and_named_long_tail_keys() -> None:
+    data = _real_data()
+
+    # 冲击式施术单元 (WP14-b04): ``2.work_time`` is the 0.1 s window gating the
+    # operator-held rider.  It travels with the same ``2.vtwand.`` block as the
+    # 战栗/bonus values and must not create a flat stat layer.
+    wand_bb = enemy_talent_effects(data.enemies["enemy_10030_vtwand"])[0].bb
+    assert wand_bb["equipment_tremble_window"] == pytest.approx(0.1)
+    wand_enemy = _enemy(hp=100)
+    wand_enemy.atk = 100.0
+    wand_enemy.attack_interval = 10.0
+    wand_enemy.talents = enemy_talent_effects(data.enemies["enemy_10030_vtwand"])
+    wand_state = _make_enemy_state(wand_enemy, 0.0)
+    assert wand_state.atk == pytest.approx(100.0)
+    assert wand_state.interval == pytest.approx(10.0)
+    # A lone ``2.work_time`` without the wand block is not a rider.
+    assert enemy_talent_effects({"talents": {"bb": {"2.work_time": 0.1}}}) == []
+
+    # 假想敌：铳: ``3.duration`` / ``3.move_speed`` / ``3.atk_scale`` form the
+    # 【最终之罚】 dash family behind the prefab-"1" row.  The lane engine has
+    # no free-dash state, so the values are evidence only and neither the
+    # spawn interval nor the ATK may change.
+    for enemy_id, scale in (("enemy_9017_achunt", 1.2), ("enemy_9017_achunt_2", 1.5)):
+        record = data.enemies[enemy_id]
+        talent = enemy_talent_effects(record)
+        assert talent[0].bb["gun_charge_duration"] == pytest.approx(15.0), enemy_id
+        assert talent[0].bb["gun_charge_move_speed"] == pytest.approx(2.0), enemy_id
+        assert talent[0].bb["gun_charge_atk_scale"] == pytest.approx(scale), enemy_id
+        enemy = _enemy(hp=record["stats"]["maxHp"])
+        enemy.enemy_id = enemy_id
+        enemy.atk = float(record["stats"]["atk"])
+        enemy.attack_interval = 2.0
+        enemy.talents = talent
+        state = _make_enemy_state(enemy, 0.0)
+        assert state.interval == pytest.approx(2.0), enemy_id
+        assert state.atk == pytest.approx(750.0), enemy_id
+    # Without the prefab-"1" row the keys have no handler upstream.
+    assert (
+        enemy_talent_effects(
+            {"talents": {"bb": {"3.duration": 15}}, "skills": [{"prefabKey": "7"}]}
+        )
+        == []
+    )
+
+    # 元核孽生者: 0.4.2 ``kitNucleus`` reads only ``0.move_speed`` and the
+    # ``1.*`` neural pulse.  The ``3.*`` shell pair stays partial (no shell
+    # entity yet) and must not be approximated into an aura or a flat stat.
+    for enemy_id in ("enemy_1439_dslntf", "enemy_1439_dslntf_2"):
+        assert enemy_talent_effects(data.enemies[enemy_id]) == [], enemy_id
+
+    # “裂管之音”/“断弦之音”: ``kitEcho`` reads the passion (gold) / depassion
+    # (dark) pair in its 合奏 skill.  The pair is parsed, but the record's
+    # talent effects stay empty: no form machine means no flat stat leak.
+    echoes = enemy_echo_ratios(data.enemies["enemy_9023_acdums"])
+    assert echoes is not None
+    assert echoes.passion == pytest.approx(0.3)
+    assert echoes.depassion == pytest.approx(0.5)
+    assert enemy_talent_effects(data.enemies["enemy_9023_acdums"]) == []
+    # The pair is only read by the 合奏 skill row.
+    assert (
+        enemy_echo_ratios(
+            {
+                "talents": {
+                    "bb": {
+                        "4.ep_damage_ratio_passion": 0.3,
+                        "4.ep_damage_ratio_depassion": 0.5,
+                    }
+                },
+                "skills": [{"prefabKey": "1"}],
+            }
+        )
+        is None
+    )
+
+    # 假想敌：械: ``Armor.hp_ratio`` is the one-shot sub-50 % 冲击之械 summon
+    # gate.  The hidden form summons on spawn and has no gate.
+    base_mech = enemy_talent_effects(data.enemies["enemy_9029_acfnc"])
+    assert base_mech[0].bb["armor_summon_hp_ratio"] == pytest.approx(0.5)
+    hidden_mech = enemy_talent_effects(data.enemies["enemy_9029_acfnc_2"])
+    assert "armor_summon_hp_ratio" not in hidden_mech[0].bb
+
+    # 萨卡兹骸骨卫士长: ``BmbcarBuff.range_radius`` (the 反巫术变位炸弹 aura)
+    # has no reader in 0.4.2 ``kitSpnshd``; only the Summon.* pair surfaces and
+    # no fabricated aura may appear.
+    bone_bb = enemy_talent_effects(data.enemies["enemy_1363_spnshd_2"])[0].bb
+    assert bone_bb == {
+        "taken_attack_speed_debuff": pytest.approx(40.0),
+        "taken_debuff_duration": pytest.approx(5.0),
+    }
+    assert enemy_aura_effect(data.enemies["enemy_1363_spnshd_2"]) is None
+
+    # 淤困之茧: ``Bundling.duration`` is the 25 s bind duration of ``kitWeb``.
+    assert enemy_talent_effects(data.enemies["enemy_9036_acweb"])[0].bb == {
+        "web_bind_duration": pytest.approx(25.0)
+    }
+
+    # “复仇者”: ``AtkUp.damage_resistance`` is 0 and no upstream reader applies
+    # it; the executed low-HP layer still comes from AtkUp.atk / atkup.hp_ratio.
+    avenger = data.enemies["enemy_1539_reid"]
+    assert enemy_talent_effects(avenger) == []
+    conditional = enemy_conditional_stats(avenger)
+    assert conditional["low_hp_atk_pct"] == pytest.approx(1.8)
+    assert conditional["low_hp_atk_threshold"] == pytest.approx(0.5)
+
+    rows = {row["key"]: row for row in effect_coverage(V3_1_1_DATA)["keys"]}
+    expected = {
+        "2.work_time": ("unsupported", 1),
+        "3.duration": ("partial", 2),
+        "3.hp_ratio": ("partial", 2),
+        "3.range_radius": ("partial", 2),
+        "4.ep_damage_ratio_depassion": ("partial", 1),
+        "4.ep_damage_ratio_passion": ("partial", 1),
+        "Armor.hp_ratio": ("partial", 1),
+        "AtkUp.damage_resistance": ("partial", 1),
+        "BmbcarBuff.range_radius": ("partial", 1),
+        "Bundling.duration": ("partial", 1),
     }
     for key, (status, count) in expected.items():
         assert rows[key]["status"] == status, key

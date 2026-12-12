@@ -503,6 +503,109 @@ def _second_talent_status(enemy: dict[str, Any], key: str) -> CoverageStatus | N
     return "partial" if surfaced else None
 
 
+# WP14-b04: the third/fourth numbered talent rows plus the named equipment /
+# armor / web fields of six V3_1_1 records.  Upstream 0.4.2 execution points:
+#
+# * ``2.work_time`` — 10030 冲击式施术单元's operator-held rider window ("开启
+#   技能后一小段时间内的伤害使敌人战栗一定时间，并造成额外法术伤害").
+#   ``kitEquip`` is an empty spawn-only kit and ``kitLion`` reads only the
+#   enemy-held ``1.disarmed_duration``; 0.4.2 never reads this key.  The lane
+#   engine has no pickup flow either, so the value is surfaced as evidence and
+#   the key stays unsupported (no consumer at all), unlike its partial
+#   ``2.not_combat`` / ``2.value`` siblings whose rider is at least parsed.
+# * ``3.duration`` — 9017 假想敌：铳's 【最终之罚】 dash window:
+#   ``kitGun`` reads ``3.duration`` in the prefab-``"1"`` row's ``fire`` to
+#   time ``P.charge`` / ``boss:charge``, with ``3.move_speed`` added to the
+#   per-tick step and ``3.atk_scale`` as the contact multiplier.  The lane
+#   engine's ``ChargeAttack`` scheduler needs its own prefab and the ``Rush``
+#   scheduler only accelerates along the path, so the dash is not executed;
+#   ``_enemy_gun_charge_config`` surfaces the family and the key stays partial.
+# * ``3.hp_ratio`` / ``3.range_radius`` — 1439 元核孽生者's 赘生甲壳
+#   interaction ("被<赘生甲壳>阻挡时将其摧毁，每次摧毁时流失一定比例生命
+#   值").  0.4.2 ``kitNucleus`` reads only ``0.move_speed`` / ``1.interval`` /
+#   ``1.range_radius`` / ``1.ep_damage_ratio``; the ``3.*`` pair has no reader
+#   anywhere upstream and the lane engine has no shell entity.  Both keys stay
+#   partial (pinned here) so a future shell runtime can consume them, and the
+#   pair must not be read as a generic HP gate / aura.
+# * ``4.ep_damage_ratio_passion`` / ``..._depassion`` — 9023 “裂管之音”/
+#   “断弦之音”'s 合奏: ``kitEcho`` picks ``passion`` (0.3) for the gold form
+#   and ``depassion`` (0.5) for the dark form as the apoptosis ratio.
+#   ``enemy_echo_ratios`` parses the pair, but the engine has no form machine
+#   (``1.hit_times_to_switch`` / ``2.hit_times_to_switch``), so both stay
+#   partial.  The generic alias handling already reaches the same status; the
+#   record-aware branch ties it to the parsed pair.
+# * ``Armor.hp_ratio`` — 9029 假想敌：械's one-shot sub-50 % summon of the two
+#   冲击之械 parts (``kitMech``).  The lane engine has no untargetable part
+#   entity and no HP-threshold summon listener; ``armor_summon_hp_ratio``
+#   carries the gate for inspection and the key stays partial.
+# * ``AtkUp.damage_resistance`` — “复仇者” (1539_reid).  The shipped value is
+#   0 and ``kitLeaderMisc`` builds its low-HP layer from ``AtkUp.atk`` /
+#   ``atkup.hp_ratio`` only (``lowHpBuff`` applies ``mods``), so nothing reads
+#   this key.  The gated ``AtkUp.`` namespace already reports partial; it is
+#   pinned so it can never become a flat damage-resistance layer.
+# * ``BmbcarBuff.range_radius`` — 1363 萨卡兹骸骨卫士长's "周围有<反巫术变位
+#   炸弹>时，阻止其移动".  ``kitSpnshd`` reads only ``Summon.attack_speed`` /
+#   ``Summon.duration`` and explicitly records that the 反巫术变位炸弹 aura has
+#   no counterpart in this mode, so the radius has no reader; it stays partial
+#   without inventing an enemy aura.
+# * ``Bundling.duration`` — 9036 淤困之茧's 25 s bind.  ``kitWeb`` applies
+#   disarm + silence + ``blockCnt -99`` to allies on the web tile with
+#   ``duration: Bundling.duration`` and removes it on death.  The engine owns
+#   operator bind/disarm state but no enemy web aura tick, so
+#   ``web_bind_duration`` is surfaced and the key stays partial.
+_LONG_TAIL_B04_KEYS = frozenset(
+    {
+        "2.work_time",
+        "3.duration",
+        "3.hp_ratio",
+        "3.range_radius",
+        "4.ep_damage_ratio_depassion",
+        "4.ep_damage_ratio_passion",
+        "Armor.hp_ratio",
+        "AtkUp.damage_resistance",
+        "BmbcarBuff.range_radius",
+        "Bundling.duration",
+    }
+)
+
+
+def _long_tail_b04_status(enemy: dict[str, Any], key: str) -> CoverageStatus | None:
+    """Record-aware status for one WP14-b04 third/fourth-row or named key."""
+
+    from .effects import enemy_echo_ratios, enemy_talent_effects
+
+    if key in {"4.ep_damage_ratio_passion", "4.ep_damage_ratio_depassion"}:
+        return "partial" if enemy_echo_ratios(enemy) is not None else None
+
+    talents = enemy.get("talents") or {}
+    bb = talents.get("bb") if isinstance(talents, dict) else None
+    if not isinstance(bb, dict):
+        return None
+    if key in {"3.hp_ratio", "3.range_radius"}:
+        # The nucleus record is the only shipped user: its ``1.range_radius``
+        # neural pulse marks the kit.  A record whose ``3.*`` row belongs to a
+        # future kit is deliberately not classified from the bare key.
+        return "partial" if key in bb and "1.range_radius" in bb else None
+    if key == "AtkUp.damage_resistance":
+        return "partial" if key in bb else None
+    if key == "BmbcarBuff.range_radius":
+        return "partial" if key in bb else None
+
+    surfaced: dict[str, float] = {}
+    for effect in enemy_talent_effects(enemy):
+        surfaced.update(effect.bb)
+    if key == "2.work_time":
+        # No pickup flow: even the surfaced rider window has no consumer.
+        return "unsupported" if "equipment_tremble_window" in surfaced else None
+    if key == "3.duration":
+        return "partial" if float(surfaced.get("gun_charge_duration", 0.0)) > 0 else None
+    if key == "Armor.hp_ratio":
+        return "partial" if float(surfaced.get("armor_summon_hp_ratio", 0.0)) > 0 else None
+    if key == "Bundling.duration":
+        return "partial" if float(surfaced.get("web_bind_duration", 0.0)) > 0 else None
+    return None
+
+
 # Top-level bond fields read by the hand-authored bond specs or expanded by
 # ``deterministic._bb_with_layers``:
 #   ursus_bond_spec: hp_base / hp_per_stack
@@ -987,6 +1090,11 @@ def _enemy_runtime_override(
     # ``_SECOND_TALENT_KEYS``).
     if key in _SECOND_TALENT_KEYS:
         return _second_talent_status(enemy, key)
+
+    # WP14-b04 numbered third/fourth rows and named equipment/armor/web keys
+    # (see ``_LONG_TAIL_B04_KEYS``).
+    if key in _LONG_TAIL_B04_KEYS:
+        return _long_tail_b04_status(enemy, key)
 
     # ``Aura.range_radius`` / ``aura.range_radius`` is only meaningful when
     # ``enemy_aura_effect`` builds a runtime aura from the same record.  9034's
