@@ -3,12 +3,12 @@
     "keys": 1307,
     "entries": 5516,
     "supported_keys": 563,
-    "partial_keys": 375,
-    "unsupported_keys": 345,
+    "partial_keys": 379,
+    "unsupported_keys": 341,
     "not_applicable_keys": 24,
     "supported_entries": 3160,
-    "partial_entries": 1647,
-    "unsupported_entries": 654,
+    "partial_entries": 1652,
+    "unsupported_entries": 649,
     "not_applicable_entries": 55
   },
   "domains": {
@@ -37,8 +37,8 @@
       "partial": 4
     },
     "other": {
-      "partial": 1012,
-      "unsupported": 574
+      "partial": 1017,
+      "unsupported": 569
     },
     "terrain": {
       "partial": 83,

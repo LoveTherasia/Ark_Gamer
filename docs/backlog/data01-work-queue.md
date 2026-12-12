@@ -4,7 +4,7 @@
 
 - 数据版本：`act3autochess@V3_1_1`
 - 生成日期：2026-12-12
-- 待实现：720 keys / 2301 entries (partial 375，unsupported 345)
+- 待实现：720 keys / 2301 entries (partial 379，unsupported 341)
 - 工作包：15 个，批次 80 个，每批最多 10 keys
 
 ## 工作包
@@ -24,7 +24,7 @@
 | `WP11_animation_display` | 动画/表现型长尾 | 21 | 34 | 5 | 16 | 3 | `src/ark_gamer/simulator/effect_coverage.py` |
 | `WP12_enemy_ai_long_tail` | 敌人 AI 长尾 | 22 | 26 | 7 | 15 | 3 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_enemy_state_machines.py` |
 | `WP13_operator_kits` | 干员专属 kit | 358 | 1577 | 173 | 185 | 36 | `src/ark_gamer/simulator/kits.py`<br>`tests/test_operator_kits.py` |
-| `WP14_generic_long_tail` | 通用长尾 | 247 | 411 | 145 | 102 | 25 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_effects_engine.py` |
+| `WP14_generic_long_tail` | 通用长尾 | 247 | 411 | 149 | 98 | 25 | `src/ark_gamer/simulator/effects.py`<br>`src/ark_gamer/simulator/effect_coverage.py`<br>`tests/test_effects_engine.py` |
 | `WP15_caledo_kit` | 镜匠 (char_4169_caledo) 专属 kit | 2 | 4 | 2 | 0 | 1 | `src/ark_gamer/simulator/kits.py`<br>`tests/test_operator_kits.py` |
 
 ## 批次

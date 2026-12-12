@@ -6,8 +6,8 @@
   "summary": {
     "keys": 720,
     "entries": 2301,
-    "partial": 375,
-    "unsupported": 345,
+    "partial": 379,
+    "unsupported": 341,
     "work_packages": 15,
     "batches": 80,
     "batch_size": 10
@@ -1647,8 +1647,8 @@
       "keys": 247,
       "entries": 411,
       "status": {
-        "partial": 145,
-        "unsupported": 102
+        "partial": 149,
+        "unsupported": 98
       },
       "sources": {
         "enemy.talent": 141,

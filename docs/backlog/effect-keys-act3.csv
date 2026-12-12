@@ -31,7 +31,6 @@ unsupported,hit_interval,3,enemy.skill
 unsupported,sp_ratio,3,bond;chess.talent
 unsupported,undeadable_duration,3,item
 unsupported,weak[limit],3,bond;chess.skill
-unsupported,2.max_stack_cnt,2,enemy.talent
 unsupported,2.max_valid_stack_cnt,2,enemy.talent
 unsupported,Expose.weak[limit],2,enemy.talent
 unsupported,OrigAura.sp_recover_ratio,2,enemy.talent
@@ -237,9 +236,6 @@ unsupported,1.hit_times_to_switch,1,enemy.talent
 unsupported,1.projectile_range,1,enemy.talent
 unsupported,1.shield_ratio,1,enemy.talent
 unsupported,2.hit_times_to_switch,1,enemy.talent
-unsupported,2.not_combat,1,enemy.talent
-unsupported,2.value,1,enemy.talent
-unsupported,2.vtwand.disarmed_duration,1,enemy.talent
 unsupported,2.work_time,1,enemy.talent
 unsupported,Aura.stackStep,1,enemy.talent
 unsupported,BlockEnemy.attack@ability_range_radius,1,enemy.talent
@@ -413,6 +409,7 @@ partial,1.acduml_t_1[high_hp].interval,2,enemy.talent
 partial,1.acduml_t_1[low_hp].interval,2,enemy.talent
 partial,1.prob,2,enemy.talent
 partial,1.range_radius,2,enemy.talent
+partial,2.max_stack_cnt,2,enemy.talent
 partial,3.duration,2,enemy.talent
 partial,3.hp_ratio,2,enemy.talent
 partial,3.range_radius,2,enemy.talent
@@ -600,9 +597,12 @@ partial,1.acdumm_t_1[low_hp].interval,1,enemy.talent
 partial,1.disarmed_duration,1,enemy.talent
 partial,1.projectile_life_time,1,enemy.talent
 partial,1.scale_attribute,1,enemy.talent
+partial,2.not_combat,1,enemy.talent
 partial,2.range_radius,1,enemy.talent
+partial,2.value,1,enemy.talent
 partial,2.vtshld.dynamic,1,enemy.talent
 partial,2.vtswd.dynamic,1,enemy.talent
+partial,2.vtwand.disarmed_duration,1,enemy.talent
 partial,2.vtwand.dynamic,1,enemy.talent
 partial,4.ep_damage_ratio_depassion,1,enemy.talent
 partial,4.ep_damage_ratio_passion,1,enemy.talent
