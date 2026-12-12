@@ -1333,32 +1333,111 @@ def _enemy_spring_config(raw_bb: dict[str, float]) -> dict[str, float]:
     return {"spring_regenerate_duration": regen}
 
 
+def _max_number(bb: dict[str, float], *keys: str) -> float:
+    """Largest positive value among ``keys`` (0.0 when none is present)."""
+
+    values = [_ci_value(bb, key) for key in keys]
+    return max(
+        (float(value) for value in values if value is not None and value > 0),
+        default=0.0,
+    )
+
+
 def _enemy_equipment_config(raw_bb: dict[str, float]) -> dict[str, float]:
-    """Carry the 王权号令 equipment fields (WP14-b02).
+    """Carry the 王权号令 equipment fields (WP14-b02 / WP14-b03).
 
     The lion's 王权号令 / 莫非王土 flow animates one picked-up equipment piece
-    (``enemy_10028_vtswd`` / ``10029_vtshld`` / ``10030_vtwand``).  Two
-    numbered talent fields describe the operator-held side of that equipment:
+    (``enemy_10028_vtswd`` / ``10029_vtshld`` / ``10030_vtwand``).  Each record
+    spells the holder-side numbers twice: the generic first-talent block
+    (``1.*``) that upstream 0.4.2 ``kitLion`` reads, and an equipment-named
+    second-talent block (``2.vtswd.*`` / ``2.vtshld.*`` / ``2.vtwand.*``) that
+    upstream never reads:
 
-    * ``1.dynamic`` — the barrier amount granted to its holder ("获得一定量的
-      屏障"); upstream ``kitLion`` reads the *enemy*-side barrier from its own
-      ``store`` / ``storeA`` skill (``dynamic`` 5000), never this talent key.
-    * ``1.disarmed_duration`` — the 3 s 战栗/无法攻击 window the wand applies
-      with the holder's first attack after pickup (upstream reads it from the
-      global ``enemy_10030_vtwand`` talent row).
+    * ``1.dynamic`` / ``2.vtswd.dynamic`` / ``2.vtshld.dynamic`` /
+      ``2.vtwand.dynamic`` — the barrier amount granted to its holder
+      ("获得一定量的屏障"); upstream ``kitLion`` reads the *enemy*-side barrier
+      from its own ``store`` / ``storeA`` skill (``dynamic`` 5000) instead.  The
+      two spellings agree on every shipped record, so one canonical field
+      carries the maximum.
+    * ``1.disarmed_duration`` / ``2.vtwand.disarmed_duration`` — the 3 s
+      无法攻击 window the wand applies with the holder's first attack after
+      pickup (upstream reads the generic ``1.disarmed_duration`` of the global
+      ``enemy_10030_vtwand`` talent row, never the ``2.*`` copy).
+    * ``2.not_combat`` — the wand's *operator-held* rider: "开启技能后一小段
+      时间内的伤害使敌人战栗一定时间".  ``not_combat`` is the 战栗 duration, the
+      same meaning the operator skill parser reads (see
+      ``skill_from_record``); 10 s on the shipped record.
+    * ``2.value`` — the flat 额外法术伤害 that rider deals alongside the
+      战栗 (800).  ``2.work_time`` (0.1 s) is the skill window that gates it
+      and is not carried: without the rider neither value is used.
 
-    The lane engine has no equipment-pickup flow for either side, so both
-    values are only surfaced for inspection and stay partial in coverage.
+    The lane engine has no equipment-pickup flow for either side, so every
+    value is only surfaced for inspection and stays partial in coverage.  The
+    wand's rider is additionally gated on the ``2.vtwand.`` block so a lone
+    ``2.not_combat`` on an unrelated record is not read as a held-item 战栗.
     """
 
     config: dict[str, float] = {}
-    barrier = _ci_value(raw_bb, "1.dynamic")
-    if barrier is not None and barrier > 0:
+    barrier = _max_number(
+        raw_bb,
+        "1.dynamic",
+        "2.vtswd.dynamic",
+        "2.vtshld.dynamic",
+        "2.vtwand.dynamic",
+    )
+    if barrier > 0:
         config["equipment_barrier_amount"] = barrier
-    disarm = _ci_value(raw_bb, "1.disarmed_duration")
-    if disarm is not None and disarm > 0:
+    disarm = _max_number(
+        raw_bb,
+        "1.disarmed_duration",
+        "2.vtwand.disarmed_duration",
+    )
+    if disarm > 0:
         config["equipment_disarmed_duration"] = disarm
+    if any(str(name).lower().startswith("2.vtwand.") for name in raw_bb):
+        tremble = _ci_value(raw_bb, "2.not_combat") or 0.0
+        if tremble > 0:
+            config["equipment_tremble_duration"] = tremble
+        bonus = _ci_value(raw_bb, "2.value") or 0.0
+        if bonus > 0:
+            config["equipment_bonus_arts_damage"] = bonus
     return config
+
+
+def _enemy_same_target_aspd_config(raw_bb: dict[str, float]) -> dict[str, float]:
+    """Carry 假想敌：铳's consecutive-same-target ASPD ramp (WP14-b03).
+
+    ``enemy_9017_achunt`` / ``_2`` carry "对同一个目标进行攻击时，攻击速度逐渐
+    提升" in their second talent: ``2.attack_speed`` 80 is the per-stack ASPD
+    and ``2.max_stack_cnt`` 5 caps it.  Upstream 0.4.2 ``kitGun``
+    (``content/bosses.js``) keeps the previous target and a stack counter::
+
+        attack(c, b2) {
+          const t = c.targets[0];
+          if (t === P.last) P.n = Math.min(maxN, P.n + 1);
+          else { P.last = t; P.n = 0; }
+          setAspd(b2);
+        }
+
+    i.e. the first hit on a new target is at base ASPD, and every later hit on
+    the same target adds one stack up to ``2.max_stack_cnt``.  The lane engine's
+    ``_EnemyState`` has no per-target attack history (its only ASPD stacks are
+    the ``enhance.*`` death stacks), so the pair is surfaced for inspection and
+    coverage stays partial.
+
+    ``2.max_valid_stack_cnt`` is deliberately not part of this family: the same
+    upstream kit reads only ``2.max_stack_cnt`` and never the *valid* cap, so
+    that key has no execution point at all (coverage: unsupported).
+    """
+
+    step = _ci_value(raw_bb, "2.attack_speed")
+    cap = _ci_value(raw_bb, "2.max_stack_cnt")
+    if step is None or step <= 0 or cap is None or cap <= 0:
+        return {}
+    return {
+        "same_target_aspd_step": float(step),
+        "same_target_aspd_max_stacks": int(cap),
+    }
 
 
 def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
@@ -1377,6 +1456,7 @@ def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
     bb.update(_enemy_death_cloud_config(raw_bb))
     bb.update(_enemy_spring_config(raw_bb))
     bb.update(_enemy_equipment_config(raw_bb))
+    bb.update(_enemy_same_target_aspd_config(raw_bb))
     # ``Passive.damage_resistance`` is a permanent self modifier (扎罗 0.3);
     # other ``Passive.*`` families are conditional and parsed separately.
     passive_res = _ci_value(raw_bb, "Passive.damage_resistance") or 0.0
