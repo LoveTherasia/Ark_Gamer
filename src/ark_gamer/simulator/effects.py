@@ -975,6 +975,27 @@ def enemy_conditional_stats(enemy_raw: dict[str, Any]) -> dict[str, float | int]
         result["low_hp_dr_threshold"] = (
             threshold if threshold is not None and 0.0 < threshold <= 1.0 else 0.5
         )
+
+    # 假想敌：胄 (9013_acstmk / _2): "生命值低于一定比例时，受到的物理与法术
+    # 伤害降低".  Upstream 0.4.2 ``kitHelm`` reads the threshold from
+    # ``1.hp_ratio`` (0.2) and the damage-taken multiplier from
+    # ``1.damage_scale`` (0.5), then adds a persistent phys/arts reduction once
+    # HP drops below the ratio.  The engine's generic ``low_hp_dr_*`` pair
+    # re-evaluates the same gate per hit and only covers phys/arts, exactly like
+    # the ability text.  ``1.damage_scale`` is required: 管/弦 also carry
+    # ``1.hp_ratio`` (0.5), but there it gates the summon cadence (pipeCore),
+    # not a reduction layer, so those records must not inherit a DR buff.
+    helm_ratio = _ci_value(bb, "1.hp_ratio")
+    helm_scale = _ci_value(bb, "1.damage_scale")
+    if (
+        "low_hp_dr_value" not in result
+        and helm_ratio is not None
+        and 0.0 < helm_ratio <= 1.0
+        and helm_scale is not None
+        and 0.0 < helm_scale < 1.0
+    ):
+        result["low_hp_dr_value"] = 1.0 - helm_scale
+        result["low_hp_dr_threshold"] = helm_ratio
     return result
 
 
@@ -1263,6 +1284,83 @@ def _enemy_summon_config(raw_bb: dict[str, float]) -> dict[str, float]:
     }
 
 
+def _enemy_death_cloud_config(raw_bb: dict[str, float]) -> dict[str, float]:
+    """Carry the 假想敌：蚀裂 death-cloud family (WP14-b02).
+
+    Upstream 0.4.2 ``content/enemies/dot.js`` (``enemy_9006_actoxi``) fires a
+    lobbed projectile at its killer when killed; the impact leaves a poison
+    cloud that ticks every ``1.interval`` s for ``1.projectile_life_time`` s
+    over ``1.projectile_range`` and deals ``atk * 1.damage_atk_scale`` arts
+    damage per tick (``dmgZone`` with a sourceless source).
+
+    ``deterministic``'s death hook already reads these exact keys through
+    ``_enemy_talent_values`` and places the cloud on the death tile.  The
+    numbered ``1.*`` keys used to be dropped here, so that branch could never
+    fire.  Only a complete family is emitted: a lone ``1.damage_atk_scale`` has
+    no radius/lifetime and must stay inert instead of inventing a zone.
+    """
+
+    radius = _ci_value(raw_bb, "1.projectile_range")
+    life = _ci_value(raw_bb, "1.projectile_life_time")
+    scale = _ci_value(raw_bb, "1.damage_atk_scale")
+    if radius is None or radius <= 0 or life is None or life <= 0 or scale is None or scale <= 0:
+        return {}
+    config = {
+        "1.projectile_range": radius,
+        "1.projectile_life_time": life,
+        "1.damage_atk_scale": scale,
+    }
+    interval = _ci_value(raw_bb, "1.interval")
+    if interval is not None and interval > 0:
+        config["1.interval"] = interval
+    return config
+
+
+def _enemy_spring_config(raw_bb: dict[str, float]) -> dict[str, float]:
+    """Carry the 碎铳之簧 shield-regeneration delay (WP14-b02).
+
+    ``1.regenerate_duration`` is the 25 s window after a spring's shield breaks
+    before it is raised again (upstream ``kitSpring`` ``drop``/``tick``: 9019 /
+    9020 additionally carry a silence for that window).  The spawn-time shield
+    itself is granted by ``enemy_shield_effects``; the lane engine has no
+    re-raise scheduler, so the value is surfaced under a canonical name for
+    inspection without a runtime consumer.  Coverage stays partial.
+    """
+
+    regen = _ci_value(raw_bb, "1.regenerate_duration")
+    if regen is None or regen <= 0:
+        return {}
+    return {"spring_regenerate_duration": regen}
+
+
+def _enemy_equipment_config(raw_bb: dict[str, float]) -> dict[str, float]:
+    """Carry the 王权号令 equipment fields (WP14-b02).
+
+    The lion's 王权号令 / 莫非王土 flow animates one picked-up equipment piece
+    (``enemy_10028_vtswd`` / ``10029_vtshld`` / ``10030_vtwand``).  Two
+    numbered talent fields describe the operator-held side of that equipment:
+
+    * ``1.dynamic`` — the barrier amount granted to its holder ("获得一定量的
+      屏障"); upstream ``kitLion`` reads the *enemy*-side barrier from its own
+      ``store`` / ``storeA`` skill (``dynamic`` 5000), never this talent key.
+    * ``1.disarmed_duration`` — the 3 s 战栗/无法攻击 window the wand applies
+      with the holder's first attack after pickup (upstream reads it from the
+      global ``enemy_10030_vtwand`` talent row).
+
+    The lane engine has no equipment-pickup flow for either side, so both
+    values are only surfaced for inspection and stay partial in coverage.
+    """
+
+    config: dict[str, float] = {}
+    barrier = _ci_value(raw_bb, "1.dynamic")
+    if barrier is not None and barrier > 0:
+        config["equipment_barrier_amount"] = barrier
+    disarm = _ci_value(raw_bb, "1.disarmed_duration")
+    if disarm is not None and disarm > 0:
+        config["equipment_disarmed_duration"] = disarm
+    return config
+
+
 def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
     """Extract numeric enemy talents that the engine can execute."""
 
@@ -1276,6 +1374,9 @@ def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
     bb.update(_enemy_attack_config(raw_bb))
     bb.update(_enemy_headshot_trapdamage(raw_bb))
     bb.update(_enemy_summon_config(raw_bb))
+    bb.update(_enemy_death_cloud_config(raw_bb))
+    bb.update(_enemy_spring_config(raw_bb))
+    bb.update(_enemy_equipment_config(raw_bb))
     # ``Passive.damage_resistance`` is a permanent self modifier (扎罗 0.3);
     # other ``Passive.*`` families are conditional and parsed separately.
     passive_res = _ci_value(raw_bb, "Passive.damage_resistance") or 0.0
@@ -1718,6 +1819,8 @@ def enemy_shield_effects(
     * ``M0Shield.init_shield_hp_ratio`` — HP-ratio barrier (any damage).
     * ``Shield.max_block_damage_cnt`` / ``Shield.block_damage_cnt`` — the
       native phys/arts count shield (``hits``; upstream grants the max count).
+    * ``1.block_damage_max_times`` — 碎铳之簧 9020's 频次护盾, the same count
+      shield under the talent's numbered namespace (any HP damage type).
     * ``shield.dynamic`` — the initial arts-only barrier of 1509/1511.
     * ``RefreshShield.dynamic`` (skill) — the same arts barrier, refreshed by
       the skill; the initial layer is modelled, the periodic refresh is not.
@@ -1729,9 +1832,11 @@ def enemy_shield_effects(
     (unblocked-only damage reduction), ``Shield.max_stack_cnt`` /
     ``min_stack_cnt`` and the ColdShield/MeltShield stacks (layered cold
     shield), ``InvisibleShield`` (already modelled as an enemy skill),
-    ``ShieldBurst.dynamic`` (shield + delayed blast skill), ``1.shield_ratio``,
-    and the while-up stat buffs ``M0Shield.damage_resistance`` /
-    ``M0Shield.attack_speed`` / ``shield.max_hp`` / ``shield.attack_speed``
+    ``ShieldBurst.dynamic`` (shield + delayed blast skill), ``1.shield_ratio``
+    (9018's arts-pool barrier: the engine's shield model has the amount, but
+    the shield also carries the 0.1 phys-taken cut and the counter hit, which
+    are not modelled), and the while-up stat buffs ``M0Shield.damage_resistance``
+    / ``M0Shield.attack_speed`` / ``shield.max_hp`` / ``shield.attack_speed``
     (persistent modifiers, not shield amounts).
     """
 
@@ -1754,6 +1859,17 @@ def enemy_shield_effects(
         value = _ci_lookup(bb, key)
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             hits = max(hits, int(value))
+    # 碎铳之簧 (9020_actrpc): the 频次护盾 "受到数次伤害后消失" is the numbered
+    # copy of the same count shield.  Upstream ``kitSpring`` raises it at spawn
+    # with ``shieldHits = 1.block_damage_max_times`` (5) and no ``shieldType``,
+    # so any HP-damage instance consumes one hit.  The shield is re-raised after
+    # ``1.regenerate_duration`` (25 s) and the spring is unblockable while it is
+    # up; neither the timer nor the unblockable flag is modelled, so this is the
+    # initial layer only — the same one-shot treatment as
+    # ``Shield.block_damage_cnt`` above.
+    spring_hits = int(_ci_number(bb, "1.block_damage_max_times"))
+    if spring_hits > 0:
+        shields.append(SimShield(hits=spring_hits, group="spring"))
     if hits > 0:
         shields.append(
             SimShield(

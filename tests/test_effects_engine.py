@@ -2606,3 +2606,185 @@ def test_talent_listener_split_is_not_cast_on_first_strike() -> None:
     assert not any(event.startswith("enemy-summon:") for event in result.events)
     operator_stats = next(item for item in result.unit_stats if item.unit_id == "operator:op")
     assert operator_stats.damage_taken > 0
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_v3_1_1_spring_hit_shield_uses_block_damage_max_times() -> None:
+    data = _real_data()
+
+    # 9020 碎铳之簧: 频次护盾 — five damage instances, any HP damage type.
+    # ``1.shield_ratio`` (9018's arts pool) has no modelled shield yet, so the
+    # two sibling records must not inherit a hit shield.
+    shields = enemy_shield_effects(data.enemies["enemy_9020_actrpc"])
+    assert [(shield.hits, shield.amount) for shield in shields] == [(5, 0.0)]
+    assert shields[0].damage_types == []
+    assert shields[0].group == "spring"
+    assert enemy_shield_effects(data.enemies["enemy_9018_actrpa"]) == []
+    assert enemy_shield_effects(data.enemies["enemy_9019_actrpb"]) == []
+
+    # The 25 s re-raise window is surfaced but has no scheduler, so it stays
+    # partial while the hit count itself is executed.
+    spring_bb = enemy_talent_effects(data.enemies["enemy_9020_actrpc"])[0].bb
+    assert spring_bb["spring_regenerate_duration"] == pytest.approx(25.0)
+    rows = {row["key"]: row for row in effect_coverage(V3_1_1_DATA)["keys"]}
+    assert rows["1.block_damage_max_times"]["status"] == "supported"
+    assert rows["1.block_damage_max_times"]["count"] == 1
+    assert rows["1.regenerate_duration"]["status"] == "partial"
+    assert rows["1.regenerate_duration"]["count"] == 3
+
+    # End to end: exactly the five shield hits are absorbed before HP damage
+    # starts (the same run without the layer takes five more hits).
+    def run(shielded: bool):
+        operator = _operator(atk=100, hp=100000, interval=0.2)
+        operator.position = GridPosition(row=0, col=1)
+        enemy = _enemy(hp=2500000)
+        enemy.enemy_id = "enemy_9020_actrpc"
+        enemy.atk = 0
+        enemy.path = [
+            GridPosition(row=0, col=3),
+            GridPosition(row=0, col=2),
+            GridPosition(row=0, col=1),
+        ]
+        if shielded:
+            enemy.shields = enemy_shield_effects(data.enemies["enemy_9020_actrpc"])
+        scenario = SimScenario(
+            scenario_id="spring-hit-shield",
+            operators=[operator],
+            enemies=[enemy],
+            max_time_s=1.5,
+        )
+        result = DeterministicBattleSimulator().simulate_scenario(scenario)
+        stats = next(item for item in result.unit_stats if item.side == "enemy")
+        return result, stats.damage_taken
+
+    shielded_result, shielded_damage = run(True)
+    assert "shield:absorb" in shielded_result.applied_effects
+    _, bare_damage = run(False)
+    assert shielded_damage > 0
+    assert bare_damage - shielded_damage == pytest.approx(5 * 100)
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_v3_1_1_actoxi_death_cloud_is_ingested_from_the_talent_effect() -> None:
+    data = _real_data()
+    record = data.enemies["enemy_9006_actoxi"]
+
+    # 假想敌：蚀裂: the death cloud's radius / lifetime / tick / damage scale
+    # travel through ``enemy_talent_effects`` — the exact keys the runtime
+    # death hook reads.  A lone scale (no radius/lifetime) stays inert.
+    talent = enemy_talent_effects(record)
+    assert len(talent) == 1
+    cloud_bb = talent[0].bb
+    assert cloud_bb["1.projectile_range"] == pytest.approx(0.8)
+    assert cloud_bb["1.projectile_life_time"] == pytest.approx(8.0)
+    assert cloud_bb["1.interval"] == pytest.approx(1.0)
+    assert cloud_bb["1.damage_atk_scale"] == pytest.approx(0.15)
+    assert enemy_talent_effects({"talents": {"bb": {"1.damage_atk_scale": 0.15}}}) == []
+
+    rows = {row["key"]: row for row in effect_coverage(V3_1_1_DATA)["keys"]}
+    assert rows["1.damage_atk_scale"]["status"] == "supported"
+    # ``1.interval`` is mixed: the 蚀裂 tick runs, the 元核孽生者 neural pulse
+    # has no first-damage trigger, so the aggregated key stays partial.
+    assert rows["1.interval"]["status"] == "partial"
+    assert rows["1.interval"]["count"] == 3
+
+    # Real data end to end: the operator stands on the death tile and takes
+    # arts ticks (400 ATK × 0.15 = 60 per second).
+    operator = _operator(atk=1000, hp=100000, interval=0.5)
+    operator.position = GridPosition(row=0, col=2)
+    operator.range_tiles = [
+        GridPosition(row=0, col=2),
+        GridPosition(row=0, col=3),
+    ]
+    operator.block = 1
+    enemy = _enemy(hp=50)
+    enemy.enemy_id = "enemy_9006_actoxi"
+    enemy.atk = 400
+    enemy.path = [GridPosition(row=0, col=2), GridPosition(row=0, col=3)]
+    enemy.talents = talent
+    standby = _enemy(hp=100000)
+    standby.enemy_id = "standby"
+    standby.path = [GridPosition(row=5, col=5), GridPosition(row=5, col=6)]
+    scenario = SimScenario(
+        scenario_id="actoxi-death-cloud",
+        operators=[operator],
+        enemies=[enemy, standby],
+        max_time_s=3.0,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert "enemy:death-cloud" in result.applied_effects
+    assert "enemy:death-zone-tick" in result.applied_effects
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_v3_1_1_helm_low_hp_damage_reduction_uses_hp_ratio() -> None:
+    data = _real_data()
+
+    # 假想敌：胄: 1.hp_ratio 0.2 gates a ×0.5 physical/arts reduction carried by
+    # 1.damage_scale.  管/弦 spell 1.hp_ratio 0.5 for their summon cadence and
+    # must not gain a DR layer.
+    for enemy_id in ("enemy_9013_acstmk", "enemy_9013_acstmk_2"):
+        conditional = enemy_conditional_stats(data.enemies[enemy_id])
+        assert conditional == {
+            "low_hp_dr_value": pytest.approx(0.5),
+            "low_hp_dr_threshold": pytest.approx(0.2),
+        }, enemy_id
+    for enemy_id in ("enemy_9021_acduml", "enemy_9022_acdumm"):
+        assert enemy_conditional_stats(data.enemies[enemy_id]) == {}, enemy_id
+
+    enemy = _enemy(hp=1000)
+    enemy.low_hp_dr_value = 0.5
+    enemy.low_hp_dr_threshold = 0.2
+    state = _make_enemy_state(enemy, 0.0)
+    assert _enemy_damage_taken_mult(state, "arts") == pytest.approx(1.0)
+    state.hp = state.max_hp * 0.2
+    assert _enemy_damage_taken_mult(state, "arts") == pytest.approx(0.5)
+    assert _enemy_damage_taken_mult(state, "phys") == pytest.approx(0.5)
+    # 物理与法术 only; true damage ignores the layer.
+    assert _enemy_damage_taken_mult(state, "true") == pytest.approx(1.0)
+    state.hp = state.max_hp * 0.21
+    assert _enemy_damage_taken_mult(state, "arts") == pytest.approx(1.0)
+
+    rows = {row["key"]: row for row in effect_coverage(V3_1_1_DATA)["keys"]}
+    # The 胄 entries execute; the 管/弦 summon-cadence entries do not, so the
+    # aggregated key stays partial.
+    assert rows["1.hp_ratio"]["status"] == "partial"
+    assert rows["1.hp_ratio"]["count"] == 5
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_v3_1_1_generic_long_tail_statuses_and_surfaced_values() -> None:
+    data = _real_data()
+    rows = {row["key"]: row for row in effect_coverage(V3_1_1_DATA)["keys"]}
+
+    expected = {
+        "1.block_damage_max_times": ("supported", 1),
+        "1.damage_atk_scale": ("supported", 1),
+        "1.disarmed_duration": ("partial", 1),
+        "1.dynamic": ("partial", 3),
+        "1.hit_times_to_switch": ("unsupported", 1),
+        "1.hp_ratio": ("partial", 5),
+        "1.interval": ("partial", 3),
+        "1.prob": ("partial", 2),
+        "1.range_radius": ("partial", 2),
+        "1.regenerate_duration": ("partial", 3),
+    }
+    for key, (status, count) in expected.items():
+        assert rows[key]["status"] == status, key
+        assert rows[key]["count"] == count, key
+        assert rows[key]["sources"] == ["enemy.talent"], key
+
+    # 王权号令 equipment rows: the operator-held barrier and the wand's
+    # first-hit disarm are surfaced but have no pickup runtime.
+    wand_bb = enemy_talent_effects(data.enemies["enemy_10030_vtwand"])[0].bb
+    assert wand_bb["equipment_barrier_amount"] == pytest.approx(2000.0)
+    assert wand_bb["equipment_disarmed_duration"] == pytest.approx(3.0)
+    sword_bb = enemy_talent_effects(data.enemies["enemy_10028_vtswd"])[0].bb
+    assert sword_bb == {"equipment_barrier_amount": pytest.approx(2000.0)}
+    vest_bb = enemy_talent_effects(data.enemies["enemy_10029_vtshld"])[0].bb
+    assert vest_bb == {"equipment_barrier_amount": pytest.approx(5000.0)}
+
+    # 元核孽生者: the neural pulse is not approximated into an aura, so the
+    # parse deliberately returns nothing.
+    for enemy_id in ("enemy_1439_dslntf", "enemy_1439_dslntf_2"):
+        assert enemy_talent_effects(data.enemies[enemy_id]) == [], enemy_id
