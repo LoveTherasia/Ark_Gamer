@@ -1339,12 +1339,27 @@ def _tier3_taraxa(operator: SimOperator) -> Kit:
 
 
 def _tier3_aurora(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=(
-            "SP gating while not blocking, disarm and the S2 freeze multiplier are not modeled",
-        ),
-    )
+    """极光: S2 冷 on every attack; the frozen-target reroll is not modeled."""
+
+    s2 = _skill(operator, "skchr_aurora_2")
+    skills: dict[str, SkillKit] = {}
+    notes = ["SP gating while not blocking, disarm and the S2 ammo count are not modeled"]
+    if s2 is not None:
+        cold = _number(s2.bb.get("attack@cold"))
+        if cold > 0:
+            # The data's atk_scale 2.5 is the frozen-target *replacement*
+            # scale (base ATK, not the +45% skill ATK), so normal S2 hits
+            # must stay at 1.0.
+            skills["skchr_aurora_2"] = SkillKit(
+                atk_scale=1.0,
+                on_hit=(OnHitStatus(key="cold", duration=cold),),
+            )
+            notes.append(
+                f"S2's attack@cold {cold:g} chills the targets it hits; normal "
+                "hits stay at 1.0 ATK, while the frozen-target reroll at "
+                "atk_scale 2.5 over the skilled ATK is not modeled"
+            )
+    return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
 
 def _tier3_kjera(operator: SimOperator) -> Kit:
@@ -1353,12 +1368,27 @@ def _tier3_kjera(operator: SimOperator) -> Kit:
     notes = ["the drone sub-units and the low-tile ATK talent are not modeled"]
     if s2 is not None:
         extra = max(0, int(_number(s2.bb.get("attack@cnt"))))
+        cold = _number(s2.bb.get("attack@cold"))
+        chance = _number(s2.bb.get("attack@prob"), 1.0)
+        statuses: tuple[OnHitStatus, ...] = ()
+        if cold > 0 and chance > 0:
+            statuses = (OnHitStatus(key="cold", duration=cold, chance=chance),)
+        if extra > 0 or statuses:
+            skills["skchr_kjera_2"] = SkillKit(
+                drone_scale=float(extra),
+                on_hit=statuses,
+            )
         if extra > 0:
-            skills["skchr_kjera_2"] = SkillKit(drone_scale=float(extra))
             notes.append(
                 f"S2's attack@cnt +{extra} released drone is one bonus arts "
                 "hit at the funnel ramp per attack; the release/lock/return "
                 "cycle is not modeled"
+            )
+        if statuses:
+            notes.append(
+                f"S2's attack@cold {cold:g} rolls at attack@prob {chance:g} "
+                "on her own attack; the drone hits share that single roll "
+                "because the extra funnel hit has no status roll of its own"
             )
     return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
@@ -1434,10 +1464,36 @@ def _tier3_vigil(operator: SimOperator) -> Kit:
 
 
 def _tier3_brigid(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=("the 20-hit dodge trigger and boomerang extra cuts are not modeled",),
-    )
+    """水灯心: S2's boomerang sticks and cuts the target four more times."""
+
+    s2 = _skill(operator, "skchr_brigid_2")
+    skills: dict[str, SkillKit] = {}
+    notes = ["the 20-hit dodge trigger and boomerang bounce targeting are not modeled"]
+    if s2 is not None:
+        cut_duration = _number(s2.bb.get("attack@cut_duration"))
+        interval = _number(s2.bb.get("attack@interval"))
+        cut_scale = _number(s2.bb.get("attack@cut_scale"), 1.0)
+        cuts = max(0, round(cut_duration / interval)) if interval > 0 and cut_duration > 0 else 0
+        if cuts > 0:
+            # The main hit keeps its 100% ATK scale; every extra cut is
+            # ``cut_scale`` × ATK one attack@interval apart.  SkillKit has one
+            # scale for all hits, so the extra cuts are folded into the mean.
+            hits = cuts + 1
+            mean_scale = (1.0 + cuts * cut_scale) / hits
+            sluggish = _number(s2.bb.get("attack@sluggish"))
+            skills["skchr_brigid_2"] = SkillKit(
+                atk_scale=mean_scale,
+                hits=hits,
+                on_hit=(OnHitStatus(key="sluggish", duration=sluggish),) if sluggish > 0 else (),
+            )
+            notes.append(
+                f"S2's {cuts} extra cuts (attack@cut_duration {cut_duration:g}s "
+                f"/ attack@interval {interval:g}s at attack@cut_scale "
+                f"{cut_scale:g}) are folded into {hits} hits at the mean "
+                f"{mean_scale:g} scale; the engine lands them together instead "
+                "of one attack interval apart after the boomerang sticks"
+            )
+    return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
 
 def _tier3_archet(operator: SimOperator) -> Kit:
@@ -1563,20 +1619,32 @@ def _tier3_malist(operator: SimOperator) -> Kit:
 
 
 def _tier3_alga(operator: SimOperator) -> Kit:
+    """奥尔佳: S2's stop duration comes from ``attack@debuff_duration``."""
+
     s1 = _skill(operator, "skchr_alga_1")
     s2 = _skill(operator, "skchr_alga_2")
     skills: dict[str, SkillKit] = {}
+    notes = ["the instructor aura and elite-enemy targeting are not modeled"]
     if s1 is not None:
         skills["skchr_alga_1"] = SkillKit(hits=2)
     if s2 is not None:
-        skills["skchr_alga_2"] = SkillKit(
-            on_hit=(OnHitStatus(key="slow", duration=2.0, value=0.2),)
-        )
-    return _notes_kit(
-        operator,
-        skills=skills,
-        notes=("the instructor aura and elite-enemy targeting are not modeled",),
-    )
+        duration = _number(s2.bb.get("attack@debuff_duration"))
+        taunt = _number(s2.bb.get("attack@taunt_level"))
+        statuses: tuple[OnHitStatus, ...] = ()
+        if duration > 0:
+            statuses = (OnHitStatus(key="sluggish", duration=duration),)
+        if statuses:
+            skills["skchr_alga_2"] = SkillKit(on_hit=statuses)
+            notes.append(
+                f"S2's attack@debuff_duration {duration:g}s stops each hit "
+                "target; the enemy taunt status has no engine consumer"
+            )
+        if taunt:
+            notes.append(
+                f"S2's attack@taunt_level {taunt:g} is not modeled: the engine "
+                "stores an enemy taunt timer but no enemy targeting path reads it"
+            )
+    return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
 
 def _tier3_buildr(operator: SimOperator) -> Kit:
@@ -1679,6 +1747,13 @@ def _tier4_veen(operator: SimOperator) -> Kit:
             "energy, but the engine's mystic store adds the stored energy as "
             "extra hits of the main bolt, so bounce hits use the main scale"
         )
+        delay = _number(s3.bb.get("attack@delay"))
+        if delay > 0:
+            notes.append(
+                f"S3's attack@delay {delay:g}s is a client flight/wind-up "
+                "field: 0.4.2 never reads it, and the engine's bounce cadence "
+                "is the fixed 0.5s kit interval"
+            )
     return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
 
@@ -2036,6 +2111,18 @@ def _tier4_hodrer(operator: SimOperator) -> Kit:
             f"through atk_scale_vs_blocked; the atk_scale {held:g} stunned/bound "
             "branch is not modeled"
         )
+    s3 = _skill(operator, "skchr_hodrer_3")
+    if s3 is not None:
+        burn = _number(s3.bb.get("attack@damage"))
+        if burn > 0:
+            # The mark is per enemy, lasts until the skill ends and only
+            # covers enemies he (or they) already damaged; the zone_* kit
+            # fields would hit every enemy in range and scale with ATK.
+            notes.append(
+                f"S3's attack@damage {burn:g} is the flat true damage of each "
+                "marked enemy's 1s burn; the engine has no per-enemy skill "
+                "mark/DoT channel, so the burn is not modeled"
+            )
     return _notes_kit(
         operator,
         talent=Talent(atk_scale_vs_blocked=base if base > 1 else 1.0),
@@ -2045,17 +2132,41 @@ def _tier4_hodrer(operator: SimOperator) -> Kit:
 
 def _tier4_sntlla(operator: SimOperator) -> Kit:
     s1 = _skill(operator, "skchr_sntlla_1")
+    s2 = _skill(operator, "skchr_sntlla_2")
     skills: dict[str, SkillKit] = {}
+    notes = ["the 20 s ATK/resist talent and the random icicle rows are not modeled"]
     if s1 is not None:
         skills["skchr_sntlla_1"] = SkillKit(
             push_force=int(_number(s1.bb.get("force"), 1)),
             push_mode="directional",
         )
-    return _notes_kit(
-        operator,
-        skills=skills,
-        notes=("the delayed icicles and the 20 s ATK/resist talent are not modeled",),
-    )
+    if s2 is not None:
+        cold = _number(s2.bb.get("attack@cold"))
+        scale = _number(s2.bb.get("attack@atk_scale"), 1.0)
+        flat_bat = _number(s2.bb.get("base_attack_time"))
+        # The generic parser stores ``base_attack_time`` as a relative
+        # multiplier even though S2 carries a flat seconds cut (-2.4 s on the
+        # 2.9 s attack interval).  SkillKit.bat_pct is additive, so add the
+        # delta that turns the raw value into the intended multiplier.
+        bat_pct = (
+            flat_bat / operator.attack_interval - flat_bat if operator.attack_interval > 0 else 0.0
+        )
+        statuses: tuple[OnHitStatus, ...] = ()
+        if cold > 0:
+            statuses = (OnHitStatus(key="cold", duration=cold),)
+        skills["skchr_sntlla_2"] = SkillKit(
+            atk_scale=scale,
+            splash_radius=1.5,
+            bat_pct=bat_pct,
+            on_hit=statuses,
+        )
+        notes.append(
+            f"S2's icicles (attack@atk_scale {scale:g}, attack@cold {cold:g}) "
+            f"are approximated as a 1.5 radius splash attack at the "
+            f"{operator.attack_interval + flat_bat:g}s BAT; the random "
+            "left/right/own row cycle and the 0.3 s fall delay are not modeled"
+        )
+    return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
 
 _WARRIOR_SUBS = (
@@ -2327,10 +2438,36 @@ def _tier5_lisa(operator: SimOperator) -> Kit:
 
 
 def _tier5_demetr(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=("stacking DEF shred, HP-ratio scaling and move-redeploy are not modeled",),
-    )
+    """贝洛内: S3's 35% damage roll is folded into an expected scale."""
+
+    talent = _talent_bb(operator)
+    s3 = _skill(operator, "skchr_demetr_3")
+    skills: dict[str, SkillKit] = {}
+    notes = ["stacking DEF shred, HP-ratio scaling and move-redeploy are not modeled"]
+    if s3 is not None:
+        prob = _number(s3.bb.get("attack@demetr_s3[bonus].prob"))
+        prob_scale = _number(s3.bb.get("attack@demetr_s3[bonus].prob_atk_scale"), 1.0)
+        if prob > 0 and prob_scale != 1.0:
+            expected = 1.0 + prob * (prob_scale - 1.0)
+            skills["skchr_demetr_3"] = SkillKit(atk_scale=expected)
+            notes.append(
+                f"S3's attack@demetr_s3[bonus].prob {prob:g} roll to deal "
+                f"attack@demetr_s3[bonus].prob_atk_scale {prob_scale:g} × "
+                f"damage is folded into the expected {expected:g} per hit; the "
+                "engine has no per-hit random damage roll hook"
+            )
+    def_pct = abs(_number(talent.get("attack@def")))
+    def_duration = _number(talent.get("attack@def_dec_duration"))
+    if def_pct > 0 and def_duration > 0:
+        cap5 = int(_number(talent.get("attack@limited_stack_cnt")))
+        cap8 = int(_number(talent.get("attack@s2_limited_stack_cnt")))
+        notes.append(
+            f"家族手段's attack@def_dec_duration {def_duration:g}s "
+            f"{def_pct:.0%}-per-stack DEF shred ({cap5}/{cap8} stacks, final "
+            "multiplicative) is not modeled: the enemy debuff channel only "
+            "carries a flat DEF cut, not a stacked percentage multiplier"
+        )
+    return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
 
 def _tier5_siege2(operator: SimOperator) -> Kit:
@@ -2354,10 +2491,21 @@ def _tier5_rosmon(operator: SimOperator) -> Kit:
 
 
 def _tier5_etlchi(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=("max-HP stealing, blood-sickle zones and clone candles are not modeled",),
-    )
+    """隐德来希: S3 summons 心烛 clones, which the engine cannot spawn."""
+
+    s3 = _skill(operator, "skchr_etlchi_3")
+    notes = ["max-HP stealing, blood-sickle zones and clone candles are not modeled"]
+    if s3 is not None:
+        hp_scale = _number(s3.bb.get("attack@max_hp_scale"))
+        def_scale = _number(s3.bb.get("attack@def_scale"), 1.0)
+        res_scale = _number(s3.bb.get("attack@magic_resistance_scale"), 1.0)
+        notes.append(
+            f"S3's 心烛 clones would copy attack@max_hp_scale {hp_scale:g}, "
+            f"attack@def_scale {def_scale:g} and attack@magic_resistance_scale "
+            f"{res_scale:g} of their target; the engine has no clone-enemy "
+            "spawn channel, so the candles are not modeled"
+        )
+    return _notes_kit(operator, notes=tuple(notes))
 
 
 def _tier5_demkni(operator: SimOperator) -> Kit:
