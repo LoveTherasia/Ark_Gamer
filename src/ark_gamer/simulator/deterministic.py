@@ -96,6 +96,30 @@ OPERATOR_PROJECTILE_SPEEDS: dict[str, float] = {
     "boomerang": 15.0,
 }
 BOOMERANG_RETURN_SPEED = 3.75
+# 注能魂灵法骸 ``summonFireball`` (``max_projectile_count``): every cooldown the
+# caster adds one fragment, up to the blackboard cap.  Fragments orbit the
+# caster at radius 1 tile / 2 rad/s and are consumed by the first operator
+# within 0.4 tiles (upstream ``kitLrmzrd`` in
+# ``server/sim/content/enemies/regulation.js``).
+ORBIT_FRAGMENT_RADIUS = 1.0
+ORBIT_FRAGMENT_ANGULAR_SPEED = 2.0
+ORBIT_FRAGMENT_HIT_RADIUS = 0.4
+ORBIT_FRAGMENT_ARC = 2.0 * math.pi / 3.0
+# Deferred projectile keys from the V3_1_1 audit (kept partial/unsupported):
+# - ``projectile_delay_time`` on an operator skill is the lifetime of its
+#   lingering ground field (upstream kits read it as ``zone_duration``).  The
+#   christ/podego/greyy2/hbound/tinman kits already build that field, so a
+#   generic field here would double-apply it; only the boomerang's
+#   ``attack@projectile_delay_time`` is executed by this loop.
+# - ``projectile_move_speed`` / ``projectile_extend`` / ``projectile_extend_max``
+#   describe 引星棘刺's drifting alchemy unit: the unit travels at
+#   ``projectile_move_speed`` tiles/s and 心相 extends its duration by
+#   ``min(projectile_extend, projectile_extend_max)`` while another operator
+#   stands in range.  The loop has no drifting operator zone (the thorn2 kit
+#   records the omission).
+# - ``talent@max_cast_tile_count`` caps 圣聆初雪's snow spread; snow tiles are
+#   not modeled by the sbell2 kit.  ``time_each_tile`` is the BuildBridge
+#   cadence and is documented in ``battle_grid`` (bridges are precomputed).
 # Equipment ``palsy_prob`` carries no duration in the item blackboard.  Use the
 # neural-burst palsy duration the engine already executes (15 s) instead of
 # inventing a new number.
@@ -581,6 +605,10 @@ class _EnemyState:
     buff_damage_resistance: float = 0.0
     skill_sp: list[float] = field(default_factory=list)
     skill_next: list[float] = field(default_factory=list)
+    # ``summonFireball`` (注能魂灵法骸): ``(angle, atk_scale)`` orbiting
+    # fragments spawned by ``max_projectile_count``.  Each fragment is removed
+    # by the first operator it touches.
+    orbit_fragments: list[tuple[float, float]] = field(default_factory=list)
     blocked_by: _OperatorState | None = None
     blocked_device: object | None = None
     portal_until: float = -1.0
@@ -2841,6 +2869,27 @@ def _splash_cluster_scale(
     return talent.splash_cluster_scale if count >= talent.splash_cluster_min else 1.0
 
 
+def _skill_plain_projectile_splash(skill: SimSkill) -> float:
+    """Plain ``projectile_range`` as the splash radius of a one-shot hit.
+
+    Several single-hit skills carry the splash only as ``projectile_range``
+    (怵然震爆 270 % + 1.5 tiles, 工程学十字星 220 % + 1.5, 必须开辟的通路
+    135 % + 1.8).  Field skills use the same key as their ground radius while
+    ``projectile_delay_time`` / ``interval`` drive the pulse, and the
+    travelling heat wave puts its collider in ``projectile_range`` next to
+    ``wave_speed``; those belong to their kits and must not become one blast.
+    """
+
+    bb = skill.bb
+    if "interval" in bb or "projectile_delay_time" in bb:
+        return 0.0
+    if "hit_duration" in bb or "remaining_time" in bb or "wave_speed" in bb:
+        return 0.0
+    if "atk_scale" not in bb and "attack@atk_scale" not in bb:
+        return 0.0
+    return max(0.0, float(bb.get("projectile_range") or 0.0))
+
+
 def _apply_status(
     target: _EnemyState,
     status: OnHitStatus,
@@ -4915,6 +4964,51 @@ class DeterministicBattleSimulator:
                 operator.hp = 1.0
                 combat_events.add("talent:undying")
                 return
+            # ``projectile_range`` + ``atk_scale`` on a talent is a lethal
+            # blast (暴躁铁皮 荒蛮之心: 150 % ATK arts + 5 s stun within 1.7
+            # tiles).  Upstream ``ver-acrbot.js`` reads the same three keys.
+            if operator in operators:
+                blast_radius = 0.0
+                blast_scale = 0.0
+                blast_stun = 0.0
+                for effect in operator.spec.talents:
+                    radius = max(0.0, float(effect.bb.get("projectile_range") or 0.0))
+                    scale = max(0.0, float(effect.bb.get("atk_scale") or 0.0))
+                    if radius <= 0 or scale <= 0:
+                        continue
+                    blast_radius = max(blast_radius, radius)
+                    blast_scale = max(blast_scale, scale)
+                    blast_stun = max(blast_stun, float(effect.bb.get("stun") or 0.0))
+                if blast_radius > 0 and blast_scale > 0:
+                    for enemy in list(enemies):
+                        if enemy.hp <= 0 or enemy.spawn_at > time_s + 1e-9:
+                            continue
+                        tile = _current_tile(enemy)
+                        if (
+                            math.hypot(
+                                tile.row - operator.spec.position.row,
+                                tile.col - operator.spec.position.col,
+                            )
+                            > blast_radius + 1e-9
+                        ):
+                            continue
+                        damage_enemy(
+                            operator,
+                            enemy,
+                            operator.atk * blast_scale,
+                            "arts",
+                            time_s,
+                        )
+                        if blast_stun > 0 and enemy.hp > 0:
+                            _apply_status(
+                                enemy,
+                                OnHitStatus(key="stun", duration=blast_stun),
+                                time_s,
+                                rng,
+                                combat_events,
+                                operator,
+                            )
+                    combat_events.add("talent:death-explosion")
             before = operator in operators
             remove_operator(operator)
             if before and operator not in operators:
@@ -6333,6 +6427,118 @@ class DeterministicBattleSimulator:
                         combat_events.add("enemy-skill:PollutedRangedAtk:tick")
             return True
 
+        def advance_orbit_fragments(enemy: _EnemyState, time_s: float, dt: float) -> None:
+            """Orbit ``summonFireball`` fragments and settle their collisions."""
+
+            if not enemy.orbit_fragments:
+                return
+            next_fragments: list[tuple[float, float]] = []
+            for angle, scale in enemy.orbit_fragments:
+                angle += ORBIT_FRAGMENT_ANGULAR_SPEED * dt
+                row = enemy.row + math.sin(angle) * ORBIT_FRAGMENT_RADIUS
+                col = enemy.col + math.cos(angle) * ORBIT_FRAGMENT_RADIUS
+                victim = next(
+                    (
+                        ally
+                        for ally in operators
+                        if ally.hp > 0
+                        and math.hypot(
+                            ally.spec.position.row - row,
+                            ally.spec.position.col - col,
+                        )
+                        <= ORBIT_FRAGMENT_HIT_RADIUS + 1e-9
+                    ),
+                    None,
+                )
+                if victim is None:
+                    next_fragments.append((angle, scale))
+                    continue
+                damage_operator(
+                    enemy,
+                    victim,
+                    _enemy_attack_power(enemy, time_s) * scale,
+                    "arts",
+                    time_s,
+                )
+                combat_events.add("enemy-skill:summonFireball:hit")
+            enemy.orbit_fragments = next_fragments
+
+        def schedule_summon_fireball(enemy: _EnemyState, time_s: float) -> bool:
+            """``summonFireball``: add an orbiting fragment up to ``max_projectile_count``."""
+
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key != "summonFireball" or skill.cooldown <= 0:
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    continue
+                limit = max(0, int(float(skill.bb.get("max_projectile_count") or 0.0)))
+                if limit <= 0:
+                    limit = 3
+                if len(enemy.orbit_fragments) >= limit:
+                    # The blackboard caps how many fragments may be alive; the
+                    # cast is skipped (upstream ``kitLrmzrd`` returns).
+                    enemy.skill_next[index] = time_s + frame_seconds(skill.cooldown)
+                    combat_events.add("enemy-skill:summonFireball:cap")
+                    continue
+                enemy.orbit_fragments.append(
+                    (
+                        len(enemy.orbit_fragments) * ORBIT_FRAGMENT_ARC,
+                        max(0.0, skill.atk_scale),
+                    )
+                )
+                enemy.skill_next[index] = time_s + frame_seconds(skill.cooldown)
+                combat_events.add("enemy-skill:summonFireball:spawn")
+                return True
+            return False
+
+        def schedule_lasso(enemy: _EnemyState, time_s: float) -> bool:
+            """``Lasso``: stun and arts-per-second for ``projectile_life_time``.
+
+            Upstream ``kitDeer`` (``server/sim/content/bosses.js``) applies the
+            stun and a 1 s ``atk_scale`` rider for the blackboard's
+            ``projectile_life_time``; the number of victims is ``max_target``.
+            """
+
+            for index, skill in enumerate(enemy.spec.skills):
+                if skill.prefab_key != "Lasso":
+                    continue
+                if time_s + 1e-9 < enemy.skill_next[index]:
+                    continue
+                duration = max(0.0, float(skill.bb.get("projectile_life_time") or 0.0))
+                if duration <= 0:
+                    continue
+                candidates = sorted(
+                    (ally for ally in operators if ally.hp > 0),
+                    key=lambda ally: math.hypot(
+                        ally.spec.position.row - enemy.row,
+                        ally.spec.position.col - enemy.col,
+                    ),
+                )
+                if not candidates:
+                    return False
+                atk = _enemy_attack_power(enemy, time_s) * max(0.0, skill.atk_scale)
+                for target in candidates[: skill.max_targets]:
+                    if _apply_status_record(
+                        target,
+                        "stun",
+                        duration,
+                        time_s,
+                        source=enemy,
+                    ):
+                        combat_events.add("status:stun")
+                    target.dot_damage = max(target.dot_damage, atk)
+                    target.dot_damage_type = "arts"
+                    target.dot_until = max(target.dot_until, time_s + duration)
+                    target.dot_interval = 1.0
+                    target.dot_next = time_s + 1.0
+                    target.dot_source = enemy
+                enemy.skill_next[index] = time_s + frame_seconds(
+                    duration + max(0.0, skill.cooldown)
+                )
+                combat_events.add("enemy-skill:Lasso")
+                return True
+            return False
+
         def _living_operators() -> list[_OperatorState]:
             return [operator for operator in operators if operator.hp > 0]
 
@@ -6551,6 +6757,8 @@ class DeterministicBattleSimulator:
                     "C4",
                     "CrossBomb",
                     "Bomb",
+                    "Lasso",
+                    "summonFireball",
                     *OPERATOR_DEBUFF_SKILLS,
                     *ENEMY_ZONE_SKILLS,
                 }:
@@ -9306,7 +9514,7 @@ class DeterministicBattleSimulator:
             for operator in list(operators):
                 if operator.hp <= 0 or operator.dot_damage <= 0:
                     continue
-                if time_s + 1e-9 >= operator.dot_next and time_s <= operator.dot_until + 1e-9:
+                if time_s + 1e-6 >= operator.dot_next and time_s <= operator.dot_until + 1e-6:
                     damage_operator(
                         operator.dot_source,
                         operator,
@@ -9593,6 +9801,8 @@ class DeterministicBattleSimulator:
                 if advance_skill_blasts(enemy, time_s):
                     continue
                 advance_pollution(enemy, time_s)
+                advance_orbit_fragments(enemy, time_s, dt)
+                schedule_summon_fireball(enemy, time_s)
                 advance_chimera(enemy, time_s)
                 if schedule_operator_debuff(enemy, time_s):
                     continue
@@ -9650,6 +9860,8 @@ class DeterministicBattleSimulator:
                 if schedule_c4(enemy, time_s):
                     continue
                 if schedule_cross_bomb(enemy, time_s):
+                    continue
+                if schedule_lasso(enemy, time_s):
                     continue
                 if time_s + 1e-9 < enemy.disarm_until:
                     cancel_enemy_windup(enemy)
@@ -10397,6 +10609,11 @@ class DeterministicBattleSimulator:
                         and float(raw_projectile_range) > splash_radius
                     ):
                         splash_radius = float(raw_projectile_range)
+                    # Plain ``projectile_range`` is the splash radius of a
+                    # one-shot skill (see ``_skill_plain_projectile_splash``).
+                    plain_projectile_range = _skill_plain_projectile_splash(skill)
+                    if plain_projectile_range > splash_radius:
+                        splash_radius = plain_projectile_range
                 if skill_kit is not None and skill_kit.splash_radius is not None:
                     splash_radius = skill_kit.splash_radius
                 blocked_targets = [enemy for enemy in targets if enemy.blocked_by is operator]
