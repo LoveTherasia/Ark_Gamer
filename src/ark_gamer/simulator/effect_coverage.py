@@ -266,6 +266,34 @@ PARTIAL_ENEMY_KEYS = {
     "shotbuff.attack@headshot_trapdamage",
 }
 
+# WP14-b01: the numbered summon/talent families of 诡核集养者/蕴核饲育者 and
+# 假想敌：管/弦.  ``effects.enemy_summon_rules`` parses each family, but the
+# lane runtime has no talent-level trigger:
+#   * 0.hp_ratio + the prefab-"0" split row are a first-low-HP listener
+#     (``kitDsdivi``); the row is suppressed from ``enemy_skills`` instead of
+#     being cast on the first strike.
+#   * 0.prob1 / 0.prob2 / 0.cnt are the weighted death table of ``kitDsfull``;
+#     ``SimEnemyDeathSpawn`` carries one fixed key and no probability roll.
+#   * 1.acduml_t_1 / 1.acdumm_t_1 [high_hp|low_hp].interval need a periodic
+#     talent summon timer (``pipeCore``); enemy skills are attack-gated.
+# ``0.interval`` / ``0.offset_bound`` are additionally never read upstream
+# (the split has no delay and uses the skill's 0.3 offset), but they stay
+# partial rather than not_applicable until a trigger runtime can decide.
+_TRIGGERED_SUMMON_KEYS = frozenset(
+    {
+        "0.cnt",
+        "0.hp_ratio",
+        "0.interval",
+        "0.offset_bound",
+        "0.prob1",
+        "0.prob2",
+        "1.acduml_t_1[high_hp].interval",
+        "1.acduml_t_1[low_hp].interval",
+        "1.acdumm_t_1[high_hp].interval",
+        "1.acdumm_t_1[low_hp].interval",
+    }
+)
+
 # Top-level bond fields read by the hand-authored bond specs or expanded by
 # ``deterministic._bb_with_layers``:
 #   ursus_bond_spec: hp_base / hp_per_stack
@@ -489,6 +517,11 @@ _IBERIA_SLOW_EXECUTED_KEYS = frozenset(
 #     ``stats.tauntLevel`` (1) that 0.4.2 ``kitHolyGuard`` uses "taunt from
 #     data"; the talent field is 0 everywhere and the lane runtime has no
 #     enemy-taunt target priority.
+#   The numbered ``0.`` / ``1.acdum*_t_1`` families — 诡核集养者's first-low-HP
+#     split, 蕴核饲育者's weighted death spawn and 假想敌：管/弦's periodic
+#     summon loop.  ``effects.enemy_summon_rules`` parses all three, but the
+#     lane runtime has no listener, weighted death table or talent timer, so
+#     the keys stay partial (see ``_TRIGGERED_SUMMON_KEYS``).
 
 # Data aliases whose meaning is already implemented under another key.
 # ``hp`` is deliberately absent: item data spells a max-HP percentage as
@@ -725,6 +758,16 @@ def _enemy_runtime_override(
     )
 
     names = _key_names(key)
+
+    # WP14-b01 numbered summon families: parsed by ``enemy_summon_rules`` but
+    # not executable without a talent trigger/timer.  Keep them partial even
+    # if the generic tail or ``effect_triage`` changes later.
+    if key in _TRIGGERED_SUMMON_KEYS:
+        from .effects import enemy_summon_rules
+
+        if enemy_summon_rules(enemy) is not None:
+            return "partial"
+        return None
 
     # ``Aura.range_radius`` / ``aura.range_radius`` is only meaningful when
     # ``enemy_aura_effect`` builds a runtime aura from the same record.  9034's

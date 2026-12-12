@@ -10,6 +10,7 @@ silently converted into invented values.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import Any
 
 from .scenario import (
@@ -2001,6 +2002,196 @@ def enemy_passive_effect(enemy_raw: dict[str, Any]) -> SimEnemyPassive | None:
     )
 
 
+@dataclass(frozen=True)
+class EnemySplitTrigger:
+    """``0.hp_ratio`` first-low-HP self split (诡核集养者/异光体集养者).
+
+    Upstream 0.4.2 ``kitDsdivi`` (``content/enemies/regulation.js``) splits
+    once when a damage instance leaves the enemy below ``0.hp_ratio`` while it
+    is not silenced.  The child is summoned on the same route ± the *skill's*
+    ``offset_bound`` (0.3), carries the parent's current HP ratio and is marked
+    so it cannot split again.  The talent's own ``0.interval`` /
+    ``0.offset_bound`` are never read upstream: the summon has no delay and
+    PRTS's 0.6 square is the skill's 0.3 offset.  They are carried as evidence
+    only and stay partial in ``effect_coverage``.
+    """
+
+    hp_ratio: float
+    interval: float
+    talent_offset_bound: float
+    skill_offset_bound: float
+    child_key: str
+
+
+@dataclass(frozen=True)
+class EnemyDeathChoice:
+    """``0.prob1`` / ``0.prob2`` / ``0.cnt`` weighted death spawn (蕴核饲育者).
+
+    Upstream 0.4.2 ``kitDsfull`` rolls one battle-RNG value when a killed enemy
+    dies: ``r < prob1`` selects ``enemy_1``, else ``r < prob1 + prob2`` selects
+    ``enemy_2``, otherwise ``enemy_3``; ``cnt`` children spawn immediately on
+    the death tile.  The lane runtime's ``SimEnemyDeathSpawn`` carries one fixed
+    key and no probability, so the rule is parsed as evidence only and the keys
+    stay partial.
+    """
+
+    candidates: tuple[str, ...]
+    prob1: float
+    prob2: float
+    count: int
+
+
+@dataclass(frozen=True)
+class EnemyPeriodicSummon:
+    """``1.<prefix>_t_1[high_hp|low_hp].interval`` constant summon loop.
+
+    Upstream 0.4.2 ``pipeCore`` (``content/bosses.js``) summons ``enemy_key``
+    every ``high_hp`` seconds, or every ``low_hp`` seconds while HP is below
+    ``hp_ratio``.  The deterministic engine has no talent-level summon timer,
+    so the pair is parsed as evidence only and the keys stay partial.
+    """
+
+    key: str
+    high_hp_interval: float
+    low_hp_interval: float
+    hp_threshold: float
+
+
+@dataclass(frozen=True)
+class EnemySummonRules:
+    """Talent-triggered summon families the lane runtime cannot execute yet."""
+
+    split: EnemySplitTrigger | None = None
+    death_choice: EnemyDeathChoice | None = None
+    periodic: EnemyPeriodicSummon | None = None
+
+
+_PREFIXED_HP_RATIO_RE = re.compile(r"^(\d+)\.hp_ratio$")
+_PREFIXED_PROB_RE = re.compile(r"^(\d+)\.prob1$")
+_PERIODIC_INTERVAL_RE = re.compile(
+    r"^(\d+)\.([a-z0-9_]+)_t_1\[(high|low)_hp\]\.interval$",
+    re.IGNORECASE,
+)
+
+
+def _skill_bb_strings(skill: dict[str, Any]) -> dict[str, Any]:
+    raw = skill.get("bbStr")
+    return raw if isinstance(raw, dict) else {}
+
+
+def enemy_summon_rules(enemy_raw: dict[str, Any]) -> EnemySummonRules | None:
+    """Parse the numbered summon families the talent layer owns.
+
+    Three V3_1_1 records use a numeric blackboard prefix as the link between a
+    talent and the row it controls:
+
+    * ``enemy_1436_dsdivi`` / ``_2`` (诡核集养者 / 异光体集养者):
+      ``0.hp_ratio`` is the first-low-HP split threshold; the prefab ``"0"``
+      row is the split action itself and is cast by the talent listener, not by
+      the skill scheduler (see ``_talent_triggered_summon_prefab``).
+    * ``enemy_1437_dsfull`` / ``_2`` (蕴核饲育者 / 异光体饲育者): ``0.prob1``
+      / ``0.prob2`` / ``0.cnt`` are the weighted death-spawn table over the
+      ``0.enemy_1..3`` strings.
+    * ``enemy_9021_acduml`` / ``_2`` (假想敌：管) and ``enemy_9022_acdumm``
+      (假想敌：弦): ``1.<prefix>_t_1[high_hp|low_hp].interval`` is the constant
+      summon loop; ``1.hp_ratio`` selects the low-HP cadence and
+      ``1.enemy_key`` names the child.
+
+    None of the three has a runtime consumer in the lane engine, so parsing
+    them here is deliberately evidence-only: ``effect_coverage`` keeps every
+    key partial instead of pretending the trigger layer runs.  The values are
+    still parsed from the record (not hard-coded) so a future trigger/timer
+    subsystem can consume them without re-reading the data.
+    """
+
+    talents = enemy_raw.get("talents") or {}
+    if not isinstance(talents, dict):
+        return None
+    bb = _numeric_bb(talents.get("bb"))
+    strings_raw = talents.get("bbStr")
+    strings = strings_raw if isinstance(strings_raw, dict) else {}
+    skills = [skill for skill in enemy_raw.get("skills") or [] if isinstance(skill, dict)]
+    skills_by_prefab = {
+        str(skill.get("prefabKey")): skill for skill in skills if skill.get("prefabKey") is not None
+    }
+
+    split: EnemySplitTrigger | None = None
+    for key, value in bb.items():
+        match = _PREFIXED_HP_RATIO_RE.match(key)
+        if match is None or not 0.0 < value <= 1.0:
+            continue
+        prefix = match.group(1)
+        skill = skills_by_prefab.get(prefix)
+        if skill is None:
+            continue
+        skill_bb = _numeric_bb(skill.get("bb"))
+        child_key = _skill_bb_strings(skill).get("enemy_key")
+        if not isinstance(child_key, str) or not child_key:
+            # A numeric HP-ratio key outside a summon row (假想敌：管's skill 1
+            # also carries ``1.hp_ratio``) is not the split family.  The split
+            # row always names its child in ``bbStr``.
+            continue
+        split = EnemySplitTrigger(
+            hp_ratio=float(value),
+            interval=max(0.0, float(bb.get(f"{prefix}.interval", 0.0))),
+            talent_offset_bound=max(0.0, float(bb.get(f"{prefix}.offset_bound", 0.0))),
+            skill_offset_bound=max(0.0, float(skill_bb.get("offset_bound", 0.0))),
+            child_key=child_key,
+        )
+        break
+
+    death_choice: EnemyDeathChoice | None = None
+    prob_prefixes = sorted(
+        {match.group(1) for key in bb if (match := _PREFIXED_PROB_RE.match(key))}
+    )
+    for prefix in prob_prefixes:
+        candidates = tuple(
+            value
+            for _name, value in sorted(
+                (name, value)
+                for name, value in strings.items()
+                if str(name).startswith(f"{prefix}.enemy_") and isinstance(value, str) and value
+            )
+        )
+        if not candidates:
+            continue
+        death_choice = EnemyDeathChoice(
+            candidates=candidates,
+            # Upstream ``kitDsfull`` defaults: prob1 0.2, prob2 0.5, cnt 1.
+            prob1=max(0.0, float(bb.get(f"{prefix}.prob1", 0.2))),
+            prob2=max(0.0, float(bb.get(f"{prefix}.prob2", 0.5))),
+            count=max(0, int(bb.get(f"{prefix}.cnt", 1))),
+        )
+        break
+
+    periodic_intervals: dict[tuple[str, str], dict[str, float]] = {}
+    for key, value in bb.items():
+        match = _PERIODIC_INTERVAL_RE.match(key)
+        if match is None or value <= 0:
+            continue
+        slot = periodic_intervals.setdefault((match.group(1), match.group(2).lower()), {})
+        slot[match.group(3).lower()] = float(value)
+    periodic: EnemyPeriodicSummon | None = None
+    for (prefix, _stem), slot in sorted(periodic_intervals.items()):
+        if "high" not in slot:
+            continue
+        key = strings.get(f"{prefix}.enemy_key")
+        if not isinstance(key, str) or not key:
+            continue
+        threshold = max(0.0, min(1.0, float(bb.get(f"{prefix}.hp_ratio", 0.0))))
+        periodic = EnemyPeriodicSummon(
+            key=key,
+            high_hp_interval=slot["high"],
+            low_hp_interval=slot.get("low", slot["high"]),
+            hp_threshold=threshold,
+        )
+        break
+
+    if split is None and death_choice is None and periodic is None:
+        return None
+    return EnemySummonRules(split=split, death_choice=death_choice, periodic=periodic)
+
+
 _OPERATOR_DEBUFF_PREFABS = frozenset(
     {
         "AcidRain",
@@ -2070,8 +2261,33 @@ def _enemy_skill_zone(
     return None
 
 
+def _talent_triggered_summon_prefab(enemy_raw: dict[str, Any], prefab: str) -> bool:
+    """True when a numbered skill row is only cast by its talent listener.
+
+    ``enemy_1436_dsdivi`` / ``_2`` carry a prefab ``"0"`` self-summon row with
+    cooldown 0.  Upstream 0.4.2 ``kitDsdivi`` casts that row from the
+    ON_APPLIED_MODIFIER listener once a damage instance leaves the enemy below
+    ``0.hp_ratio``; it is not an auto skill.  Scheduling it as a normal enemy
+    skill would summon a full-HP copy on the first strike, so the row is left
+    out until the runtime owns the HP trigger and the copied HP ratio.
+    """
+
+    if not prefab.isdigit():
+        return False
+    talents = enemy_raw.get("talents") or {}
+    if not isinstance(talents, dict):
+        return False
+    bb = _numeric_bb(talents.get("bb"))
+    return f"{prefab}.hp_ratio" in bb
+
+
 def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
-    """Convert enemy skill records into timed attack/buff descriptors."""
+    """Convert enemy skill records into timed attack/buff descriptors.
+
+    Numbered rows that a talent listener casts are left out: 诡核集养者's
+    prefab-``"0"`` self split is triggered by the HP listener
+    ``_talent_triggered_summon_prefab``, not by the skill scheduler.
+    """
 
     result: list[SimEnemySkill] = []
     for index, raw in enumerate(enemy_raw.get("skills") or []):
@@ -2109,6 +2325,11 @@ def enemy_skills(enemy_raw: dict[str, Any]) -> list[SimEnemySkill]:
         special_summon = special_summons.get(prefab)
         if summon_key is None and special_summon is not None:
             summon_key = special_summon[0]
+        if summon_key is not None and _talent_triggered_summon_prefab(enemy_raw, prefab):
+            # 诡核集养者: the prefab-0 row is the talent listener's split
+            # action, not an auto skill.  Casting it from the strike loop would
+            # spawn a full-HP copy at the first attack.
+            continue
         multi_target_prefabs = {
             "aoeAttack",
             "aoeAttack_enthu",

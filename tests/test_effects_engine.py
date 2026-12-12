@@ -28,6 +28,7 @@ from ark_gamer.simulator.effects import (
     enemy_rebirth_effect,
     enemy_shield_effects,
     enemy_skills,
+    enemy_summon_rules,
     enemy_talent_effects,
     kjerag_giant_spawn,
     skill_from_record,
@@ -2507,3 +2508,101 @@ def test_madness_low_hp_dr_and_normal_target_cap() -> None:
     assert _enemy_damage_taken_mult(state, "true") == pytest.approx(1.0)
     state.hp = state.max_hp * 0.51
     assert _enemy_damage_taken_mult(state, "arts") == pytest.approx(1.0)
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_v3_1_1_split_and_death_choice_rules_are_parsed_but_partial() -> None:
+    data = _real_data()
+
+    split = enemy_summon_rules(data.enemies["enemy_1436_dsdivi"])
+    assert split is not None and split.split is not None
+    trigger = split.split
+    assert trigger.hp_ratio == pytest.approx(0.5)
+    assert trigger.interval == pytest.approx(0.3)
+    assert trigger.talent_offset_bound == pytest.approx(0.2)
+    # ``kitDsdivi`` casts the skill row with the skill's 0.3 offset; the
+    # talent's 0.interval / 0.offset_bound are never read upstream.
+    assert trigger.skill_offset_bound == pytest.approx(0.3)
+    assert trigger.child_key == "enemy_1436_dsdivi"
+
+    # The prefab-0 row is the talent listener's split action, not an auto
+    # skill: keeping it would summon a full-HP copy on the first strike.
+    assert enemy_skills(data.enemies["enemy_1436_dsdivi"]) == []
+    assert enemy_skills(data.enemies["enemy_1437_dsfull"]) == []
+
+    choice = enemy_summon_rules(data.enemies["enemy_1437_dsfull"])
+    assert choice is not None and choice.death_choice is not None
+    assert choice.death_choice.candidates == (
+        "enemy_1434_dsshel",
+        "enemy_1436_dsdivi",
+        "enemy_1433_dsbasi",
+    )
+    assert choice.death_choice.prob1 == pytest.approx(0.0)
+    assert choice.death_choice.prob2 == pytest.approx(0.5)
+    assert choice.death_choice.count == 1
+
+    stronger = enemy_summon_rules(data.enemies["enemy_1437_dsfull_2"])
+    assert stronger is not None and stronger.death_choice is not None
+    assert stronger.death_choice.prob2 == pytest.approx(0.7)
+
+    # No weighted death table exists in the runtime: never invent a fixed
+    # child from 0.prob1 / 0.prob2 / 0.cnt.
+    assert enemy_death_effects(data.enemies["enemy_1437_dsfull"])[2] == []
+
+    rows = {row["key"]: row for row in effect_coverage(V3_1_1_DATA)["keys"]}
+    for key in ("0.cnt", "0.hp_ratio", "0.interval", "0.offset_bound", "0.prob1", "0.prob2"):
+        assert rows[key]["status"] == "partial", key
+        assert rows[key]["count"] == 2, key
+        assert rows[key]["sources"] == ["enemy.talent"], key
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_v3_1_1_pipe_bosses_keep_periodic_summon_families_partial() -> None:
+    data = _real_data()
+
+    for enemy_id in ("enemy_9021_acduml", "enemy_9021_acduml_2", "enemy_9022_acdumm"):
+        rules = enemy_summon_rules(data.enemies[enemy_id])
+        assert rules is not None and rules.periodic is not None, enemy_id
+        periodic = rules.periodic
+        assert periodic.key == "enemy_9023_acdums", enemy_id
+        assert periodic.high_hp_interval == pytest.approx(40.0), enemy_id
+        assert periodic.low_hp_interval == pytest.approx(20.0), enemy_id
+        # 1.hp_ratio selects the low-HP cadence; it is parsed as context only.
+        assert periodic.hp_threshold == pytest.approx(0.5), enemy_id
+        assert rules.split is None and rules.death_choice is None, enemy_id
+
+    rows = {row["key"]: row for row in effect_coverage(V3_1_1_DATA)["keys"]}
+    for key, count in (
+        ("1.acduml_t_1[high_hp].interval", 2),
+        ("1.acduml_t_1[low_hp].interval", 2),
+        ("1.acdumm_t_1[high_hp].interval", 1),
+        ("1.acdumm_t_1[low_hp].interval", 1),
+    ):
+        assert rows[key]["status"] == "partial", key
+        assert rows[key]["count"] == count, key
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_talent_listener_split_is_not_cast_on_first_strike() -> None:
+    data = _real_data()
+    record = data.enemies["enemy_1436_dsdivi"]
+    enemy = _enemy(hp=record["stats"]["maxHp"])
+    enemy.enemy_id = "enemy_1436_dsdivi"
+    enemy.atk = record["stats"]["atk"]
+    enemy.apply_way = "RANGED"
+    enemy.range_radius = 3.0
+    enemy.damage_type = "arts"
+    enemy.skills = enemy_skills(record)
+    enemy.talents = enemy_talent_effects(record)
+    operator = _operator(atk=10, interval=0.5, hp=100000)
+    operator.position = GridPosition(row=0, col=1)
+    scenario = SimScenario(
+        scenario_id="split-listener",
+        operators=[operator],
+        enemies=[enemy],
+        max_time_s=10,
+    )
+    result = DeterministicBattleSimulator().simulate_scenario(scenario)
+    assert not any(event.startswith("enemy-summon:") for event in result.events)
+    operator_stats = next(item for item in result.unit_stats if item.unit_id == "operator:op")
+    assert operator_stats.damage_taken > 0
