@@ -857,7 +857,14 @@ def _greyy2(operator: SimOperator) -> Kit:
             hits=3 if third else 1,
         ),
         skills=skills,
-        notes=("the third shockwave hits the same target",),
+        notes=(
+            (
+                "the trait's attack@enable_third_attack raises the shockwave "
+                "count to 3; all three shockwaves hit the same target"
+            ),
+        )
+        if third
+        else (),
     )
 
 
@@ -1182,12 +1189,25 @@ def _ju(operator: SimOperator) -> Kit:
 
 
 def _rosesa(operator: SimOperator) -> Kit:
-    """瑰盐: healing-taken aura and deferred damage are not modeled."""
+    """瑰盐: healing-taken aura; S2's deferred damage is documented."""
 
+    s2 = _skill(operator, "skchr_rosesa_2")
+    notes = ["healing-taken aura is not modeled"]
+    if s2 is not None:
+        scale = _number(s2.bb.get("attack@damage_scale"), 0.8)
+        final = _number(s2.bb.get("attack@final_duration"), 5.0)
+        interval = max(0.1, _number(s2.bb.get("attack@interval"), 1.0))
+        if final > 0:
+            notes.append(
+                f"S2's ally hits keep {scale:g} up front and defer the rest "
+                f"over attack@final_duration {final:g}s in attack@interval "
+                f"{interval:g}s ticks; the engine has no ally damage-deferral "
+                "channel, so the hit is neither cut nor paid back over time"
+            )
     return Kit(
         char_id=operator.char_id,
         name=operator.name,
-        notes=("healing-taken aura and S2 deferred damage are not modeled",),
+        notes=tuple(notes),
     )
 
 
@@ -1529,7 +1549,26 @@ def _tier3_kichi(operator: SimOperator) -> Kit:
 
 
 def _tier3_ethan(operator: SimOperator) -> Kit:
+    """伊桑: bind talent, S1's poison and the module slow aura."""
+
     talent = _talent_bb(operator)
+    s1 = _skill(operator, "skchr_ethan_1")
+    notes = ["the module slow aura is not modeled"]
+    dot = None
+    if s1 is not None:
+        damage = _number(s1.bb.get("attack@poison_damage"))
+        duration = _number(s1.bb.get("attack@duration"))
+        if damage > 0 and duration > 0:
+            # S1 毒雾 is passive: every hit applies a flat arts poison that
+            # ticks once per second for ``attack@duration`` s.  The talent DoT
+            # channel executes the tick; S1's main-hit-only filter is not
+            # modeled, so skill hits carry the poison too.
+            dot = Dot(damage=damage, duration=duration, interval=1.0, damage_type="arts")
+            notes.append(
+                f"S1's attack@poison_damage {damage:g} for attack@duration "
+                f"{duration:g}s is a 1 s arts poison on every hit; the "
+                "main-hit-only filter is not modeled"
+            )
     return _notes_kit(
         operator,
         talent=Talent(
@@ -1539,9 +1578,10 @@ def _tier3_ethan(operator: SimOperator) -> Kit:
                     duration=_number(talent.get("frozen_duration")),
                     chance=_number(talent.get("prob"), 1.0),
                 ),
-            )
+            ),
+            on_hit_dot=dot,
         ),
-        notes=("S1 poison and the module slow aura are not modeled",),
+        notes=tuple(notes),
     )
 
 
@@ -1733,9 +1773,26 @@ def _tier4_helage(operator: SimOperator) -> Kit:
 
 
 def _tier4_veen(operator: SimOperator) -> Kit:
+    talent = _talent_bb(operator, "战争技艺")
+    war_value = _number(talent.get("attack@value"))
+    war_duration = _number(talent.get("attack@duration"))
+    war_max = int(_number(talent.get("attack@max_stack_cnt")))
+    dot = None
     s3 = _skill(operator, "skchr_veen_3")
     skills: dict[str, SkillKit] = {}
     notes = ["dual energy resources, per-shot stacks and bounce targeting are not modeled"]
+    if war_value > 0 and war_duration > 0:
+        # 战争技艺 marks the target with a flat arts tick once per second for
+        # ``attack@duration`` s.  The engine's DoT channel keeps one timer per
+        # enemy, so the shipped 3-stack cap and the "never target a marked
+        # enemy" selection rule are documented instead of executed.
+        dot = Dot(damage=war_value, duration=war_duration, interval=1.0, damage_type="arts")
+        notes.append(
+            f"战争技艺's attack@value {war_value:g} for attack@duration "
+            f"{war_duration:g}s is a 1 s arts DoT on every hit; the "
+            f"attack@max_stack_cnt {war_max} stack cap is not modeled (one "
+            "timer per enemy) and the engine still selects marked enemies"
+        )
     if s3 is not None:
         base = _number(s3.bb.get("attack@base_atk_scale"), 1.0)
         bounce = _number(s3.bb.get("attack@bounce_atk_scale"), 1.0)
@@ -1754,7 +1811,12 @@ def _tier4_veen(operator: SimOperator) -> Kit:
                 "field: 0.4.2 never reads it, and the engine's bounce cadence "
                 "is the fixed 0.5s kit interval"
             )
-    return _notes_kit(operator, skills=skills, notes=tuple(notes))
+    return _notes_kit(
+        operator,
+        talent=Talent(on_hit_dot=dot),
+        skills=skills,
+        notes=tuple(notes),
+    )
 
 
 def _tier4_weedy(operator: SimOperator) -> Kit:
@@ -2445,6 +2507,18 @@ def _tier5_demetr(operator: SimOperator) -> Kit:
     skills: dict[str, SkillKit] = {}
     notes = ["stacking DEF shred, HP-ratio scaling and move-redeploy are not modeled"]
     if s3 is not None:
+        timer_key = "attack@demetr_s3[target_timer].interval"
+        stacks_key = "attack@demetr_s3[target_timer].time_stack"
+        if timer_key in s3.bb and stacks_key in s3.bb:
+            timer = _number(s3.bb.get(timer_key), 0.5)
+            stacks = max(1.0, _number(s3.bb.get(stacks_key), 2.0))
+            notes.append(
+                f"S3's {timer_key} {timer:g}s × {stacks_key} {stacks:g} = a "
+                f"{timer * stacks:g}s idle re-target timer that restarts with "
+                "each damage instance; the engine has no move-redeploy/"
+                "retarget hook, so the timer and the elite-kill retarget "
+                "never fire"
+            )
         prob = _number(s3.bb.get("attack@demetr_s3[bonus].prob"))
         prob_scale = _number(s3.bb.get("attack@demetr_s3[bonus].prob_atk_scale"), 1.0)
         if prob > 0 and prob_scale != 1.0:
@@ -2915,12 +2989,12 @@ def _tier6_dusk(operator: SimOperator) -> Kit:
     )
 
 
-def _lemuen_aim_scale(bb: dict[str, float]) -> float:
-    """Final scale of 归乡邀约's ramp: main + ex × steps, capped by fin.
+def _lemuen_aim_ramp(bb: dict[str, float]) -> tuple[float, float, float, int]:
+    """(main, ex per step, fin cap, steps) of 归乡邀约's aim ramp.
 
     The ramp runs ``attack@interval`` steps for up to ``attack@aim_duration``
-    seconds (``attack@trig_cnt`` caps the steps) and fires the aimed shot at the
-    reached scale.  The kit applies the full-charge value to every ammo shot.
+    seconds (``attack@trig_cnt`` caps the steps) and fires the aimed shot at
+    the reached scale.
     """
 
     main = _number(bb.get("attack@main_atk_scale"), 1.0)
@@ -2932,6 +3006,13 @@ def _lemuen_aim_scale(bb: dict[str, float]) -> float:
     duration = _number(bb.get("attack@aim_duration"), 2.5)
     max_steps = max(0, int(_number(bb.get("attack@trig_cnt"), 10)))
     steps = min(max_steps, int(duration / interval + 1e-9))
+    return main, extra, final, steps
+
+
+def _lemuen_aim_scale(bb: dict[str, float]) -> float:
+    """Final scale of 归乡邀约's ramp: main + ex × steps, capped by fin."""
+
+    main, extra, final, steps = _lemuen_aim_ramp(bb)
     return min(final, main + extra * steps)
 
 
@@ -2959,14 +3040,17 @@ def _tier6_lemuen(operator: SimOperator) -> Kit:
             args["ammo"] = ammo
         if skill_id == "skchr_lemuen_2":
             scale = _lemuen_aim_scale(bb)
+            main, extra, final, steps = _lemuen_aim_ramp(bb)
             if scale > 0:
                 args["atk_scale"] = scale
             notes.append(
                 f"S2's attack@aim_duration {_number(bb.get('attack@aim_duration'), 2.5):g}s "
                 f"and attack@interval {_number(bb.get('attack@interval'), 0.25):g}s ramp "
-                f"is applied at its full-charge scale {scale:g} to every ammo "
-                "shot; the aim lock, the 0.25 s steps and the early-fire "
-                "threshold are not modeled"
+                f"from attack@main_atk_scale {main:g} by attack@ex_atk_scale "
+                f"{extra:g} × {steps} steps, capped by attack@fin_atk_scale "
+                f"{final:g}, and is applied at its full-charge scale {scale:g} "
+                "to every ammo shot; the aim lock, the per-step timing and the "
+                "early-fire threshold are not modeled"
             )
         elif skill_id == "skchr_lemuen_3":
             interval = max(0.05, _number(bb.get("attack@aim_interval"), 0.5))
@@ -2975,6 +3059,9 @@ def _tier6_lemuen(operator: SimOperator) -> Kit:
                 bb.get("attack@dist_2"),
                 _number(bb.get("attack@projectile_range"), 1.5),
             )
+            inner = _number(bb.get("attack@dist_1"))
+            spread = _number(bb.get("attack@emit_offset"))
+            outer_scale = _number(bb.get("attack@proj_atk_scale_2"), shell_scale)
             if interval > 0 and shell_scale > 0 and ammo > 0:
                 # S3 locks one target every attack@aim_interval s (one bullet
                 # each) and fires the shells after the skill ends.  The engine
@@ -2997,9 +3084,12 @@ def _tier6_lemuen(operator: SimOperator) -> Kit:
                     f"S3's attack@aim_interval {interval:g}s × {ammo} locks is "
                     f"modeled as {ammo} zero-damage lock attacks plus a "
                     f"{interval * ammo:g}s zone pulsing proj_atk_scale_1 "
-                    f"{shell_scale:g} within dist_2 {radius:g}; mark tracking, "
-                    "the post-skill shells and the outer proj_atk_scale_2 are "
-                    "not modeled"
+                    f"{shell_scale:g} within attack@dist_2 {radius:g}; the "
+                    f"attack@dist_1 {inner:g} inner band and the outer "
+                    f"attack@proj_atk_scale_2 {outer_scale:g} band collapse "
+                    f"into the one zone scale, the attack@emit_offset {spread:g} "
+                    "random impact offset is not modeled, and mark tracking "
+                    "plus the post-skill shells are not modeled"
                 )
         if args:
             skills[skill_id] = SkillKit(**args)

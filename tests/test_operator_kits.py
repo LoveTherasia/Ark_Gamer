@@ -10,6 +10,7 @@ from ark_gamer.simulator.deterministic import DeterministicBattleSimulator
 from ark_gamer.simulator.effects import skill_from_record
 from ark_gamer.simulator.hooks import HookBus
 from ark_gamer.simulator.kits import (
+    Dot,
     Kit,
     OnHitStatus,
     SkillKit,
@@ -2190,10 +2191,30 @@ def test_real_lemuen_s2_aim_duration_reaches_the_full_charge_scale() -> None:
         "attack@aim_duration 2.5s" in note and "full-charge scale 3.55" in note
         for note in kit.notes
     )
+    # The ramp reads its per-step and cap keys explicitly: 1.8 + 0.175 × 10.
+    assert any(
+        "attack@main_atk_scale 1.8" in note
+        and "attack@ex_atk_scale 0.175" in note
+        and "attack@fin_atk_scale 3.55" in note
+        for note in kit.notes
+    )
 
     # One full-charge ammo shot: ATK 100 × (1 + 40 %) × 3.55.
     result, _ = _run(operator, _enemy(hp=100000), seconds=0.1)
     assert result.damage_by_type["phys"] == pytest.approx(497.0)
+
+    raw_s2_elite = next(
+        skill
+        for skill in data.chess["chess_char_6_18_b"]["skills"]
+        if skill["skillId"] == "skchr_lemuen_2"
+    )
+    assert raw_s2_elite["bb"]["attack@fin_atk_scale"] == pytest.approx(3.9)
+    elite_operator = _operator(
+        "char_4193_lemuen",
+        atk=100,
+        skills=[skill_from_record(raw_s2_elite)],
+    )
+    assert build_kit(elite_operator).skills["skchr_lemuen_2"].atk_scale == pytest.approx(3.9)
 
 
 @pytest.mark.skipif(
@@ -2840,3 +2861,217 @@ def test_real_logos_s2_attack_cooldown_sets_the_lock_cadence() -> None:
     kit = build_kit(operator)
     assert kit.skills["skchr_logos_2"].bat_pct == pytest.approx(0.5 / 1.6 - 1.0)
     assert any("0.5s attack@cooldown" in note for note in kit.notes)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_ethan_s1_poison_reads_attack_duration() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw_s1 = next(
+        skill
+        for skill in data.chess["chess_char_3_18_b"]["skills"]
+        if skill["skillId"] == "skchr_ethan_1"
+    )
+    assert raw_s1["bb"]["attack@poison_damage"] == pytest.approx(70.0)
+    assert raw_s1["bb"]["attack@duration"] == pytest.approx(4.0)
+
+    s1 = skill_from_record(raw_s1)
+    operator = _operator("char_355_ethan", atk=0.0, interval=1000.0, skills=[s1])
+    kit = build_kit(operator)
+    assert kit is not None
+    assert kit.talent.on_hit_dot == Dot(
+        damage=70.0,
+        duration=4.0,
+        interval=1.0,
+        damage_type="arts",
+    )
+    assert any(
+        "attack@poison_damage 70" in note and "attack@duration 4s" in note for note in kit.notes
+    )
+
+    result, _ = _run(operator, _enemy(hp=100000), seconds=4.5)
+    assert "dot:applied" in result.applied_effects
+    assert "dot:tick" in result.applied_effects
+    # Four 1 s ticks of the flat 70 arts poison.
+    assert result.damage_by_type["arts"] == pytest.approx(280.0)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_veen_war_talent_reads_attack_duration() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw_talent = next(
+        talent
+        for talent in data.chess["chess_char_4_04_b"]["talents"]
+        if talent["name"] == "战争技艺"
+    )
+    assert raw_talent["bb"]["attack@value"] == pytest.approx(90.0)
+    assert raw_talent["bb"]["attack@duration"] == pytest.approx(5.0)
+    assert raw_talent["bb"]["attack@max_stack_cnt"] == pytest.approx(3.0)
+
+    operator = _operator(
+        "char_4226_veen",
+        atk=0.0,
+        interval=1000.0,
+        sub_profession="mystic",
+        talents=[
+            SimEffect(name="战争技艺", kind="talent", bb=raw_talent["bb"]),
+        ],
+    )
+    kit = build_kit(operator)
+    assert kit is not None
+    assert kit.talent.on_hit_dot == Dot(
+        damage=90.0,
+        duration=5.0,
+        interval=1.0,
+        damage_type="arts",
+    )
+    assert any(
+        "attack@value 90" in note
+        and "attack@duration 5s" in note
+        and "attack@max_stack_cnt 3" in note
+        for note in kit.notes
+    )
+
+    result, _ = _run(operator, _enemy(hp=100000), seconds=5.5)
+    assert "dot:applied" in result.applied_effects
+    # Five 1 s ticks of the flat 90 arts mark (one stack; the cap is not modeled).
+    assert result.damage_by_type["arts"] == pytest.approx(450.0)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_cuttle_s2_slow_reads_attack_duration() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw_s2 = next(
+        skill
+        for skill in data.chess["chess_char_2_23_b"]["skills"]
+        if skill["skillId"] == "skchr_cuttle_2"
+    )
+    assert raw_s2["bb"]["attack@duration"] == pytest.approx(4.0)
+
+    active_s2 = skill_from_record(raw_s2).model_copy(update={"cast_at_s": 0.0})
+    operator = _operator("char_218_cuttle", atk=100.0, skills=[active_s2])
+    kit = build_kit(operator)
+    assert kit is not None
+    assert kit.skills["skchr_cuttle_2"].on_hit == (
+        OnHitStatus(key="slow", duration=4.0, value=0.3),
+    )
+
+    result, _ = _run(operator, _enemy(hp=100000), seconds=0.1)
+    assert "status:slow" in result.applied_effects
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_demetr_s3_target_timer_is_documented() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw_s3 = next(
+        skill
+        for skill in data.chess["chess_char_5_13_a"]["skills"]
+        if skill["skillId"] == "skchr_demetr_3"
+    )
+    interval_key = "attack@demetr_s3[target_timer].interval"
+    stack_key = "attack@demetr_s3[target_timer].time_stack"
+    assert raw_s3["bb"][interval_key] == pytest.approx(0.5)
+    assert raw_s3["bb"][stack_key] == pytest.approx(2.0)
+
+    operator = make_operator(data, "chess_char_5_13_a", GridPosition(row=9, col=5))
+    operator = operator.model_copy(update={"skills": [skill_from_record(raw_s3)]})
+    notes = build_kit(operator).notes
+    assert any(
+        f"{interval_key} 0.5s" in note
+        and f"{stack_key} 2" in note
+        and "1s idle re-target timer" in note
+        and "move-redeploy" in note
+        for note in notes
+    )
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_rosesa_s2_final_duration_is_documented() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw_s2 = next(
+        skill
+        for skill in data.chess["chess_char_2_19_a"]["skills"]
+        if skill["skillId"] == "skchr_rosesa_2"
+    )
+    assert raw_s2["bb"]["attack@final_duration"] == pytest.approx(5.0)
+    assert raw_s2["bb"]["attack@interval"] == pytest.approx(1.0)
+    assert raw_s2["bb"]["attack@damage_scale"] == pytest.approx(0.8)
+
+    operator = make_operator(data, "chess_char_2_19_a", GridPosition(row=9, col=5))
+    notes = build_kit(operator).notes
+    assert any(
+        "attack@final_duration 5s" in note
+        and "attack@interval 1s" in note
+        and "damage-deferral" in note
+        for note in notes
+    )
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_lemuen_s3_dist_bands_and_emit_offset_are_documented() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw_s3 = next(
+        skill
+        for skill in data.chess["chess_char_6_18_a"]["skills"]
+        if skill["skillId"] == "skchr_lemuen_3"
+    )
+    assert raw_s3["bb"]["attack@dist_1"] == pytest.approx(0.8)
+    assert raw_s3["bb"]["attack@dist_2"] == pytest.approx(1.5)
+    assert raw_s3["bb"]["attack@emit_offset"] == pytest.approx(0.2)
+    assert raw_s3["bb"]["attack@proj_atk_scale_2"] == pytest.approx(2.4)
+
+    operator = make_operator(data, "chess_char_6_18_a", GridPosition(row=9, col=5))
+    kit = build_kit(operator)
+    assert kit.skills["skchr_lemuen_3"].zone_radius == pytest.approx(1.5)
+    assert any(
+        "attack@dist_1 0.8" in note
+        and "attack@dist_2 1.5" in note
+        and "attack@emit_offset 0.2" in note
+        and "attack@proj_atk_scale_2 2.4" in note
+        for note in kit.notes
+    )
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_greyy2_trait_third_shockwave_hits_three_times() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    raw_trait = data.chess["chess_char_2_14_b"]["trait"]
+    assert raw_trait["bb"]["attack@enable_third_attack"] == pytest.approx(1.0)
+
+    operator = _operator(
+        "char_1027_greyy2",
+        atk=100.0,
+        interval=1000.0,
+        sub_profession="bombard",
+        talents=[SimEffect(name="trait", kind="trait", bb=raw_trait["bb"])],
+    )
+    kit = build_kit(operator)
+    assert kit is not None
+    assert kit.talent.hits == 3
+    assert any(
+        "attack@enable_third_attack" in note and "shockwave count to 3" in note
+        for note in kit.notes
+    )
+
+    result, _ = _run(operator, _enemy(hp=100000), seconds=0.05)
+    assert result.damage_by_type["phys"] == pytest.approx(300.0)
