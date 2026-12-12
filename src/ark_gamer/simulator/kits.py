@@ -701,12 +701,23 @@ def _cammou(operator: SimOperator) -> Kit:
 
 
 def _chnut(operator: SimOperator) -> Kit:
-    """褐果: element healing is not modeled by the current engine."""
+    """褐果: element healing and S2's repeated-heal multiplier are not modeled."""
 
+    s2 = _skill(operator, "skchr_chnut_2")
+    notes = ["element gauge/healing and the S1 direct element heal are not modeled"]
+    if s2 is not None:
+        cont = _number(s2.bb.get("attack@heal_continuously_scale"), 1.0)
+        if cont != 1.0:
+            notes.append(
+                f"S2's attack@heal_continuously_scale {cont:g} raises the HP and "
+                "element heal when the same ally is healed again; the engine has "
+                "no per-target consecutive-heal tracker, so repeat heals keep "
+                "the base amount"
+            )
     return Kit(
         char_id=operator.char_id,
         name=operator.name,
-        notes=("element gauge/healing and the S1 direct element heal are not modeled",),
+        notes=tuple(notes),
     )
 
 
@@ -723,9 +734,17 @@ def _varkis(operator: SimOperator) -> Kit:
             hits=3,
         )
     if s2 is not None:
+        hp_ratio = _number(s2.bb.get("attack@hp_ratio"))
         skills["skchr_varkis_2"] = SkillKit(
             atk_scale=_number(s2.bb.get("attack@s2_atk_scale"), 1.0),
-            self_heal_ratio=_number(s2.bb.get("attack@hp_ratio")),
+            self_heal_ratio=hp_ratio,
+        )
+    notes = ["the S2 barrier decay after the skill and Minos scaling are not modeled"]
+    if s2 is not None and hp_ratio > 0:
+        notes.append(
+            f"S2's attack@hp_ratio {hp_ratio:g} self-heal lands once per attack "
+            "through SkillKit.self_heal_ratio; its overflow becomes a shield, "
+            "while the barrier's post-skill decay is not modeled"
         )
     return Kit(
         char_id=operator.char_id,
@@ -734,7 +753,7 @@ def _varkis(operator: SimOperator) -> Kit:
             atk_scale_low_hp=_number(talent.get("talent_atk_scale"), 1.0),
         ),
         skills=skills,
-        notes=("the S2 barrier decay after the skill and Minos scaling are not modeled",),
+        notes=tuple(notes),
     )
 
 
@@ -1160,11 +1179,26 @@ def _ctrail(operator: SimOperator) -> Kit:
             dodge_phys=_number(s1.bb.get("prob")),
             duration=_number(s1.bb.get("duration"), s1.duration),
         )
+    notes = ["takeoff/landing and flying-only block are not modeled"]
+    height = max(
+        (
+            _number(skill.bb.get("attack@height_offset"))
+            for skill in (s1, _skill(operator, "skchr_ctrail_2"))
+            if skill is not None
+        ),
+        default=0.0,
+    )
+    if height > 0:
+        notes.append(
+            f"S1/S2's attack@height_offset {height:g} is presentation only "
+            "(upstream 0.4.2 marks it as such); the lane engine has no "
+            "altitude offset or liftoff state"
+        )
     return Kit(
         char_id=operator.char_id,
         name=operator.name,
         skills=skills,
-        notes=("takeoff/landing and flying-only block are not modeled",),
+        notes=tuple(notes),
     )
 
 
@@ -1352,10 +1386,44 @@ def _tier3_hbound(operator: SimOperator) -> Kit:
 
 
 def _tier3_taraxa(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=("liftoff/landing, heal splash and airborne-ally auras are not modeled",),
-    )
+    """风絮: liftoff, fly-key presentation and S2's splash heal are documented."""
+
+    s1 = _skill(operator, "skchr_taraxa_1")
+    s2 = _skill(operator, "skchr_taraxa_2")
+    notes = ["liftoff/landing, heal splash and airborne-ally auras are not modeled"]
+    fly_values = {
+        key: _number(skill.bb.get(key))
+        for skill in (s1, s2)
+        if skill is not None
+        for key in (
+            "attack@fly_duration",
+            "attack@fly_end_duration",
+            "attack@fly_height",
+        )
+        if key in skill.bb
+    }
+    if fly_values:
+        notes.append(
+            "S1/S2's "
+            f"attack@fly_duration {fly_values.get('attack@fly_duration', 0.0):g}s, "
+            "attack@fly_end_duration "
+            f"{fly_values.get('attack@fly_end_duration', 0.0):g}s and "
+            f"attack@fly_height {fly_values.get('attack@fly_height', 0.0):g} are "
+            "animation only (upstream 0.4.2 notes the keys as presentation); the "
+            "lane engine has no liftoff timer or altitude, so takeoff/landing "
+            "changes no state"
+        )
+    if s2 is not None:
+        heal_scale = _number(s2.bb.get("attack@heal_scale_2"))
+        splash_num = max(0, int(_number(s2.bb.get("attack@splash_num"))))
+        if heal_scale > 0:
+            notes.append(
+                f"S2's attack@heal_scale_2 {heal_scale:g} × ATK splash-heals up "
+                f"to attack@splash_num {splash_num} nearby allies around the "
+                "healed target; the engine has no ally splash-heal channel, so "
+                "the extra heals do not land"
+            )
+    return _notes_kit(operator, notes=tuple(notes))
 
 
 def _tier3_aurora(operator: SimOperator) -> Kit:
@@ -1922,6 +1990,15 @@ def _tier4_ghost2(operator: SimOperator) -> Kit:
                 "enemies whose HP ratio is ≥ hers has no per-target HP-ratio "
                 "extra-hit hook; the normal skill hit stays 100% ATK"
             )
+        hp_ratio = _number(s3.bb.get("attack@hp_ratio"))
+        if hp_ratio > 0:
+            notes.append(
+                f"S3's attack@hp_ratio {hp_ratio:g} is the max-HP loss when the "
+                "struck enemy's HP ratio is below hers (the ≥ branch takes "
+                "attack@atk_scale_ex instead); the engine has no per-target "
+                "HP-ratio branch or per-attack self-loss hook, so neither the "
+                "loss nor the branch is modeled"
+            )
     return _notes_kit(
         operator,
         skills={"skchr_ghost2_2": SkillKit(min_hp=1.0)},
@@ -1931,14 +2008,23 @@ def _tier4_ghost2(operator: SimOperator) -> Kit:
 
 def _tier4_mizuki(operator: SimOperator) -> Kit:
     talent = _talent_bb(operator)
+    notes = ["the lowest-HP target selection and bind/stun riders are not modeled"]
+    s3 = _skill(operator, "skchr_mizuki_3")
+    if s3 is not None:
+        loss = _number(s3.bb.get("attack@hp_ratio"))
+        if loss > 0:
+            notes.append(
+                f"S3's attack@hp_ratio {loss:g} is the max-HP loss per attack "
+                "while fewer than 3 enemies are in range; the engine's only "
+                "self-damage field fires once at the cast, not per attack, so "
+                "the loss is not modeled"
+            )
     return _notes_kit(
         operator,
         talent=Talent(
             extra_arts_on_hit_scale=_number(talent.get("attack@mizuki_t_1.atk_scale")),
         ),
-        notes=(
-            "the lowest-HP target selection, bind/stun riders and self HP loss are not modeled",
-        ),
+        notes=tuple(notes),
     )
 
 
@@ -2163,7 +2249,7 @@ def _tier4_hodrer(operator: SimOperator) -> Kit:
     talent = _talent_bb(operator)
     base = _number(talent.get("atk_scale_2"), 1.0)
     held = _number(talent.get("atk_scale"), 1.0)
-    notes = ["damage-origin marks, periodic true damage and stance healing are not modeled"]
+    notes = ["damage-origin marks and periodic true damage are not modeled"]
     if base > 1:
         # 及锋而试 scales every attack; a crusher's attacks land on the
         # enemies it blocks, so atk_scale_vs_blocked carries the base 110%.
@@ -2174,7 +2260,19 @@ def _tier4_hodrer(operator: SimOperator) -> Kit:
             "branch is not modeled"
         )
     s3 = _skill(operator, "skchr_hodrer_3")
+    skills: dict[str, SkillKit] = {}
     if s3 is not None:
+        hp_ratio = _number(s3.bb.get("attack@hp_ratio"))
+        if hp_ratio > 0:
+            # S3 heals attack@hp_ratio of his max HP once per attack action
+            # (upstream op-hodrer onAttack); SkillKit.self_heal_ratio runs at
+            # the same point and turns the overflow into a shield.
+            skills["skchr_hodrer_3"] = SkillKit(self_heal_ratio=hp_ratio)
+            notes.append(
+                f"S3's attack@hp_ratio {hp_ratio:g} self-heal lands once per "
+                "attack through SkillKit.self_heal_ratio; the overflow becomes "
+                "a shield"
+            )
         burn = _number(s3.bb.get("attack@damage"))
         if burn > 0:
             # The mark is per enemy, lasts until the skill ends and only
@@ -2188,6 +2286,7 @@ def _tier4_hodrer(operator: SimOperator) -> Kit:
     return _notes_kit(
         operator,
         talent=Talent(atk_scale_vs_blocked=base if base > 1 else 1.0),
+        skills=skills,
         notes=tuple(notes),
     )
 
@@ -2530,6 +2629,14 @@ def _tier5_demetr(operator: SimOperator) -> Kit:
                 f"damage is folded into the expected {expected:g} per hit; the "
                 "engine has no per-hit random damage roll hook"
             )
+        finish = _number(s3.bb.get("attack@finish_listener_duration"))
+        if finish > 0:
+            notes.append(
+                f"S3's attack@finish_listener_duration {finish:g}s is the window "
+                "after hitting an elite/leader during which its death re-targets "
+                "him; the engine has no move-redeploy or elite-kill listener, so "
+                "the re-target never fires"
+            )
     def_pct = abs(_number(talent.get("attack@def")))
     def_duration = _number(talent.get("attack@def_dec_duration"))
     if def_pct > 0 and def_duration > 0:
@@ -2729,11 +2836,21 @@ def _tier6_thorn2(operator: SimOperator) -> Kit:
 
 
 def _tier6_blaze2(operator: SimOperator) -> Kit:
+    s2 = _skill(operator, "skchr_blaze2_2")
     s3 = _skill(operator, "skchr_blaze2_3")
     ammo_recover = _number(s3.bb.get("ammo_recover")) if s3 is not None else 0.0
     notes = [
         "burn gauge/burst riders, the downed shield state and burning ground tiles are not modeled"
     ]
+    if s2 is not None:
+        loss = _number(s2.bb.get("attack@hp_ratio"))
+        if loss > 0:
+            notes.append(
+                f"S2's attack@hp_ratio {loss:g} costs her max HP on every attack; "
+                "the engine has no per-attack self HP cost (SkillKit's "
+                "self_damage_ratio fires once at the cast), so the cost is not "
+                "modeled"
+            )
     if ammo_recover > 0:
         notes.append(f"S3's ammo_recover +{ammo_recover:g} on burn bursts has no ammo-refill hook")
     return _notes_kit(operator, notes=tuple(notes))
@@ -2943,10 +3060,19 @@ def _tier6_blkkgt(operator: SimOperator) -> Kit:
 
 
 def _tier6_mcnist(operator: SimOperator) -> Kit:
-    return _notes_kit(
-        operator,
-        notes=("barrier type filtering, token redeploy and delayed cross blasts are not modeled",),
-    )
+    s1 = _skill(operator, "skchr_mcnist_1")
+    notes = ["barrier type filtering, token redeploy and delayed cross blasts are not modeled"]
+    if s1 is not None:
+        times = max(0, int(_number(s1.bb.get("attack@times"))))
+        interval = _number(s1.bb.get("attack@interval"))
+        if times > 1 and interval > 0:
+            notes.append(
+                f"S1's attack@times {times} strikes are spaced attack@interval "
+                f"{interval:g}s apart after impact; the engine resolves all "
+                f"{times} hits of the volley at once, so the cadence is not "
+                "modeled"
+            )
+    return _notes_kit(operator, notes=tuple(notes))
 
 
 def _tier6_oxi(operator: SimOperator) -> Kit:
