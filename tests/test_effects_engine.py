@@ -2788,3 +2788,79 @@ def test_v3_1_1_generic_long_tail_statuses_and_surfaced_values() -> None:
     # parse deliberately returns nothing.
     for enemy_id in ("enemy_1439_dslntf", "enemy_1439_dslntf_2"):
         assert enemy_talent_effects(data.enemies[enemy_id]) == [], enemy_id
+
+
+@pytest.mark.skipif(not V3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_v3_1_1_second_talent_family_is_surfaced_without_guessing() -> None:
+    data = _real_data()
+
+    # 王权号令 equipment (WP14-b03): the ``2.vts*`` second talent repeats the
+    # holder numbers of the generic ``1.*`` block upstream ``kitLion`` reads,
+    # so both spellings fold into one canonical field.
+    assert enemy_talent_effects(data.enemies["enemy_10028_vtswd"])[0].bb == {
+        "equipment_barrier_amount": pytest.approx(2000.0)
+    }
+    assert enemy_talent_effects(data.enemies["enemy_10029_vtshld"])[0].bb == {
+        "equipment_barrier_amount": pytest.approx(5000.0)
+    }
+    # 冲击式施术单元: the ``2.*`` block additionally carries the operator-held
+    # rider (10 s 战栗 + 800 flat arts) and the 3 s disarm duplicate.
+    assert enemy_talent_effects(data.enemies["enemy_10030_vtwand"])[0].bb == {
+        "equipment_barrier_amount": pytest.approx(2000.0),
+        "equipment_disarmed_duration": pytest.approx(3.0),
+        "equipment_tremble_duration": pytest.approx(10.0),
+        "equipment_bonus_arts_damage": pytest.approx(800.0),
+    }
+    # A record that only carries the ``2.*`` spelling still surfaces the
+    # barrier; the wand rider needs its own ``2.vtwand.`` block, so a lone
+    # ``2.not_combat`` / ``2.value`` outside it is not read as a held-item hit.
+    assert enemy_talent_effects(
+        {"talents": {"bb": {"2.vtswd.dynamic": 2000, "2.not_combat": 10, "2.value": 800}}}
+    )[0].bb == {"equipment_barrier_amount": pytest.approx(2000.0)}
+
+    # 假想敌：铳: the consecutive-same-target ASPD ramp (80 per stack, 5 cap)
+    # is carried as evidence only.  ``_EnemyState`` has no per-target attack
+    # history, so the spawn interval must stay at its base value — a flat
+    # ``attack_speed`` talent would have shortened it by 80 %.
+    for enemy_id in ("enemy_9017_achunt", "enemy_9017_achunt_2"):
+        record = data.enemies[enemy_id]
+        talent = enemy_talent_effects(record)
+        assert talent[0].bb == {
+            "same_target_aspd_step": pytest.approx(80.0),
+            "same_target_aspd_max_stacks": 5,
+        }, enemy_id
+        enemy = _enemy(hp=record["stats"]["maxHp"])
+        enemy.enemy_id = enemy_id
+        enemy.attack_interval = 2.0
+        enemy.talents = talent
+        state = _make_enemy_state(enemy, 0.0)
+        assert state.interval == pytest.approx(2.0), enemy_id
+        assert state.base_interval == pytest.approx(2.0), enemy_id
+        assert state.enhance_aspd == 0.0, enemy_id
+    # The pair is a complete family: a step without its cap is not a ramp.
+    assert enemy_talent_effects({"talents": {"bb": {"2.attack_speed": 80}}}) == []
+
+    # 炎佑 (9012_acloon) is played as an ally token upstream and 余音's form
+    # switch (9023_acdums) has no runtime machine: neither record may leak the
+    # raw ``2.atk`` / ``2.move_speed`` / ``2.range_radius`` numbers into the
+    # flat talent stats.
+    for enemy_id in ("enemy_9012_acloon", "enemy_9023_acdums"):
+        assert enemy_talent_effects(data.enemies[enemy_id]) == [], enemy_id
+
+    rows = {row["key"]: row for row in effect_coverage(V3_1_1_DATA)["keys"]}
+    expected = {
+        "2.hit_times_to_switch": ("unsupported", 1),
+        "2.max_stack_cnt": ("partial", 2),
+        "2.max_valid_stack_cnt": ("unsupported", 2),
+        "2.not_combat": ("partial", 1),
+        "2.range_radius": ("partial", 1),
+        "2.value": ("partial", 1),
+        "2.vtshld.dynamic": ("partial", 1),
+        "2.vtswd.dynamic": ("partial", 1),
+        "2.vtwand.disarmed_duration": ("partial", 1),
+        "2.vtwand.dynamic": ("partial", 1),
+    }
+    for key, (status, count) in expected.items():
+        assert rows[key]["status"] == status, key
+        assert rows[key]["count"] == count, key
+        assert rows[key]["sources"] == ["enemy.talent"], key

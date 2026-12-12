@@ -411,6 +411,98 @@ def _generic_long_tail_status(
     return None
 
 
+# WP14-b03: the numbered ``2.*`` second-talent family of six V3_1_1 enemy
+# records.  The prefix is the talent index (talent 2), not a difficulty tier.
+# Upstream 0.4.2 execution points and the reason each key stays out of the
+# runtime:
+#
+# * ``2.attack_speed`` / ``2.max_stack_cnt`` — 9017 假想敌：铳 (and ``_2``)
+#   "对同一个目标进行攻击时，攻击速度逐渐提升": ``kitGun``
+#   (``content/bosses.js``) tracks the previous target and adds 80 ASPD per
+#   repeat hit, capped at 5, resetting on a new target.  ``_EnemyState`` keeps
+#   no per-target attack history, so the pair is surfaced as
+#   ``same_target_aspd_step`` / ``same_target_aspd_max_stacks`` and stays
+#   partial.  ``2.attack_speed`` itself keeps its existing tail classification
+#   (out of this batch); only the cap key is promoted to a deliberate status.
+# * ``2.max_valid_stack_cnt`` — same record, same value (5).  ``kitGun`` reads
+#   only ``2.max_stack_cnt``; the *valid* cap has no reader anywhere in 0.4.2,
+#   so the key stays unsupported instead of pretending the engine drops it.
+# * ``2.hit_times_to_switch`` — 余音 (9023_acdums): the dark form switches back
+#   to gold after 10 allied damage instances (``kitEcho`` ``echoHit``).  The
+#   engine has no echo form machine (gold ASPD / dark ATK+move layers, hit
+#   pulse, ensemble skill), exactly like the ``1.hit_times_to_switch`` sibling,
+#   so the key stays unsupported.
+# * ``2.not_combat`` / ``2.value`` — 10030 冲击式施术单元's *operator-held*
+#   rider ("开启技能后一小段时间内的伤害使敌人战栗一定时间，并造成额外法术
+#   伤害"): 10 s 战栗 and 800 flat arts damage, gated by ``2.work_time`` 0.1.
+#   Upstream never reads them (``kitEquip`` is inert; ``kitLion`` reads the
+#   enemy-held side), and the lane engine has no operator equipment pickup, so
+#   ``enemy_talent_effects`` surfaces ``equipment_tremble_duration`` /
+#   ``equipment_bonus_arts_damage`` for inspection only → partial.
+# * ``2.vtswd.dynamic`` / ``2.vtshld.dynamic`` / ``2.vtwand.dynamic`` /
+#   ``2.vtwand.disarmed_duration`` — the equipment-named duplicate of the
+#   ``1.dynamic`` / ``1.disarmed_duration`` holder numbers (barrier 2000 / 5000
+#   and the wand's 3 s disarm).  Upstream reads the generic ``1.*`` copy, never
+#   these; the parser folds both spellings into the same canonical fields and
+#   coverage stays partial for the missing pickup flow.
+# * ``2.range_radius`` — 9012 “炎佑”: 0.8 sits in the ally token's second
+#   talent next to ``2.ep_damage_ratio`` (0.2 burn) and ``2.damage_scale``
+#   (1.2 元素脆弱).  0.4.2 ``tokens.js`` plays the enemy record as an *ally*
+#   token and hardcodes the 元素脆弱 radius at 1.5, building the 祛恶之焰 radius
+#   from the skill's ``range_radius``; the talent key has no reader and the lane
+#   engine has no ally-from-enemy-record path, so the key stays partial (its
+#   bare-``range_radius`` tail already reports partial) without an evidence
+#   field that would claim a meaning upstream does not confirm.
+_SECOND_TALENT_KEYS = frozenset(
+    {
+        "2.hit_times_to_switch",
+        "2.max_stack_cnt",
+        "2.max_valid_stack_cnt",
+        "2.not_combat",
+        "2.range_radius",
+        "2.value",
+        "2.vtshld.dynamic",
+        "2.vtswd.dynamic",
+        "2.vtwand.disarmed_duration",
+        "2.vtwand.dynamic",
+    }
+)
+
+# key → the canonical field ``effects.enemy_talent_effects`` surfaces for it.
+_SECOND_TALENT_FIELDS = {
+    "2.max_stack_cnt": "same_target_aspd_max_stacks",
+    "2.not_combat": "equipment_tremble_duration",
+    "2.value": "equipment_bonus_arts_damage",
+    "2.vtshld.dynamic": "equipment_barrier_amount",
+    "2.vtswd.dynamic": "equipment_barrier_amount",
+    "2.vtwand.dynamic": "equipment_barrier_amount",
+    "2.vtwand.disarmed_duration": "equipment_disarmed_duration",
+}
+
+
+def _second_talent_status(enemy: dict[str, Any], key: str) -> CoverageStatus | None:
+    """Record-aware status for one WP14-b03 ``2.*`` key.
+
+    A key is only promoted to ``partial`` when the parser behind its mechanic
+    actually surfaced the value for this record; the unsupported keys return
+    ``None`` so the generic classifier keeps reporting them unsupported.
+    """
+
+    from .effects import enemy_talent_effects
+
+    if key == "2.range_radius":
+        talents = enemy.get("talents") or {}
+        bb = talents.get("bb") if isinstance(talents, dict) else None
+        return "partial" if isinstance(bb, dict) and "2.range_radius" in bb else None
+    field = _SECOND_TALENT_FIELDS.get(key)
+    if field is None:
+        return None
+    surfaced = any(
+        float(effect.bb.get(field, 0.0) or 0.0) > 0 for effect in enemy_talent_effects(enemy)
+    )
+    return "partial" if surfaced else None
+
+
 # Top-level bond fields read by the hand-authored bond specs or expanded by
 # ``deterministic._bb_with_layers``:
 #   ursus_bond_spec: hp_base / hp_per_stack
@@ -890,6 +982,11 @@ def _enemy_runtime_override(
     # parser backing each record (see ``_GENERIC_LONG_TAIL_KEYS``).
     if key in _GENERIC_LONG_TAIL_KEYS:
         return _generic_long_tail_status(enemy, key)
+
+    # WP14-b03 numbered ``2.*`` second-talent family (see
+    # ``_SECOND_TALENT_KEYS``).
+    if key in _SECOND_TALENT_KEYS:
+        return _second_talent_status(enemy, key)
 
     # ``Aura.range_radius`` / ``aura.range_radius`` is only meaningful when
     # ``enemy_aura_effect`` builds a runtime aura from the same record.  9034's
