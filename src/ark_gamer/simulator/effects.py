@@ -1368,13 +1368,18 @@ def _enemy_equipment_config(raw_bb: dict[str, float]) -> dict[str, float]:
       same meaning the operator skill parser reads (see
       ``skill_from_record``); 10 s on the shipped record.
     * ``2.value`` — the flat 额外法术伤害 that rider deals alongside the
-      战栗 (800).  ``2.work_time`` (0.1 s) is the skill window that gates it
-      and is not carried: without the rider neither value is used.
+      战栗 (800).
+    * ``2.work_time`` — the skill window that gates that rider (0.1 s,
+      "开启技能后一小段时间内").  It is part of the same operator-held family
+      and is surfaced as evidence; upstream ``kitEquip`` never reads it and
+      ``kitLion`` only reads the enemy-side ``1.disarmed_duration``.
 
     The lane engine has no equipment-pickup flow for either side, so every
-    value is only surfaced for inspection and stays partial in coverage.  The
-    wand's rider is additionally gated on the ``2.vtwand.`` block so a lone
-    ``2.not_combat`` on an unrelated record is not read as a held-item 战栗.
+    value is only surfaced for inspection.  The barrier/disarm/rider values
+    stay partial in coverage; the rider window stays unsupported because
+    ``2.work_time`` has no reader even upstream.  The wand's rider is
+    additionally gated on the ``2.vtwand.`` block so a lone ``2.not_combat``
+    on an unrelated record is not read as a held-item 战栗.
     """
 
     config: dict[str, float] = {}
@@ -1401,6 +1406,9 @@ def _enemy_equipment_config(raw_bb: dict[str, float]) -> dict[str, float]:
         bonus = _ci_value(raw_bb, "2.value") or 0.0
         if bonus > 0:
             config["equipment_bonus_arts_damage"] = bonus
+        window = _ci_value(raw_bb, "2.work_time") or 0.0
+        if window > 0:
+            config["equipment_tremble_window"] = window
     return config
 
 
@@ -1440,6 +1448,142 @@ def _enemy_same_target_aspd_config(raw_bb: dict[str, float]) -> dict[str, float]
     }
 
 
+def _enemy_gun_charge_config(enemy_raw: dict[str, Any]) -> dict[str, float]:
+    """Carry 假想敌：铳's 【最终之罚】 charge family (WP14-b04).
+
+    ``enemy_9017_achunt`` / ``_2`` bind their prefab-``"1"`` row to the
+    third-talent charge keys.  Upstream 0.4.2 ``kitGun``
+    (``content/bosses.js``) reads them in the row's ``fire`` / ``tick``::
+
+        const dur = T(ab, '3.duration') ?? 0;
+        P.charge = { target, until: b2.time + dur, hit: new Set() };
+        b2.addBuff(e2, { key: 'boss:charge', duration: dur,
+                         flags: { noMove: true, disarm: true } });
+        // per tick, toward the locked tile:
+        const sp = (e2.s.moveSpeed + (T(ab, '3.move_speed') ?? 0)) * MOVE_SCALE * dt;
+        // on each operator entering the 0.35 radius:
+        hurt(..., e2.s.atk * (T(ab, '3.atk_scale') ?? 1), 'phys');
+
+    i.e. ``3.duration`` is the dash window, ``3.move_speed`` an additive tile/s
+    bonus on top of the unit's own speed and ``3.atk_scale`` the contact damage
+    multiplier.  The lane engine's ``schedule_charge`` only drives the
+    ``ChargeAttack`` prefab (a rooted target and one delayed blast) and
+    ``schedule_rush`` accelerates along the existing path without contact
+    damage, so the gun's free dash has no runtime.  The three values are
+    surfaced for a future dash state and ``3.duration`` stays partial in
+    coverage; they are deliberately not written to ``SimEnemySkill.duration``,
+    which only pads the cast cooldown of a prefab-``"1"`` row that is not the
+    dash.
+
+    The family is gated on the record owning a prefab-``"1"`` row: upstream
+    reads the keys only inside that skill's handler, so a lone ``3.duration``
+    on another record is not evidence of a charge.
+    """
+
+    skills = enemy_raw.get("skills") or []
+    if not any(
+        isinstance(skill, dict) and str(skill.get("prefabKey") or "") == "1" for skill in skills
+    ):
+        return {}
+    raw_bb = _numeric_bb((enemy_raw.get("talents") or {}).get("bb"))
+    duration = _ci_value(raw_bb, "3.duration")
+    if duration is None or duration <= 0:
+        return {}
+    config: dict[str, float] = {"gun_charge_duration": float(duration)}
+    move_speed = _ci_value(raw_bb, "3.move_speed")
+    if move_speed is not None and move_speed > 0:
+        config["gun_charge_move_speed"] = float(move_speed)
+    atk_scale = _ci_value(raw_bb, "3.atk_scale")
+    if atk_scale is not None and atk_scale > 0:
+        config["gun_charge_atk_scale"] = float(atk_scale)
+    return config
+
+
+def _enemy_armor_config(raw_bb: dict[str, float]) -> dict[str, float]:
+    """Carry 假想敌：械's sub-50 % 冲击之械 summon gate (WP14-b04).
+
+    ``enemy_9029_acfnc`` carries ``Armor.hp_ratio`` 0.5.  Upstream 0.4.2
+    ``kitMech`` (``content/regulation-bosses.js``) keeps a one-shot flag::
+
+        tick(b, e, a) {
+          if (!halfRatio || a.armed || !(e.hpRatio < halfRatio)) return;
+          a.armed = true;
+          spawnArmorPair(b, e);   // two untargetable part entities, one per side
+        }
+
+    The hidden form (``enemy_9029_acfnc_2``) has no ``Armor.hp_ratio`` and
+    summons its pair on spawn instead.  The lane engine has no ``part`` /
+    untargetable armor entity and no HP-threshold listener, so the gate is
+    surfaced as evidence and stays partial in coverage.  The paired
+    ``Armor.damage_scale`` directional reduction is a separate key.
+    """
+
+    gate = _ci_value(raw_bb, "Armor.hp_ratio")
+    if gate is None or not 0.0 < gate <= 1.0:
+        return {}
+    return {"armor_summon_hp_ratio": float(gate)}
+
+
+def _enemy_web_config(raw_bb: dict[str, float]) -> dict[str, float]:
+    """Carry 淤困之茧's bind duration (WP14-b04).
+
+    ``enemy_9036_acweb`` is a token-only, no-attack web.  Upstream 0.4.2
+    ``kitWeb`` (``content/regulation-bosses.js``) applies to every ally
+    standing on its tile::
+
+        b.addBuff(u, { key: bind, duration: dur, refresh: 'replace',
+                       flags: { disarm: true, silence: true },
+                       mods: { blockCnt: -99 } });
+
+    with ``dur = Bundling.duration`` (25 s); the buff is removed when the web
+    dies.  The lane engine owns operator ``disarm`` / ``silence`` / ``bind``
+    state but no enemy web aura tick, so the duration is surfaced as evidence
+    and stays partial.  ``Bundling.hp_ratio`` / ``Bundling.taunt_level`` are
+    parsed by a later batch.
+    """
+
+    duration = _ci_value(raw_bb, "Bundling.duration")
+    if duration is None or duration <= 0:
+        return {}
+    return {"web_bind_duration": float(duration)}
+
+
+@dataclass(frozen=True)
+class EnemyEchoRatios:
+    """``4.ep_damage_ratio_passion`` / ``..._depassion`` form pair (余音).
+
+    Upstream 0.4.2 ``kitEcho`` (``content/bosses.js``) picks the ratio by form
+    in the 合奏 skill: gold → ``passion`` (0.3), dark → ``depassion`` (0.5),
+    each applied as ``apoptosis`` gauge on the blast.  The lane engine has no
+    gold/dark form machine (see ``2.hit_times_to_switch``), so the pair is
+    evidence only.
+    """
+
+    passion: float
+    depassion: float
+
+
+def enemy_echo_ratios(enemy_raw: dict[str, Any]) -> EnemyEchoRatios | None:
+    """Parse the 余音 two-form ensemble ratio pair, gated on its skill row."""
+
+    talents = enemy_raw.get("talents") or {}
+    if not isinstance(talents, dict):
+        return None
+    bb = _numeric_bb(talents.get("bb"))
+    passion = _ci_value(bb, "4.ep_damage_ratio_passion")
+    depassion = _ci_value(bb, "4.ep_damage_ratio_depassion")
+    if passion is None or depassion is None or passion <= 0 or depassion <= 0:
+        return None
+    # ``kitEcho`` reads the pair inside ``ab.sk.Skill.fire``; a record without
+    # the 合奏 row has no handler that would consume them.
+    skills = enemy_raw.get("skills") or []
+    if not any(
+        isinstance(skill, dict) and str(skill.get("prefabKey") or "") == "Skill" for skill in skills
+    ):
+        return None
+    return EnemyEchoRatios(passion=float(passion), depassion=float(depassion))
+
+
 def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
     """Extract numeric enemy talents that the engine can execute."""
 
@@ -1457,6 +1601,9 @@ def enemy_talent_effects(enemy_raw: dict[str, Any]) -> list[SimEffect]:
     bb.update(_enemy_spring_config(raw_bb))
     bb.update(_enemy_equipment_config(raw_bb))
     bb.update(_enemy_same_target_aspd_config(raw_bb))
+    bb.update(_enemy_gun_charge_config(enemy_raw))
+    bb.update(_enemy_armor_config(raw_bb))
+    bb.update(_enemy_web_config(raw_bb))
     # ``Passive.damage_resistance`` is a permanent self modifier (扎罗 0.3);
     # other ``Passive.*`` families are conditional and parsed separately.
     passive_res = _ci_value(raw_bb, "Passive.damage_resistance") or 0.0
