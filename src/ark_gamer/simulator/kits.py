@@ -1729,10 +1729,24 @@ def _tier4_gnosis(operator: SimOperator) -> Kit:
 
 
 def _tier4_ghost2(operator: SimOperator) -> Kit:
+    notes = ["doll switching, HP-ratio swaps and per-target branches are not modeled"]
+    s3 = _skill(operator, "skchr_ghost2_3")
+    if s3 is not None:
+        extra = _number(s3.bb.get("attack@atk_scale_ex"))
+        if extra > 0:
+            # 生存的重压: an attacked enemy whose HP ratio is ≥ hers takes
+            # attack@atk_scale_ex × ATK extra phys.  SkillKit has no
+            # per-target HP-ratio extra-hit hook, and a plain second hit would
+            # also strike the lower-HP targets that must not take it.
+            notes.append(
+                f"S3's attack@atk_scale_ex {extra:g} extra physical hit on "
+                "enemies whose HP ratio is ≥ hers has no per-target HP-ratio "
+                "extra-hit hook; the normal skill hit stays 100% ATK"
+            )
     return _notes_kit(
         operator,
         skills={"skchr_ghost2_2": SkillKit(min_hp=1.0)},
-        notes=("doll switching, HP-ratio swaps and per-target branches are not modeled",),
+        notes=tuple(notes),
     )
 
 
@@ -1765,15 +1779,36 @@ def _tier4_mlynar(operator: SimOperator) -> Kit:
         "damage-origin marks are not modeled"
     ]
     base = _number(talent.get("atk_scale_base"), 1.0)
+    up = _number(talent.get("atk_scale_up"), base)
+    near = int(_number(talent.get("cnt")))
+    kitted = Talent()
     if base > 0:
-        up = _number(talent.get("atk_scale_up"), base)
-        near = int(_number(talent.get("cnt")))
+        # 游侠 scales every damage instance (normal attacks and skills), so the
+        # base value lands in the generic per-hit multiplier.
+        kitted = Talent(hit_damage_mult=base)
         notes.append(
-            f"游侠's atk_scale_base {base:g} (atk_scale_up {up:g} with {near} "
-            "nearby enemies) has no self-area attack multiplier hook"
+            f"游侠's atk_scale_base {base:g} is applied to every hit through hit_damage_mult"
+        )
+    if base > 0 and up > base and near > 0:
+        # The ≥cnt branch is dynamic (self-centred 1.5 tiles).  The engine has
+        # no self-area damage multiplier, but splash_cluster_scale is a
+        # target-centred "enough enemies nearby" multiplier applied to every
+        # hit, so it carries the up/base ratio as an approximation.
+        kitted = Talent(
+            hit_damage_mult=base,
+            splash_cluster_scale=up / base,
+            splash_cluster_min=near,
+            splash_cluster_radius=1.5,
+        )
+        notes.append(
+            f"游侠's atk_scale_up {up:g} with ≥{near} nearby enemies is "
+            f"approximated by splash_cluster_scale {up / base:g} over a "
+            "target-centred 1.5-tile radius (the talent checks self-centred "
+            "neighbours); it is not a permanent replacement for the base value"
         )
     return _notes_kit(
         operator,
+        talent=kitted,
         skills={"skchr_mlynar_3": SkillKit(max_targets=5)},
         notes=tuple(notes),
     )
@@ -2024,25 +2059,33 @@ def _tier5_agoat2(operator: SimOperator) -> Kit:
 
 
 def _tier5_headb2(operator: SimOperator) -> Kit:
-    """怒潮凛冬: S3's ``atk_base`` is its ATK bonus; the hammers stay approximate."""
+    """怒潮凛冬: S3's ``atk_base`` + ``atk_step`` become five averaged hammer hits."""
 
     trait = _trait_bb(operator)
     skills: dict[str, SkillKit] = {}
+    notes: list[str] = []
     s3 = _skill(operator, "skchr_headb2_3")
     if s3 is not None:
         atk_base = _number(s3.bb.get("atk_base"))
-        if atk_base > 0:
-            # The S3 blackboard carries the ATK bonus as ``atk_base`` instead of
-            # the generic ``atk`` key; SkillKit.atk_pct is additive to the
-            # generic parse, which is empty for this skill.
-            skills["skchr_headb2_3"] = SkillKit(atk_pct=atk_base)
+        atk_step = _number(s3.bb.get("atk_step"))
+        # 无可抵挡 has five hammers (the count is only in the text); hammer k
+        # uses ATK + atk_base + atk_step × (k − 1).  SkillKit has one ATK bonus
+        # per attack, so five hits at the mean bonus preserve the total damage.
+        hammers = 5
+        if atk_base > 0 or atk_step > 0:
+            mean_bonus = atk_base + atk_step * (hammers - 1) / 2.0
+            skills["skchr_headb2_3"] = SkillKit(atk_pct=mean_bonus, hits=hammers)
+            notes.append(
+                f"S3's atk_base {atk_base:g} and atk_step {atk_step:g} × "
+                f"{hammers - 1} hammers are folded into {hammers} hits at the "
+                f"mean +{mean_bonus:g} ATK bonus; hammer timing, the 1.5 splash "
+                "and the 高台 round are not modeled"
+            )
+        else:
+            notes.append("S3's five hammers and their per-hammer step are not modeled")
     splash_scale = _number(trait.get("atk_scale_e"), 1.0)
     splash_cnt = int(_number(trait.get("cnt")))
     talent = Talent()
-    notes = [
-        "S3's five hammers, its per-hammer ATK step (atk_step) and the "
-        "all-field skill aura are not modeled"
-    ]
     if splash_scale > 1 and splash_cnt > 0:
         # HAM-X: ≥ cnt ground enemies around the target (the target counts)
         # scale every damage instance of the attack by atk_scale_e.
@@ -2056,6 +2099,15 @@ def _tier5_headb2(operator: SimOperator) -> Kit:
             "in the splash area is driven by splash_cluster; the 高台 round is "
             "not modeled"
         )
+    share = _number(trait.get("attack@atk_scale_2"), 0.0)
+    if share > 0:
+        notes.append(
+            f"the hammer trait's attack@atk_scale_2 {share:g} splash share is "
+            "carried by the hammer profession on normal attacks; the engine "
+            "uses the skill's own splash ratio while a skill runs, so S3's "
+            "splash victims are not given this share"
+        )
+    notes.append("the all-field skill aura is not modeled")
     return _notes_kit(operator, talent=talent, skills=skills, notes=tuple(notes))
 
 
@@ -2118,16 +2170,35 @@ def _tier5_pepe(operator: SimOperator) -> Kit:
             f"the module's atk_scale_e {splash_scale:g} with ≥{splash_cnt} "
             "enemies in the splash area is driven by splash_cluster"
         )
+    share = _number(trait.get("attack@atk_scale_2"), 0.0)
+    if share > 0:
+        notes.append(
+            f"the hammer trait's attack@atk_scale_2 {share:g} splash share is "
+            "carried by the hammer profession on normal attacks; a skill's "
+            "splash ratio is not replaced by the trait share"
+        )
     return _notes_kit(operator, talent=kitted, notes=tuple(notes))
 
 
 def _tier5_sbell2(operator: SimOperator) -> Kit:
+    """圣聆初雪: S2/S3 name their damage scale with ``attack@atk_scale_sN``."""
+
     s1 = _skill(operator, "skchr_sbell2_1")
     skills: dict[str, SkillKit] = {}
     if s1 is not None:
         skills["skchr_sbell2_1"] = SkillKit(
             push_force=int(_number(s1.bb.get("force"), 1)),
             push_mode="directional",
+        )
+    s2 = _skill(operator, "skchr_sbell2_2")
+    if s2 is not None:
+        skills["skchr_sbell2_2"] = SkillKit(
+            atk_scale=_number(s2.bb.get("attack@atk_scale_s2"), 1.0)
+        )
+    s3 = _skill(operator, "skchr_sbell2_3")
+    if s3 is not None:
+        skills["skchr_sbell2_3"] = SkillKit(
+            atk_scale=_number(s3.bb.get("attack@atk_scale_s3"), 1.0)
         )
     return _notes_kit(
         operator,
@@ -2413,13 +2484,40 @@ def _tier6_logos(operator: SimOperator) -> Kit:
     talent = _talent_bb(operator)
     addition = _number(talent.get("atk_addition"))
     res = _number(talent.get("magic_resistance"))
-    notes = ["execute thresholds, projectile slowing and per-hit ramps are not modeled"]
+    notes = ["execute thresholds and projectile slowing are not modeled"]
     if addition or res:
         notes.append(
             f"剜魂具辞's +{addition:g} flat arts addition and {res:g} RES shred "
             "(atk_addition) have no target-debuff field"
         )
-    return _notes_kit(operator, notes=tuple(notes))
+    skills: dict[str, SkillKit] = {}
+    s2 = _skill(operator, "skchr_logos_2")
+    if s2 is not None:
+        base = _number(s2.bb.get("attack@atk_scale_base"), 1.0)
+        delta = _number(s2.bb.get("attack@atk_scale_delta"))
+        max_n = max(0, int(_number(s2.bb.get("attack@max_stack_cnt"))))
+        cooldown = _number(s2.bb.get("attack@cooldown"))
+        if base > 0:
+            # 提喻 hits the locked target every attack@cooldown s at
+            # attack@atk_scale_base + attack@atk_scale_delta × n (n = hits so
+            # far, capped).  The engine has no per-target hit counter, so the
+            # ramp is averaged over the skill's hit count and the cadence is
+            # forced through bat_pct.  Target switches reset the real ramp;
+            # the averaged value therefore overstates multi-target fights.
+            hits = max(1, int(s2.duration / cooldown + 1e-9)) if cooldown > 0 else 1
+            total = sum(base + delta * min(n, max_n) for n in range(hits))
+            mean_scale = total / hits
+            args: dict[str, float] = {"atk_scale": mean_scale}
+            if cooldown > 0 and operator.attack_interval > 0:
+                args["bat_pct"] = cooldown / operator.attack_interval - 1.0
+            skills["skchr_logos_2"] = SkillKit(**args)
+            notes.append(
+                f"S2's attack@atk_scale_base {base:g} + attack@atk_scale_delta "
+                f"{delta:g} × n (n≤{max_n}) is averaged to {mean_scale:g} per "
+                f"hit over {hits} hits and the {cooldown:g}s attack@cooldown "
+                "cadence through bat_pct; per-target lock resets are not modeled"
+            )
+    return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
 
 def _tier6_mantra(operator: SimOperator) -> Kit:
@@ -2546,31 +2644,95 @@ def _tier6_dusk(operator: SimOperator) -> Kit:
     )
 
 
+def _lemuen_aim_scale(bb: dict[str, float]) -> float:
+    """Final scale of 归乡邀约's ramp: main + ex × steps, capped by fin.
+
+    The ramp runs ``attack@interval`` steps for up to ``attack@aim_duration``
+    seconds (``attack@trig_cnt`` caps the steps) and fires the aimed shot at the
+    reached scale.  The kit applies the full-charge value to every ammo shot.
+    """
+
+    main = _number(bb.get("attack@main_atk_scale"), 1.0)
+    extra = _number(bb.get("attack@ex_atk_scale"))
+    final = _number(bb.get("attack@fin_atk_scale"), main)
+    if final <= 0:
+        final = main
+    interval = max(0.05, _number(bb.get("attack@interval"), 0.25))
+    duration = _number(bb.get("attack@aim_duration"), 2.5)
+    max_steps = max(0, int(_number(bb.get("attack@trig_cnt"), 10)))
+    steps = min(max_steps, int(duration / interval + 1e-9))
+    return min(final, main + extra * steps)
+
+
 def _tier6_lemuen(operator: SimOperator) -> Kit:
-    """蕾缪安: 逃犯引渡手续 adds ammo to every ammo skill after its 20 s timer."""
+    """蕾缪安: ammo bonus, S2's full-charge aim and S3's lock cadence."""
 
     talent = _talent_bb(operator)
     add_count = int(max(0.0, _number(talent.get("add_count"))))
     skills: dict[str, SkillKit] = {}
-    if add_count > 0:
-        for skill_id in ("skchr_lemuen_1", "skchr_lemuen_2", "skchr_lemuen_3"):
-            skill = _skill(operator, skill_id)
-            if skill is None:
-                continue
-            base_ammo = int(max(0.0, _number(skill.bb.get("attack@trigger_time"))))
-            if base_ammo > 0:
-                # SkillKit.ammo replaces the parsed magazine.  The 20 s timer
-                # is not modeled, so the bonus is granted on every cast.
-                skills[skill_id] = SkillKit(ammo=base_ammo + add_count)
-    return _notes_kit(
-        operator,
-        skills=skills,
-        notes=(
-            "wanted timers and delayed shells are not modeled; the 20 s delay of "
-            "逃犯引渡手续 is not modeled, so add_count applies to every cast; "
-            "the laterano-bond ex_add_count for allied ammo skills is not modeled",
-        ),
-    )
+    notes = [
+        "wanted timers and delayed shells are not modeled; the 20 s delay of "
+        "逃犯引渡手续 is not modeled, so add_count applies to every cast; "
+        "the laterano-bond ex_add_count for allied ammo skills is not modeled"
+    ]
+    for skill_id in ("skchr_lemuen_1", "skchr_lemuen_2", "skchr_lemuen_3"):
+        skill = _skill(operator, skill_id)
+        if skill is None:
+            continue
+        bb = skill.bb
+        base_ammo = int(max(0.0, _number(bb.get("attack@trigger_time"))))
+        ammo = base_ammo + add_count if base_ammo > 0 and add_count > 0 else base_ammo
+        args: dict[str, object] = {}
+        if ammo > 0:
+            # SkillKit.ammo replaces the parsed magazine.
+            args["ammo"] = ammo
+        if skill_id == "skchr_lemuen_2":
+            scale = _lemuen_aim_scale(bb)
+            if scale > 0:
+                args["atk_scale"] = scale
+            notes.append(
+                f"S2's attack@aim_duration {_number(bb.get('attack@aim_duration'), 2.5):g}s "
+                f"and attack@interval {_number(bb.get('attack@interval'), 0.25):g}s ramp "
+                f"is applied at its full-charge scale {scale:g} to every ammo "
+                "shot; the aim lock, the 0.25 s steps and the early-fire "
+                "threshold are not modeled"
+            )
+        elif skill_id == "skchr_lemuen_3":
+            interval = max(0.05, _number(bb.get("attack@aim_interval"), 0.5))
+            shell_scale = _number(bb.get("attack@proj_atk_scale_1"), 1.0)
+            radius = _number(
+                bb.get("attack@dist_2"),
+                _number(bb.get("attack@projectile_range"), 1.5),
+            )
+            if interval > 0 and shell_scale > 0 and ammo > 0:
+                # S3 locks one target every attack@aim_interval s (one bullet
+                # each) and fires the shells after the skill ends.  The engine
+                # has no post-skill shells, so the locks become zero-damage
+                # attacks at the same cadence and a zone pulses once per lock.
+                args.update(
+                    atk_scale=0.0,
+                    bat_pct=(
+                        interval / operator.attack_interval - 1.0
+                        if operator.attack_interval > 0
+                        else 0.0
+                    ),
+                    zone_scale=shell_scale,
+                    zone_radius=radius,
+                    zone_interval=interval,
+                    zone_duration=interval * ammo,
+                    zone_damage_type="phys",
+                )
+                notes.append(
+                    f"S3's attack@aim_interval {interval:g}s × {ammo} locks is "
+                    f"modeled as {ammo} zero-damage lock attacks plus a "
+                    f"{interval * ammo:g}s zone pulsing proj_atk_scale_1 "
+                    f"{shell_scale:g} within dist_2 {radius:g}; mark tracking, "
+                    "the post-skill shells and the outer proj_atk_scale_2 are "
+                    "not modeled"
+                )
+        if args:
+            skills[skill_id] = SkillKit(**args)
+    return _notes_kit(operator, skills=skills, notes=tuple(notes))
 
 
 def _tier6_mlyss(operator: SimOperator) -> Kit:
