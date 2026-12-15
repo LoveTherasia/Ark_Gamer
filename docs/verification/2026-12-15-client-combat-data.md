@@ -12,6 +12,10 @@ Stronghold-Protocol 默认是**客户端模拟战斗、服务器验收**；不�
 服务器会校验客户端结果，遇到不可信结果、内容集不一致、超时或断线时会接管并重算。
 因此观战方与玩家本机看到的结果不一致时，**不能直接推断本地结果可以改**，也不能直接推断服务器只是被动接收。
 
+**补充更正：正常路径下，就是权威客户端的结果直接决定漏怪/生命损失和结算。**
+服务器不是每局都独立重算一份来裁决；只有结果不可信、内容集不一致、超时或断线时才会接管重算。
+所以如果要拿“当前这局到底漏了多少”，优先看权威客户端的 `b.progress` / `b.result`，以及服务器的 `m.public` / `m.result` 和赛后回放。
+
 最可能的差异来源是：本机结果被服务器拒绝并重新模拟，或者内容集/版本不一致、超时接管、观战副本滞后。
 只有时间差时属于正常现象；如果最终数值不同，需要抓 `b.start`、`b.result`、`m.public` / `m.result` 和服务器日志定位。
 
@@ -86,6 +90,14 @@ Stronghold-Protocol 默认是**客户端模拟战斗、服务器验收**；不�
 
 特别注意：`stronghold_observe` 的 `battle.lastResult` 是 runner 的状态摘要，不是服务器最终结算本身。
 需要严格对账时，应同时抓原始 WebSocket 帧或服务器日志，而不是只看这个摘要。
+
+### 其他可行获取方式
+
+1. **在权威客户端侧直接抓协议帧**：浏览器开发者工具/代理/自建 WS 客户端记录 `b.start`、`b.progress`、`b.result`、`m.public`、`m.result`。这是拿到“本机到底上报了什么”的最直接方式。
+2. **在服务器侧看结果与日志**：如果是自己开的房间，直接看 `m.public`、`m.result`、赛后回放，以及 `rejected client result` / `server takeover` 日志。它能告诉你最后采用了哪份结果，以及为什么接管。
+3. **用 stronghold-mcp 观察**：`stronghold_observe` 能直接给出当前局面和 `battle.lastResult` / `battle.report`，适合做代理读取；但它只是摘要，不能替代原始帧。
+4. **用静态数据校验当前版本**：`data/versions/<slug>/*.json`、`/cs/<cs>/index.json`、`/cs/<cs>/bounds/official.json`、PRTS 的 `skill_table` / `activity_table` / `enemy_database`，用来确认当前版本的数据集。
+5. **不要把观战副本当原始数据**：`g.watch` 的 display-only replica 只能用于看过程，不能证明权威客户端上报了什么。要拿权威结果，必须看权威客户端上报或服务器最终结果/回放。
 
 ## 5. 中间可以做什么
 
