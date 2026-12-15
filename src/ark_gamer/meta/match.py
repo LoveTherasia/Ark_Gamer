@@ -1512,9 +1512,10 @@ class MatchSimulator:
     def _apply_band_grants(self, player: MatchPlayer, grants: list[BandGrant]) -> None:
         for grant in grants:
             if grant.kind == "item":
-                item_id = self._roll_band_item(player.shop.level)
-                if item_id:
-                    self.add_item(player.player_id, item_id)
+                for _ in range(min(10, max(0, grant.count))):
+                    item_id = grant.item_id or self._roll_band_item(player.shop.level)
+                    if item_id:
+                        self.add_item(player.player_id, item_id)
                 continue
             for _ in range(min(10, max(0, grant.count))):
                 if grant.kind == "chess":

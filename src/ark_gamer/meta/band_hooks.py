@@ -76,6 +76,7 @@ class BandGrant:
 
     kind: Literal["chess", "bond", "chess_pool", "item"]
     chess_id: str = ""
+    item_id: str = ""
     bond: str = ""
     pool: str = ""
     count: int = 1
@@ -223,7 +224,7 @@ class BandHooks:
             return None
         count = max(1, _int(bb.get("count"), 1))
         if str(bb.get("type") or "") == "equip":
-            return BandGrant(kind="item", count=count)
+            return BandGrant(kind="item", item_id=reward_id, count=count)
         return BandGrant(kind="chess", chess_id=reward_id, count=count)
 
     def prep_start_grants(self, round_number: int) -> list[BandGrant]:

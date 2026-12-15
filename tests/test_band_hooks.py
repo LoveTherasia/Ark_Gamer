@@ -314,6 +314,28 @@ def test_match_prep_equip_grant_adds_item_not_chess() -> None:
 
 
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
+def test_match_round_equip_grant_keeps_fixed_item_and_count() -> None:
+    data = _data(
+        [
+            (
+                "preparation_start_gain_chess_from_round",
+                {"round": 1, "count": 2},
+                {"type": "equip", "chess": "item_fixed"},
+            )
+        ]
+    )
+    data = replace(data, items={"item_fixed": {"tier": 1, "price": 1}})
+    match = MatchSimulator(data, seed=22, players=[MatchPlayer("p1")])  # type: ignore[arg-type]
+    player = match.player("p1")
+    player.band_id = "band_test"
+    match.round = 1
+    match.phase = MatchPhase.PREP
+    match.enter_prep()
+    inventory = match._inventory(player)
+    assert [piece.piece_id for piece in inventory.all_items()] == ["item_fixed", "item_fixed"]
+
+
+@pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")
 def test_wp09_kit_buff_families_stay_unsupported() -> None:
     hooks = _hooks(
         [
