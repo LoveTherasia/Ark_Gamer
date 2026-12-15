@@ -73,6 +73,19 @@ def capped_layers(layers: int, cap: int | None) -> int:
     return min(count, cap)
 
 
+def _item_blackboard(raw: dict[str, Any]) -> dict[str, Any]:
+    """Merge numeric item parameters in the same order as the battle data."""
+
+    merged: dict[str, Any] = {}
+    params = raw.get("params")
+    if isinstance(params, dict):
+        merged.update(params)
+    for buff in raw.get("buffs") or []:
+        if isinstance(buff, dict) and isinstance(buff.get("bb"), dict):
+            merged.update(buff["bb"])
+    return merged
+
+
 class EquipmentSystem:
     def __init__(self, data: StrongholdData) -> None:
         self.data = data
@@ -434,6 +447,66 @@ class EquipmentSystem:
         """Clamp ``layers`` of ``key`` to the cap item ``item_id`` declares."""
 
         return capped_layers(layers, self.layer_caps(item_id).get(key))
+
+    def runtime_buffs(
+        self,
+        item_id: str,
+        *,
+        active_bonds: int = 0,
+        elapsed_seconds: float = 0.0,
+        took_damage: bool = False,
+    ) -> dict[str, float]:
+        """Return the battle values currently supplied by a stacking item.
+
+        The meta simulator does not run the frame-level battle loop, but it
+        does own the item state which is handed to that loop.  Keeping the
+        state calculation here prevents the two official layer rules from
+        being reduced to coverage metadata:
+
+        * the turbine glove gains one layer per second after deployment and
+          loses all layers when its carrier takes damage;
+        * the mercenary tag counts active bonds, with at most ``max_layer``.
+
+        Non-stacking numeric item fields are returned unchanged.  Layer
+        control fields are deliberately omitted from the result.
+        """
+
+        raw = self.data.items.get(item_id) or {}
+        bb = _item_blackboard(raw)
+        result: dict[str, float] = {
+            key: float(value)
+            for key, value in bb.items()
+            if key not in LAYER_CAP_KEYS
+            and key not in {"key"}
+            and isinstance(value, (int, float))
+            and not isinstance(value, bool)
+        }
+        if "atk_speed_layer_max" in self.layer_caps(item_id):
+            layers = 0 if took_damage else max(0, int(elapsed_seconds))
+            layers = self.stack_layers(item_id, "atk_speed_layer_max", layers)
+            attack_speed = float(bb.get("attack_speed") or 0.0)
+            result["attack_speed"] = attack_speed * layers
+        elif "max_layer" in self.layer_caps(item_id):
+            layers = self.stack_layers(item_id, "max_layer", active_bonds)
+            for key in ("atk", "hp"):
+                if key in bb and isinstance(bb[key], (int, float)):
+                    result[key] = float(bb[key]) * layers
+        return result
+
+    def garrison_refresh_layers(self, garrison_id: str, refreshes: int) -> int:
+        """Calculate capped bond layers granted by a garrison this round."""
+
+        raw = self.data.garrisons.get(garrison_id) or {}
+        bb = raw.get("bb")
+        if not isinstance(bb, dict):
+            return 0
+        multiplier = bb.get("multiplier")
+        if not isinstance(multiplier, (int, float)) or isinstance(multiplier, bool):
+            return 0
+        return capped_layers(
+            max(0, int(refreshes)) * int(multiplier),
+            layer_caps(raw).get("max_layer"),
+        )
 
     def prep_end_layers(self, player: Any, inventory: Inventory) -> list[tuple[str, int]]:
         """Equipped ``prep_end_act_bond`` items add layers to the carrier's active bonds."""

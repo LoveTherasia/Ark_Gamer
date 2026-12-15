@@ -478,3 +478,40 @@ def test_layer_cap_items_equip_as_passive_equipment() -> None:
     piece = match._inventory(player).find(operator)
     assert piece is not None and "chess_item_2_10_e_a" in piece.items
     assert match.items.layer_caps("chess_item_2_10_e_a") == {"atk_speed_layer_max": 20}
+
+
+@pytest.mark.skipif(not ACT3_DATA_V3_1_1.exists(), reason="Stronghold data is not installed")
+def test_stacking_items_produce_runtime_buffs_and_reset_on_damage() -> None:
+    data = load_stronghold_data(ACT3_DATA_V3_1_1)
+    equipment = EquipmentSystem(data)
+
+    # One layer per second, then the official 20-layer cap.
+    assert equipment.runtime_buffs("chess_item_2_10_e_a", elapsed_seconds=3.9)["attack_speed"] == 6
+    assert equipment.runtime_buffs("chess_item_2_10_e_a", elapsed_seconds=60)["attack_speed"] == 40
+    assert equipment.runtime_buffs("chess_item_2_10_e_b", elapsed_seconds=60)["attack_speed"] == 60
+    assert (
+        equipment.runtime_buffs("chess_item_2_10_e_a", elapsed_seconds=10, took_damage=True)[
+            "attack_speed"
+        ]
+        == 0
+    )
+
+    # The tag scales from active bonds, not from an unbounded raw count.
+    buffs = equipment.runtime_buffs("chess_item_5_08_e_a", active_bonds=12)
+    assert buffs["atk"] == pytest.approx(0.48)
+    assert buffs["hp"] == pytest.approx(0.48)
+    golden = equipment.runtime_buffs("chess_item_5_08_e_b", active_bonds=12)
+    assert golden["atk"] == pytest.approx(0.96)
+    assert golden["hp"] == pytest.approx(0.96)
+
+
+@pytest.mark.skipif(not ACT3_DATA_V3_1_1.exists(), reason="Stronghold data is not installed")
+def test_garrison_refresh_layers_apply_multiplier_and_cap() -> None:
+    data = load_stronghold_data(ACT3_DATA_V3_1_1)
+    equipment = EquipmentSystem(data)
+
+    assert equipment.garrison_refresh_layers("garrison_91_a", 5) == 8
+    assert equipment.garrison_refresh_layers("garrison_91_b", 5) == 16
+    assert equipment.garrison_refresh_layers("garrison_236_a", 5) == 4
+    assert equipment.garrison_refresh_layers("garrison_236_b", 5) == 8
+    assert equipment.garrison_refresh_layers("missing", 5) == 0
