@@ -233,6 +233,13 @@ def test_kjerag_storm_projection_matches_official_data() -> None:
     assert storm.first_gust == pytest.approx(25.0)
     assert storm.duration(0) == pytest.approx(20.0)
     assert storm.duration(50) == pytest.approx(25.0)
+    assert storm.gust_times(75) == pytest.approx((25.0, 50.0, 75.0))
+    cold, freeze = storm.apply_gust(25, 100)
+    assert cold == pytest.approx(55.0)
+    assert freeze == pytest.approx(-1.0)
+    cold, freeze = storm.apply_gust(50, 100, cold_until=cold, freeze_until=freeze)
+    assert cold == pytest.approx(80.0)
+    assert freeze == pytest.approx(80.0)
 
     # ``bondeffect_kjerag`` repeats the same three fields; a swapped effect id
     # must project the identical wind.
@@ -268,6 +275,26 @@ def test_ex_bond_char_cnt_is_a_separate_upper_tier() -> None:
     current = BondHooks(data, "yanShip")  # type: ignore[arg-type]
     assert current.ex_bond_count() == 0
     assert not current.ex_bond_reached(9)
+
+
+@pytest.mark.skipif(not ACT3_1_1_DATA.exists(), reason="Stronghold data is not installed")
+def test_bond_state_ex_tier_is_runtime_visible() -> None:
+    data = _real_data_v3_1_1()
+    assert BondHooks(data, "yanShip").ex_bond_count() == 0
+    # The upper-tier flag is exposed by BondSystem state without changing the
+    # ordinary [3, 6] tier numbering.
+    from ark_gamer.meta.bonds import BondSystem
+
+    bonds = dict(data.bonds)
+    bonds["yanShip"] = {**bonds["yanShip"], "effectId": "bondeffect_yan"}
+    raw = replace(data, bonds=bonds)
+    match = _match()
+    system = BondSystem(raw, mode_id="NORMAL")  # type: ignore[arg-type]
+    state = system.compute(match._inventory(match.player("p1")), count_bonus={"yanShip": 9})[
+        "yanShip"
+    ]
+    assert state.tier == 2
+    assert state.extra_active
 
 
 @pytest.mark.skipif(not ACT3_DATA.exists(), reason="Stronghold data is not installed")

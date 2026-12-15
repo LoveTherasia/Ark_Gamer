@@ -25,6 +25,7 @@ class BondState:
     layers: int = 0
     off: bool = False
     harmony: int = 0
+    extra_active: bool = False
 
 
 def _thresholds(raw: dict[str, Any]) -> list[int]:
@@ -45,6 +46,34 @@ def _tier(raw: dict[str, Any], count: int) -> int:
             return 1
         return 0
     return sum(1 for threshold in thresholds if count >= threshold)
+
+
+def _extra_count(data: StrongholdData, bond_id: str) -> int:
+    """Return the optional upper-tier member threshold for one bond."""
+
+    raw = data.bonds.get(bond_id) or {}
+    candidates: list[dict[str, Any]] = [raw]
+    effect_id = raw.get("effectId")
+    effect = data.effects.get(str(effect_id)) if effect_id else None
+    if isinstance(effect, dict):
+        candidates.append(effect)
+    for record in candidates:
+        for buff in record.get("buffs") or []:
+            if not isinstance(buff, dict):
+                continue
+            for values in (buff.get("bb"), buff.get("bbStr")):
+                if isinstance(values, dict) and "ex_bond_char_cnt" in values:
+                    try:
+                        return max(0, int(values["ex_bond_char_cnt"]))
+                    except (TypeError, ValueError):
+                        continue
+        params = record.get("params")
+        if isinstance(params, dict) and "ex_bond_char_cnt" in params:
+            try:
+                return max(0, int(params["ex_bond_char_cnt"]))
+            except (TypeError, ValueError):
+                continue
+    return 0
 
 
 def _piece_bonds(data: StrongholdData, piece: Piece) -> list[str]:
@@ -197,6 +226,10 @@ class BondSystem:
                 active=tier >= 1,
                 tier=tier,
                 layers=int(layers.get(bond_id, 0)),
+                extra_active=(
+                    _extra_count(self.data, bond_id) > 0
+                    and count >= _extra_count(self.data, bond_id)
+                ),
             )
         # 调和: +1 to core bonds with a real board member while 调和 itself is active.
         harmony = result.get("maniShip")

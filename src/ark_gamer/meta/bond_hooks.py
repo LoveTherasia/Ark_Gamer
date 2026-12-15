@@ -114,6 +114,39 @@ class KjeragStorm:
 
         return max(0.0, self.base_time + self.time_per_stack * max(0, int(layers)))
 
+    def gust_times(self, until: float) -> tuple[float, ...]:
+        """Return the deterministic gust instants through ``until`` seconds."""
+
+        if not self.enabled or until < self.first_gust:
+            return ()
+        count = int((float(until) - self.first_gust) // self.interval) + 1
+        return tuple(self.first_gust + index * self.interval for index in range(count))
+
+    def apply_gust(
+        self,
+        time_s: float,
+        layers: int,
+        *,
+        cold_until: float = -1.0,
+        freeze_until: float = -1.0,
+    ) -> tuple[float, float]:
+        """Apply one wind gust to an enemy's cold/freeze timers.
+
+        A second gust while cold is active creates freeze, matching the
+        reference status pairing.  The returned timers are absolute seconds.
+        """
+
+        if not self.enabled:
+            return cold_until, freeze_until
+        duration = self.duration(layers)
+        if duration <= 0:
+            return cold_until, freeze_until
+        new_cold_until = max(float(cold_until), float(time_s) + duration)
+        new_freeze_until = float(freeze_until)
+        if float(cold_until) > float(time_s):
+            new_freeze_until = max(new_freeze_until, float(time_s) + duration)
+        return new_cold_until, new_freeze_until
+
 
 class BondHooks:
     """Prep-side hooks of one bond, parsed from ``data/bonds.json``."""
