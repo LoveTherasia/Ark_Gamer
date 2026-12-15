@@ -181,6 +181,55 @@ def test_real_wp13_b08_b09_b10_runtime_values() -> None:
     not _has_stronghold_data(ACT3_1_1_DATA),
     reason="Stronghold V3_1_1 data is not installed",
 )
+def test_real_wp13_b11_b12_b13_runtime_values() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+
+    headb = build_kit(make_operator(data, "chess_char_5_02_a", GridPosition(row=9, col=5)))
+    assert headb is not None
+    assert any("attack@sluggish" in note for note in headb.notes)
+
+    taraxa = build_kit(make_operator(data, "chess_char_3_06_a", GridPosition(row=9, col=5)))
+    assert taraxa is not None
+    assert taraxa.skills["skchr_taraxa_2"].max_targets == 2
+
+    vvana = build_kit(make_operator(data, "chess_char_5_11_a", GridPosition(row=9, col=5)))
+    assert vvana is not None
+
+    tocka = build_kit(make_operator(data, "chess_char_5_25_a", GridPosition(row=9, col=5)))
+    assert tocka is not None
+    assert tocka.skills["skchr_tocka_3"].duration == pytest.approx(15)
+    assert tocka.skills["skchr_tocka_3"].max_targets == 4
+
+    nymph_operator = make_operator(data, "chess_char_6_10_a", GridPosition(row=9, col=5))
+    nymph_operator = nymph_operator.model_copy(
+        update={
+            "skills": [
+                skill_from_record(skill) for skill in data.chess["chess_char_6_10_a"]["skills"]
+            ]
+        }
+    )
+    nymph = build_kit(nymph_operator)
+    assert nymph is not None
+    assert nymph.skills["skchr_nymph_3"].atk_scale == pytest.approx(1)
+
+    blkkgt_operator = make_operator(data, "chess_char_6_14_a", GridPosition(row=9, col=5))
+    blkkgt_operator = blkkgt_operator.model_copy(
+        update={
+            "skills": [
+                skill_from_record(skill) for skill in data.chess["chess_char_6_14_a"]["skills"]
+            ]
+        }
+    )
+    blkkgt = build_kit(blkkgt_operator)
+    assert blkkgt is not None
+    assert blkkgt.skills["skchr_blkkgt_2"].hits == 2
+    assert any("blocked].trig_cnt 3" in note for note in blkkgt.notes)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
 def test_real_wp13_b09_closur_and_lmlee_hooks() -> None:
     data = load_stronghold_data(ACT3_1_1_DATA)
     closur = build_kit(make_operator(data, "chess_char_5_21_a", GridPosition(row=9, col=5)))
