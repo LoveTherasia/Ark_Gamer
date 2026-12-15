@@ -35,6 +35,7 @@ from ark_gamer.simulator.effects import (
     enemy_passive_effect,
     enemy_shield_effects,
     enemy_skills,
+    enemy_summon_rules,
     enemy_talent_effects,
     enemy_trait_effect,
 )
@@ -2926,3 +2927,42 @@ def test_conditional_enemy_batch_reports_its_coverage_status() -> None:
         "traitAbility.taunt_level",
     ):
         assert rows[key] in {"partial", "unsupported"}, key
+
+
+def test_numbered_summon_rules_preserve_runtime_parameters() -> None:
+    record = {
+        "talents": {
+            "bb": {
+                "0.hp_ratio": 0.4,
+                "0.offset_bound": 0.9,
+                "0.prob1": 0.2,
+                "0.prob2": 0.5,
+                "0.cnt": 2,
+                "1.acduml_t_1[high_hp].interval": 10,
+                "1.acduml_t_1[low_hp].interval": 5,
+                "1.hp_ratio": 0.5,
+            },
+            "bbStr": {
+                "0.enemy_1": "enemy_a",
+                "0.enemy_2": "enemy_b",
+                "0.enemy_3": "enemy_c",
+                "1.enemy_key": "enemy_summon",
+            },
+        },
+        "skills": [
+            {
+                "prefabKey": "0",
+                "bb": {"offset_bound": 0.3},
+                "bbStr": {"enemy_key": "enemy_child"},
+            }
+        ],
+    }
+    rules = enemy_summon_rules(record)
+    assert rules is not None
+    assert rules.split is not None
+    assert rules.split.hp_ratio == pytest.approx(0.4)
+    assert rules.split.skill_offset_bound == pytest.approx(0.3)
+    assert rules.death_choice is not None
+    assert rules.death_choice.count == 2
+    assert rules.periodic is not None
+    assert rules.periodic.low_hp_interval == pytest.approx(5)
