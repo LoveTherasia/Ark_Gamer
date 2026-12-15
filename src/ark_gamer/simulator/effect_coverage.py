@@ -1137,6 +1137,7 @@ def _enemy_runtime_override(
     """
 
     from .effects import (
+        _enemy_attack_config,
         _enemy_summon_config,
         _prefixed_cd_field,
         enemy_aura_effect,
@@ -1160,6 +1161,27 @@ def _enemy_runtime_override(
         if _enemy_summon_config(raw_bb).get(
             "taken_debuff_duration" if key.endswith("duration") else "taken_attack_speed_debuff"
         ):
+            return "supported"
+        return None
+
+    if key.startswith("Attack.attack@") or key == "Summon.attack@hit_times":
+        raw_talents = enemy.get("talents") or {}
+        raw_bb = raw_talents.get("bb") if isinstance(raw_talents, dict) else {}
+        config = _enemy_attack_config(raw_bb)
+        expected = {
+            "Attack.attack@times": "normal_attack_volley_times",
+            "Attack.attack@hit_interval": "normal_attack_volley_interval",
+            "Attack.attack@chain.max_target": "normal_attack_chain_targets",
+            "Attack.attack@chain.atk_scale": "normal_attack_chain_scale",
+            "Attack.attack@freeze": "normal_attack_cold",
+            "Attack.attack@projectile_range": "normal_attack_chain_radius",
+            "Attack.attack@projectile_delay_time": "normal_attack_shell_delay",
+            "Attack.attack@projectile_radius": "normal_attack_shell_radius",
+            "Attack.attack@offset_bound": "normal_attack_shell_offset_bound",
+            "Summon.attack@hit_times": "normal_attack_chain_jumps",
+        }
+        field = expected.get(key)
+        if field is not None and field in config:
             return "supported"
         return None
 

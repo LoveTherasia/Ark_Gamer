@@ -1205,6 +1205,7 @@ def _enemy_attack_config(raw_bb: dict[str, float]) -> dict[str, float]:
     projectile_range = _ci_value(raw_bb, "Attack.attack@projectile_range")
     shell_delay = _ci_value(raw_bb, "Attack.attack@projectile_delay_time")
     shell_radius = _ci_value(raw_bb, "Attack.attack@projectile_radius")
+    offset_bound = _ci_value(raw_bb, "Attack.attack@offset_bound")
 
     if times is not None and times > 1:
         config["normal_attack_volley_times"] = int(times)
@@ -1234,6 +1235,8 @@ def _enemy_attack_config(raw_bb: dict[str, float]) -> dict[str, float]:
     if shell_delay is not None and shell_delay >= 0 and shell_radius is not None:
         config["normal_attack_shell_delay"] = shell_delay
         config["normal_attack_shell_radius"] = max(0.0, shell_radius)
+        if offset_bound is not None:
+            config["normal_attack_shell_offset_bound"] = max(0.0, offset_bound)
     return config
 
 

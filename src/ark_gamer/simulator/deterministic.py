@@ -589,6 +589,7 @@ class _EnemyState:
     normal_volley_radius: float = 0.0
     normal_shell_delay: float = -1.0
     normal_shell_radius: float = 0.0
+    normal_shell_offset_bound: float = 0.0
     normal_chain_targets: int = 0
     normal_chain_jumps: int = 0
     normal_chain_scale: float = 1.0
@@ -2064,6 +2065,7 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
     normal_volley_radius = 0.0
     normal_shell_delay = -1.0
     normal_shell_radius = 0.0
+    normal_shell_offset_bound = 0.0
     normal_chain_targets = 0
     normal_chain_jumps = 0
     normal_chain_scale = 1.0
@@ -2134,6 +2136,8 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
                 normal_shell_delay = max(0.0, value)
             elif key == "normal_attack_shell_radius":
                 normal_shell_radius = max(0.0, value)
+            elif key == "normal_attack_shell_offset_bound":
+                normal_shell_offset_bound = max(0.0, value)
             elif key == "normal_attack_chain_targets":
                 normal_chain_targets = max(0, int(value))
             elif key == "normal_attack_chain_jumps":
@@ -2233,6 +2237,7 @@ def _make_enemy_state(spec: SimEnemy, spawn_at: float) -> _EnemyState:
         normal_volley_radius=normal_volley_radius,
         normal_shell_delay=normal_shell_delay,
         normal_shell_radius=normal_shell_radius,
+        normal_shell_offset_bound=normal_shell_offset_bound,
         normal_chain_targets=normal_chain_targets,
         normal_chain_jumps=normal_chain_jumps,
         normal_chain_scale=normal_chain_scale,
@@ -8396,12 +8401,17 @@ class DeterministicBattleSimulator:
                 # 萨卡兹子裔轰击者: the shell lands on the target's tile and
                 # explodes after ``projectile_delay_time`` seconds for 100% ATK
                 # physical damage in ``projectile_radius``.
+                row = float(target.spec.position.row)
+                col = float(target.spec.position.col)
+                bound = enemy.normal_shell_offset_bound
+                if bound > 0:
+                    row += bound
                 schedule_enemy_stone(
                     enemy,
                     target,
                     at=time_s + frame_seconds(enemy.normal_shell_delay),
-                    row=float(target.spec.position.row),
-                    col=float(target.spec.position.col),
+                    row=row,
+                    col=col,
                     radius=enemy.normal_shell_radius,
                     damage_type="phys",
                 )

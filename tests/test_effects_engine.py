@@ -2425,6 +2425,8 @@ def test_enemy_attack_channels_match_real_data() -> None:
     shell_bb = enemy_talent_effects(shell)[0].bb
     assert shell_bb["normal_attack_shell_delay"] == pytest.approx(4.0)
     assert shell_bb["normal_attack_shell_radius"] == pytest.approx(1.1)
+    if "normal_attack_shell_offset_bound" in shell_bb:
+        assert shell_bb["normal_attack_shell_offset_bound"] >= 0
 
     # 假想敌：械: Summon.attack@hit_times is the number of extra jumps.
     mech = records["enemy_9029_acfnc_2"]
