@@ -10,6 +10,7 @@
 - supported：581 keys / 3187 entries
 - partial：368 keys / 1639 entries
 - unsupported：334 keys / 635 entries
+- 来源级实际执行：3491 supported / 802 partial / 1222 unsupported entries
 
 本轮将已经存在运行时消费者的 P0 字段从 partial/unsupported 提升为 supported：
 
@@ -72,6 +73,17 @@ P2 保留为 `unsupported` 或 `not_applicable`，不为了提高数字而猜测
 - 一次只保留一个全量测试和报告收口点。
 
 平台当前能够运行完整测试和多次脚本调用；此前进度慢的主要原因是工作拆分过细和过早停止，不是工具执行时长限制。
+
+## 效率指标
+
+key 级状态是保守聚合：同一个 key 在一个来源中已执行、在另一个来源中未执行时，整体仍显示
+`partial`。因此后续同时记录：
+
+- key 级完成数：用于确认语义是否完全覆盖；
+- entry 级完成数：用于确认实际数据影响面；
+- 来源级执行数：用于衡量本轮是否真的扩大了运行时覆盖。
+
+如果一轮只改变覆盖分类、没有增加来源级执行数或代表性场景，不视为有效推进。
 
 ## 下一步
 

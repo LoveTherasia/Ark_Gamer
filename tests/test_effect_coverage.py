@@ -70,6 +70,14 @@ def test_effect_coverage_classifies_known_and_unknown_keys(tmp_path: Path) -> No
     assert report["summary"]["supported_entries"] >= 3
     assert report["summary"]["partial_entries"] >= 1
     assert report["summary"]["unsupported_entries"] >= 1
+    assert report["summary"]["source_supported_entries"] >= 3
+    assert (
+        report["summary"]["source_supported_entries"]
+        + report["summary"]["source_partial_entries"]
+        + report["summary"]["source_unsupported_entries"]
+        + report["summary"]["source_not_applicable_entries"]
+        == report["summary"]["entries"]
+    )
 
 
 def test_at_root_is_not_applicable() -> None:

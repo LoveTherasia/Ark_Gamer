@@ -46,6 +46,12 @@ def main() -> int:
         f"partial={summary['partial_keys']}/{summary['partial_entries']} "
         f"unsupported={summary['unsupported_keys']}/{summary['unsupported_entries']}"
     )
+    print(
+        "source-entry "
+        f"supported={summary['source_supported_entries']} "
+        f"partial={summary['source_partial_entries']} "
+        f"unsupported={summary['source_unsupported_entries']}"
+    )
     print(f"wrote {args.domains}")
     print(f"wrote {args.baseline}")
     return 0

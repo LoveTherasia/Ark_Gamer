@@ -1097,6 +1097,28 @@ def _enemy_runtime_override(
 
     if skill is not None:
         skill_bb = skill.get("bb")
+        if isinstance(skill_bb, dict) and key in {
+            "damage",
+            "delay",
+            "duration",
+            "hp_ratio",
+            "prob",
+            "interval",
+        }:
+            # enemy_skills() copies these generic fields directly into
+            # SimEnemySkill and deterministic consumes them for damage,
+            # cast wind-up, and active-skill lifetime.  Keep the promotion
+            # source-specific: operator/item records use these names for
+            # unrelated mechanics.
+            prefab = str(skill.get("prefabKey") or "")
+            direct = key in {"damage", "delay", "duration"}
+            heal = key == "hp_ratio" and prefab != "FearCage"
+            control = key == "prob" and any(
+                name in skill_bb for name in ("stun", "freeze", "sleep", "fear", "sluggish")
+            )
+            zone = key == "interval" and prefab == "AcidRain"
+            if key in skill_bb and (direct or heal or control or zone):
+                return "supported"
         if key.endswith("[cd].cooldown") or key.endswith("[cd].duration"):
             field = "cooldown" if key.endswith("[cd].cooldown") else "duration"
             prefixed = _prefixed_cd_field(skill_bb if isinstance(skill_bb, dict) else {}, field)
@@ -1334,6 +1356,7 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
     counts: Counter[str] = Counter()
     origins: dict[str, set[str]] = defaultdict(set)
     statuses: dict[str, Counter[CoverageStatus]] = defaultdict(Counter)
+    source_entry_status: dict[str, Counter[CoverageStatus]] = defaultdict(Counter)
 
     def add(
         source: str,
@@ -1344,7 +1367,9 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
     ) -> None:
         counts[key] += 1
         origins[key].add(source)
-        statuses[key][status or classifier(key)] += 1
+        resolved = status or classifier(key)
+        statuses[key][resolved] += 1
+        source_entry_status[source][resolved] += 1
 
     for chess in data.chess.values():
         if not isinstance(chess, dict):
@@ -1624,6 +1649,22 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
             "partial_entries": entry_count["partial"],
             "unsupported_entries": entry_count["unsupported"],
             "not_applicable_entries": entry_count["not_applicable"],
+            # Key-level aggregation intentionally remains conservative: a key
+            # is partial when one source is supported and another is not.  This
+            # source-level view measures real implementation throughput without
+            # hiding those mixed semantics.
+            "source_supported_entries": sum(
+                values["supported"] for values in source_entry_status.values()
+            ),
+            "source_partial_entries": sum(
+                values["partial"] for values in source_entry_status.values()
+            ),
+            "source_unsupported_entries": sum(
+                values["unsupported"] for values in source_entry_status.values()
+            ),
+            "source_not_applicable_entries": sum(
+                values["not_applicable"] for values in source_entry_status.values()
+            ),
         },
         "keys": [
             {
@@ -1647,6 +1688,9 @@ def coverage_markdown(report: dict[str, Any]) -> str:
         f"- supported：{summary['supported_keys']} 键 / {summary['supported_entries']} 条",
         f"- partial：{summary['partial_keys']} 键 / {summary['partial_entries']} 条",
         f"- unsupported：{summary['unsupported_keys']} 键 / {summary['unsupported_entries']} 条",
+        f"- 来源级实际执行：{summary['source_supported_entries']} 条 supported / "
+        f"{summary['source_partial_entries']} 条 partial / "
+        f"{summary['source_unsupported_entries']} 条 unsupported",
         f"- not_applicable：{summary['not_applicable_keys']} 键 / "
         f"{summary['not_applicable_entries']} 条",
         "",
