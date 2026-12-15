@@ -2890,6 +2890,21 @@ def test_conditional_enemy_batch_reports_its_coverage_status() -> None:
     # deterministic cross-lane target selector.
     if "batch_max_target" in rows:
         assert rows["batch_max_target"] == "supported"
+    if "Summon.cnt" in rows:
+        assert rows["Summon.cnt"] == "supported"
+    for key in (
+        "Attack.attack@times",
+        "Attack.attack@hit_interval",
+        "Attack.attack@chain.max_target",
+        "Attack.attack@chain.atk_scale",
+        "Attack.attack@freeze",
+        "Attack.attack@projectile_range",
+        "Attack.attack@projectile_delay_time",
+        "Attack.attack@projectile_radius",
+        "Summon.attack@hit_times",
+    ):
+        if key in rows:
+            assert rows[key] == "supported", key
     # 清算时刻 / 血债账款 / taunt are not modelled: never claim support.
     for key in (
         "Passive.atk",

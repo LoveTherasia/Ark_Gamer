@@ -1513,6 +1513,23 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                 "deathrattle.cnt",
                 "deathrattle.offset_bound",
                 "Attack.delay",
+                # ``_enemy_attack_config`` maps this normal-attack family to
+                # volley, chain, freeze, and delayed-projectile state consumed
+                # by the enemy state builder.  These are P0 because they
+                # directly change hit count, target count, timing, or damage.
+                "Attack.attack@times",
+                "Attack.attack@hit_interval",
+                "Attack.attack@chain.max_target",
+                "Attack.attack@chain.atk_scale",
+                "Attack.attack@freeze",
+                "Attack.attack@projectile_range",
+                "Attack.attack@projectile_delay_time",
+                "Attack.attack@projectile_radius",
+                "Summon.attack@hit_times",
+                # ``enemy_death_effects`` reads this count when the talent
+                # carries a Summon enemy_key and schedules the replacement
+                # tokens.  It affects lane population and leak results.
+                "Summon.cnt",
                 "DeadBoom.attack_speed",
                 "DeadBoom.attack_speed_add",
                 "DeadBoom.duration",

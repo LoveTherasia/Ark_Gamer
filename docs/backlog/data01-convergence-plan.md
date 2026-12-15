@@ -7,11 +7,20 @@
 当前版本为 `act3autochess@V3_1_1`：
 
 - 1307 keys / 5516 entries
-- supported：564 keys / 3164 entries
-- partial：379 keys / 1652 entries
-- unsupported：340 keys / 645 entries
+- supported：574 keys / 3178 entries
+- partial：371 keys / 1641 entries
+- unsupported：338 keys / 642 entries
 
-本轮将 `batch_max_target` 从 unsupported 提升为 supported。该字段已经由敌人技能解析器写入 `SimEnemySkill`，并由确定性引擎执行跨路线目标上限；此前只是覆盖分类遗漏。
+本轮将已经存在运行时消费者的 P0 字段从 partial/unsupported 提升为 supported：
+
+- `batch_max_target`：敌人技能解析器与确定性跨路线目标选择；
+- `Summon.cnt`：死亡召唤数量；
+- `Attack.attack@times` / `hit_interval`：普通攻击多段攻击；
+- `Attack.attack@chain.*` / `freeze`：普通攻击跳跃目标与控制；
+- `Attack.attack@projectile_*`：延迟投射物；
+- `Summon.attack@hit_times`：召唤物额外连锁命中。
+
+这些字段之前不是缺少模拟器实现，而是覆盖分类没有登记对应的运行时路径。
 
 ## 优先级
 
