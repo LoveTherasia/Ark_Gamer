@@ -934,6 +934,48 @@ def _operator_skill_ep_status(
     return "supported"
 
 
+def _operator_skill_runtime_status(skill: dict[str, Any], key: str) -> CoverageStatus | None:
+    """Prove generic operator-skill fields through the parsed SimSkill.
+
+    The aggregate key status must remain conservative because the same names
+    occur in talents, traits, items, and bespoke kits.  For a skill record,
+    however, the generic parser exposes enough state to prove consumption:
+    control ``prob``, self-heal/self-damage ``hp_ratio``, and shield/tremble
+    ``duration``.
+    """
+
+    if key not in {"prob", "hp_ratio", "attack@hp_ratio", "duration"}:
+        return None
+    from .effects import skill_from_record
+
+    bb = skill.get("bb")
+    if not isinstance(bb, dict):
+        return None
+    parsed = skill_from_record(skill)
+    if key == "prob":
+        controls = ("stun", "freeze", "sleep", "fear", "sluggish")
+        if any(name in bb or f"attack@{name}" in bb for name in controls):
+            return "supported"
+        return None
+    if key in {"hp_ratio", "attack@hp_ratio"}:
+        raw = bb.get(key)
+        if not isinstance(raw, (int, float)) or isinstance(raw, bool):
+            return None
+        value = float(raw)
+        if (parsed.self_heal_ratio > 0 or parsed.self_damage_ratio > 0) and 0 < value <= 1:
+            return "supported"
+        return None
+    raw_duration = bb.get("duration")
+    if not isinstance(raw_duration, (int, float)) or isinstance(raw_duration, bool):
+        return None
+    value = float(raw_duration)
+    if value > 0 and (
+        abs(parsed.shield_duration - value) <= 1e-9 or abs(parsed.tremble_duration - value) <= 1e-9
+    ):
+        return "supported"
+    return None
+
+
 def _enemy_skill_ep_status(
     enemy: dict[str, Any], skill: dict[str, Any], key: str
 ) -> CoverageStatus | None:
@@ -1383,7 +1425,8 @@ def effect_coverage(data_dir: str | Path | None = None) -> dict[str, Any]:
                     key,
                     value,
                     _classify_operator,
-                    _operator_skill_ep_status(skill, key, value),
+                    _operator_skill_runtime_status(skill, key)
+                    or _operator_skill_ep_status(skill, key, value),
                 )
         for talent in chess.get("talents") or []:
             for key, value in _numeric_entries(talent.get("bb")):

@@ -10,7 +10,7 @@
 - supported：581 keys / 3187 entries
 - partial：368 keys / 1639 entries
 - unsupported：334 keys / 635 entries
-- 来源级实际执行：3491 supported / 802 partial / 1222 unsupported entries
+- 来源级实际执行：3513 supported / 780 partial / 1222 unsupported entries
 
 本轮将已经存在运行时消费者的 P0 字段从 partial/unsupported 提升为 supported：
 
@@ -31,6 +31,11 @@
 - `Flame` 持续区域的 `hit_interval`。
 
 这些字段均按具体记录或技能 prefab 判断，未把同名字段全局强行标记为 supported。
+
+本轮又批量确认了干员技能记录中的通用 `prob`、`hp_ratio` /
+`attack@hp_ratio`、`duration`：只有在 `skill_from_record` 生成了对应的
+控制概率、自伤/自疗或护盾/战栗持续时间时才计为 supported。来源级执行条目因此增加
+22 条，key 聚合数不变是因为这些名称在其他来源仍然是 partial。
 
 ## 优先级
 
