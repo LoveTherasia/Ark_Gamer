@@ -944,7 +944,18 @@ def _operator_skill_runtime_status(skill: dict[str, Any], key: str) -> CoverageS
     ``duration``.
     """
 
-    if key not in {"prob", "hp_ratio", "attack@hp_ratio", "duration"}:
+    if key not in {
+        "prob",
+        "hp_ratio",
+        "attack@hp_ratio",
+        "duration",
+        "attack@range_radius",
+        "attack@aoe_atk_scale",
+        "attack@splash_atk_scale",
+        "attack@projectile_move_speed",
+        "attack@projectile_turn_speed",
+        "projectile_life_time",
+    }:
         return None
     from .effects import skill_from_record
 
@@ -956,6 +967,21 @@ def _operator_skill_runtime_status(skill: dict[str, Any], key: str) -> CoverageS
         controls = ("stun", "freeze", "sleep", "fear", "sluggish")
         if any(name in bb or f"attack@{name}" in bb for name in controls):
             return "supported"
+        return None
+    parsed_fields = {
+        "attack@range_radius": "splash_radius",
+        "attack@aoe_atk_scale": "splash_ratio",
+        "attack@splash_atk_scale": "splash_ratio",
+        "attack@projectile_move_speed": "projectile_speed",
+        "attack@projectile_turn_speed": "projectile_turn_speed",
+        "projectile_life_time": "projectile_life_time",
+    }
+    if key in parsed_fields:
+        raw = bb.get(key)
+        field = parsed_fields[key]
+        parsed_value = float(getattr(parsed, field))
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+            return "supported" if abs(parsed_value - float(raw)) <= 1e-9 else None
         return None
     if key in {"hp_ratio", "attack@hp_ratio"}:
         raw = bb.get(key)

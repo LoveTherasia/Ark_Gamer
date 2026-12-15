@@ -7,10 +7,10 @@
 当前版本为 `act3autochess@V3_1_1`：
 
 - 1307 keys / 5516 entries
-- supported：581 keys / 3187 entries
-- partial：368 keys / 1639 entries
+- supported：582 keys / 3189 entries
+- partial：368 keys / 1642 entries
 - unsupported：334 keys / 635 entries
-- 来源级实际执行：3513 supported / 780 partial / 1222 unsupported entries
+- 来源级实际执行：3515 supported / 778 partial / 1222 unsupported entries
 
 本轮将已经存在运行时消费者的 P0 字段从 partial/unsupported 提升为 supported：
 
@@ -36,6 +36,11 @@
 `attack@hp_ratio`、`duration`：只有在 `skill_from_record` 生成了对应的
 控制概率、自伤/自疗或护盾/战栗持续时间时才计为 supported。来源级执行条目因此增加
 22 条，key 聚合数不变是因为这些名称在其他来源仍然是 partial。
+
+随后补齐同一解析器直接消费的范围、溅射倍率和投射物运动参数：
+`attack@range_radius`、`attack@aoe_atk_scale`、`attack@splash_atk_scale`、
+`attack@projectile_move_speed`、`attack@projectile_turn_speed`、
+`projectile_life_time`。这些字段按 `SimSkill` 解析结果逐条确认。
 
 ## 优先级
 
