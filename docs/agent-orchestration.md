@@ -129,6 +129,17 @@ python scripts/agent_worktree.py cleanup `
 5. 重新生成 `data01-work-queue.json` / `.md` 和覆盖率基线；
 6. 只有测试通过后才标记 WP 完成。
 
+### 任务清单隔离
+
+worktree 共享父仓库的 `.venv` / `.external`，但任务清单不能共享默认文件：
+
+- 父会话使用独立的 `data/processed/tasklist-parent-*.json`；
+- 子智能体使用 `data/processed/tasklist-{owner}.json`；
+- 每条 `ark-gamer task` 命令都必须显式传 `--file`；
+- 不得让子智能体覆盖父仓库的 `data/processed/tasklist.json`。
+
+否则多个并行 worktree 会互相覆盖任务状态，出现“任务清单显示完成但实际批次未完成”的假进度。
+
 CI 的门槛仍然是最低门槛；子智能体不能以减少测试、放宽阈值或删除 key 的方式“完成” WP。
 
 ## 6. 首批结果

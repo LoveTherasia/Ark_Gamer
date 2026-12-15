@@ -126,6 +126,7 @@ def _prompt(
 - 文件锁 package：`{package["id"]}`
 - 文件锁 owner：`{owner}`
 - 已挂接：`.venv`、`.external`（指向父仓库，供测试读取真实数据和依赖）
+- 独立任务清单：`data/processed/tasklist-{owner}.json`
 
 所有 shell 命令请在 worktree 目录下执行；所有 edit/read 使用 worktree 内的绝对路径。
 不要修改父仓库或其他 worktree。
@@ -148,14 +149,17 @@ def _prompt(
 ## 要求
 
 1. 先读 worktree 根的 `AGENTS.md`，按仓库的任务清单/检查/提交规范工作。
-2. 只实现本批 key；不要顺手处理其他 WP。
-3. 每个实现点都要有回归测试；优先复用现有测试文件。
-4. 提交前运行：
+2. 任务清单必须使用独立文件，命令统一追加：
+   `--file data/processed/tasklist-{owner}.json`
+   不得写父仓库默认的 `data/processed/tasklist.json`。
+3. 只实现本批 key；不要顺手处理其他 WP。
+4. 每个实现点都要有回归测试；优先复用现有测试文件。
+5. 提交前运行：
    `powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\check.ps1`
-5. 用中文提交，说明实现了哪些 key、验证了什么。
-6. 提交后释放租约：
+6. 用中文提交，说明实现了哪些 key、验证了什么。
+7. 提交后释放租约：
    `python scripts/ark_lock.py release --package {package["id"]} --owner {owner}`
-7. 停止后续搜索/审计，直接报告：commit hash、改动文件、测试结果、未完成风险。
+8. 停止后续搜索/审计，直接报告：commit hash、改动文件、测试结果、未完成风险。
 {note_block}"""
 
 
