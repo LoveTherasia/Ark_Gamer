@@ -8,10 +8,8 @@ data does not precompute.
 It is intentionally independent of the battle loop: route expansion and tests
 can use it before the engine grows continuous positions.
 
-Enemy ``BuildBridge`` (``bridge_duration`` / ``time_each_tile``) is not applied
-here: the enemy path is the stage's precomputed ``groundPathsWithDevices`` flow
-field, so this module does not mutate passability at runtime.  Upstream 0.4.2
-also leaves the 架桥船工 bridges out of its simulation.
+Enemy ``BuildBridge`` metadata is retained on the grid so callers can apply
+the same temporary-passability and cadence rules as the deterministic runtime.
 """
 
 from __future__ import annotations
@@ -141,6 +139,30 @@ class BattleGrid:
             if isinstance(pos, list) and len(pos) >= 2:
                 result.add((int(pos[0]), int(pos[1])))
         return result
+
+    def bridge_devices(self) -> tuple[dict[str, Any], ...]:
+        """Return active bridge devices without confusing them with crates."""
+
+        return tuple(
+            device
+            for device in self.devices
+            if not device.get("hidden")
+            and device.get("active", True) is not False
+            and str(device.get("role") or "").lower() in {"bridge", "buildbridge"}
+        )
+
+    def bridge_parameters(self) -> tuple[float, float]:
+        """Return ``(duration, time_each_tile)`` from active bridge records."""
+
+        duration = 0.0
+        cadence = 0.0
+        for device in self.bridge_devices():
+            bb = device.get("bb")
+            if not isinstance(bb, dict):
+                continue
+            duration = max(duration, float(bb.get("bridge_duration") or 0.0))
+            cadence = max(cadence, float(bb.get("time_each_tile") or 0.0))
+        return duration, cadence
 
     def path_for_route(
         self,

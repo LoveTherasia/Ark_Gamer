@@ -617,3 +617,62 @@ def test_acrbot_talent_projectile_range_drives_death_explosion() -> None:
     assert "status:stun" in result.applied_effects
     # 150 % ATK arts on the killer inside the 1.7-tile death blast.
     assert result.damage_by_type["arts"] == pytest.approx(150.0)
+
+
+def test_bridge_device_metadata_is_available_to_runtime_grid() -> None:
+    grid = BattleGrid.from_stage(
+        {
+            "id": "bridge-test",
+            "rows": ["S#E"],
+            "tiles": {
+                "S": {"groundPassable": True, "flyPassable": True, "buildable": "NONE"},
+                "#": {"groundPassable": False, "flyPassable": True, "buildable": "NONE"},
+                "E": {"groundPassable": True, "flyPassable": True, "buildable": "NONE"},
+            },
+            "devices": [
+                {
+                    "role": "bridge",
+                    "active": True,
+                    "bb": {"bridge_duration": 6, "time_each_tile": 0.4},
+                }
+            ],
+        }
+    )
+    assert grid.bridge_parameters() == pytest.approx((6.0, 0.4))
+    assert grid.bridge_devices()
+
+
+def test_ranged_enemy_projectile_delay_and_speed_are_live() -> None:
+    talent = SimEffect(
+        source_id="projectile",
+        name="projectile",
+        kind="enemy_talent",
+        bb={
+            "attack@projectile_delay_time": 0.5,
+            "projectile_move_speed": 10.0,
+            "projectile_life_time": 2.0,
+        },
+    )
+
+    def run(seconds: float):
+        operator = _operator(
+            atk=0,
+            row=0,
+            col=0,
+            offsets=[(0, 0)],
+            skills=[],
+        )
+        enemy = _enemy(
+            "ranged-projectile",
+            hp=100000,
+            path=[(0, 1), (0, 2)],
+            atk=100,
+            interval=1000.0,
+            talents=[talent],
+        ).model_copy(update={"apply_way": "RANGED", "range_radius": 3.0})
+        return _simulate([operator], [enemy], seconds=seconds)
+
+    before = run(0.25)
+    assert sum(stats.damage_taken for stats in before.unit_stats) == pytest.approx(0.0)
+    after = run(1.0)
+    assert sum(stats.damage_taken for stats in after.unit_stats) > 0

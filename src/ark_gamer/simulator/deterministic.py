@@ -709,6 +709,8 @@ class _Projectile:
     col: float
     speed: float = ENEMY_PROJECTILE_SPEED
     age: float = 0.0
+    delay: float = 0.0
+    life_time: float = 0.0
 
 
 @dataclass
@@ -3878,13 +3880,18 @@ class DeterministicBattleSimulator:
                     time_s_state[0] + frame_seconds(enemy.spec.stealth_restore),
                 )
 
-        def terrain_passable(row: int, col: int, flying: bool) -> bool:
+        def terrain_passable(
+            row: int,
+            col: int,
+            flying: bool,
+            bridge: bool = False,
+        ) -> bool:
             terrain = scenario.terrain
             if not terrain:
                 return True
             if row < 0 or col < 0 or row >= len(terrain) or col >= len(terrain[row]):
                 return False
-            return True if flying else terrain[row][col] != "#"
+            return True if flying or bridge else terrain[row][col] != "#"
 
         def sync_body_from_progress(enemy: _EnemyState) -> None:
             if enemy.off_path:
@@ -3962,7 +3969,8 @@ class DeterministicBattleSimulator:
                 next_col = enemy.col + u_col * amount
                 tile_row = round(next_row)
                 tile_col = round(next_col)
-                if not terrain_passable(tile_row, tile_col, enemy.spec.flying):
+                bridge = _enemy_talent_values(enemy).get("bridge_duration", 0.0) > 0
+                if not terrain_passable(tile_row, tile_col, enemy.spec.flying, bridge):
                     blocked = "wall"
                 elif body_blocked(enemy, next_row, next_col, time_s):
                     blocked = "body"
@@ -3987,6 +3995,7 @@ class DeterministicBattleSimulator:
                             slide_tile_row,
                             slide_tile_col,
                             enemy.spec.flying,
+                            bridge,
                         ):
                             continue
                         if body_blocked(
@@ -5980,13 +5989,23 @@ class DeterministicBattleSimulator:
 
             if not enemy.first_damage_speed_up_used:
                 values = _enemy_talent_values(enemy)
-                duration = max(0.0, values.get("M0SpeedUp.duration", 0.0))
-                multiplier = max(1.0, values.get("M0SpeedUp.move_speed", 1.0))
+                duration = max(
+                    0.0,
+                    values.get("M0SpeedUp.duration", values.get("M1SpeedUp.duration", 0.0)),
+                )
+                multiplier = max(
+                    1.0,
+                    values.get(
+                        "M0SpeedUp.move_speed",
+                        values.get("M1SpeedUp.move_speed", 1.0),
+                    ),
+                )
                 if duration > 0 and multiplier > 1.0:
                     enemy.first_damage_speed_up_used = True
                     enemy.speed_up_until = time_s + frame_seconds(duration)
                     enemy.speed_up_mult = multiplier
-                    combat_events.add("enemy:speed-up:M0")
+                    mode = "M0" if "M0SpeedUp.duration" in values else "M1"
+                    combat_events.add(f"enemy:speed-up:{mode}")
             if enemy.blocked_by is None and _enemy_has_prefab(enemy, "Bomb"):
                 trigger_bomb_volley(enemy, time_s)
 
@@ -7955,9 +7974,47 @@ class DeterministicBattleSimulator:
                 combat_events.add("equipment:attract")
             if skill_kit is not None and skill_kit.immediate and skill_kit.burst is not None:
                 cast_burst(source, skill, skill_kit, time_s_state[0])
+            generic_zone_duration = 0.0
+            if skill is not None:
+                generic_zone_duration = max(
+                    0.0,
+                    float(skill.bb.get("projectile_delay_time") or 0.0),
+                )
+                if generic_zone_duration > 0 and source.spec.talents:
+                    has_nearby_ally = any(
+                        ally is not source
+                        and ally.hp > 0
+                        and math.hypot(
+                            ally.spec.position.row - source.spec.position.row,
+                            ally.spec.position.col - source.spec.position.col,
+                        )
+                        <= 1.5 + 1e-9
+                        for ally in operators
+                    )
+                    if has_nearby_ally:
+                        talent_extend = max(
+                            (
+                                float(effect.bb.get("projectile_extend") or 0.0)
+                                for effect in source.spec.talents
+                            ),
+                            default=0.0,
+                        )
+                        talent_cap = min(
+                            (
+                                float(effect.bb.get("projectile_extend_max") or 0.0)
+                                for effect in source.spec.talents
+                                if float(effect.bb.get("projectile_extend_max") or 0.0) > 0
+                            ),
+                            default=talent_extend,
+                        )
+                        generic_zone_duration += min(talent_extend, talent_cap)
+            zone_duration = max(
+                skill_kit.zone_duration if skill_kit is not None else 0.0,
+                generic_zone_duration,
+            )
             if (
                 skill_kit is not None
-                and skill_kit.zone_duration > 0
+                and zone_duration > 0
                 and (
                     skill_kit.zone_scale > 0
                     or skill_kit.zone_ally_regen_ratio > 0
@@ -7986,7 +8043,7 @@ class DeterministicBattleSimulator:
                         row=tile.row,
                         col=tile.col,
                         radius=skill_kit.zone_radius,
-                        until=time_s_state[0] + frame_seconds(skill_kit.zone_duration),
+                        until=time_s_state[0] + frame_seconds(zone_duration),
                         next_pulse=time_s_state[0],
                         interval=max(0.05, skill_kit.zone_interval),
                         scale=skill_kit.zone_scale,
@@ -8083,12 +8140,25 @@ class DeterministicBattleSimulator:
 
         def strike_enemy(enemy: _EnemyState, target: _OperatorState, time_s: float) -> None:
             if enemy.spec.apply_way != "MELEE" and enemy.spec.range_radius > 0:
+                values = _enemy_talent_values(enemy)
+                delay = max(
+                    0.0,
+                    values.get(
+                        "attack@projectile_delay_time",
+                        values.get("projectile_delay_time", 0.0),
+                    ),
+                )
+                speed = max(1e-6, values.get("projectile_move_speed", ENEMY_PROJECTILE_SPEED))
+                life_time = max(0.0, values.get("projectile_life_time", 0.0))
                 projectiles.append(
                     _Projectile(
                         source=enemy,
                         target=target,
                         row=enemy.row,
                         col=enemy.col,
+                        speed=speed,
+                        delay=delay,
+                        life_time=life_time,
                     )
                 )
                 combat_events.add("projectile:enemy")
@@ -11619,6 +11689,16 @@ class DeterministicBattleSimulator:
                 delta_row = shot_target.spec.position.row - projectile.row
                 delta_col = shot_target.spec.position.col - projectile.col
                 distance = math.hypot(delta_row, delta_col)
+                projectile.age += dt
+                if projectile.age + 1e-9 < projectile.delay:
+                    continue
+                if (
+                    projectile.life_time > 0
+                    and projectile.age > projectile.delay + projectile.life_time + 1e-9
+                ):
+                    projectiles.remove(projectile)
+                    combat_events.add("projectile:expire")
+                    continue
                 projectile_scale = 1.0
                 for state in operators:
                     if state.hp > 0 and state.skill is not None and _skill_is_active(state, time_s):
@@ -11627,7 +11707,6 @@ class DeterministicBattleSimulator:
                             state.skill.enemy_projectile_scale,
                         )
                 step = projectile.speed * projectile_scale * dt
-                projectile.age += dt
                 if distance <= step:
                     projectiles.remove(projectile)
                     combat_events.add("projectile:impact")
