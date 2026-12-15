@@ -2905,6 +2905,16 @@ def test_conditional_enemy_batch_reports_its_coverage_status() -> None:
     ):
         if key in rows:
             assert rows[key] == "supported", key
+    for key in (
+        "1.projectile_range",
+        "1.projectile_life_time",
+        "Summon.duration",
+        "duspfr_flame[cd].cooldown",
+        "duspfr_flame[cd].duration",
+        "enemy_cnvsax[cd].duration",
+    ):
+        if key in rows:
+            assert rows[key] == "supported", key
     # 清算时刻 / 血债账款 / taunt are not modelled: never claim support.
     for key in (
         "Passive.atk",

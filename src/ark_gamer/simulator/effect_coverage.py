@@ -353,6 +353,8 @@ _GENERIC_LONG_TAIL_KEYS = frozenset(
         "1.hit_times_to_switch",
         "1.hp_ratio",
         "1.interval",
+        "1.projectile_life_time",
+        "1.projectile_range",
         "1.prob",
         "1.range_radius",
         "1.regenerate_duration",
@@ -392,6 +394,13 @@ def _generic_long_tail_status(
                 for effect in enemy_talent_effects(enemy)
             )
             else None
+        )
+    if key in {"1.projectile_range", "1.projectile_life_time"}:
+        # The death-cloud parser emits these only with the complete radius /
+        # lifetime / scale family, and deterministic consumes them to place and
+        # tick the post-death zone.
+        return (
+            "supported" if any(key in effect.bb for effect in enemy_talent_effects(enemy)) else None
         )
     if key == "1.interval":
         if any("1.interval" in effect.bb for effect in enemy_talent_effects(enemy)):
@@ -1060,6 +1069,8 @@ def _enemy_runtime_override(
     """
 
     from .effects import (
+        _enemy_summon_config,
+        _prefixed_cd_field,
         enemy_aura_effect,
         enemy_charge_effect,
         enemy_conditional_stats,
@@ -1074,6 +1085,25 @@ def _enemy_runtime_override(
     )
 
     names = _key_names(key)
+
+    if key in {"Summon.duration", "Summon.attack_speed"}:
+        raw_talents = enemy.get("talents") or {}
+        raw_bb = raw_talents.get("bb") if isinstance(raw_talents, dict) else {}
+        if _enemy_summon_config(raw_bb).get(
+            "taken_debuff_duration" if key.endswith("duration") else "taken_attack_speed_debuff"
+        ):
+            return "supported"
+        return None
+
+    if skill is not None:
+        skill_bb = skill.get("bb")
+        if key.endswith("[cd].cooldown") or key.endswith("[cd].duration"):
+            field = "cooldown" if key.endswith("[cd].cooldown") else "duration"
+            prefixed = _prefixed_cd_field(skill_bb if isinstance(skill_bb, dict) else {}, field)
+            if prefixed is not None:
+                return "supported"
+        if key == "hit_interval" and str(skill.get("prefabKey") or "") == "Flame":
+            return "supported"
 
     # WP14-b01 numbered summon families: parsed by ``enemy_summon_rules`` but
     # not executable without a talent trigger/timer.  Keep them partial even

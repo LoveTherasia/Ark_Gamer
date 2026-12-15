@@ -74,7 +74,7 @@
 - 🟡 4 干员（16/32）优于 2 干员 lower（9/32），但与 split（14/32）接近；lower/upper 仍未解决，不能作为真实通关结论。
 - ✅ 数据已实际进入引擎：雷蛇「反击电弧」、战术防御、装备/盟约数值、敌人技能与眩晕状态均有 `applied_effects` 记录。
 - ✅ 效果覆盖记录（0.3.3）：924 个键/4422 条；supported 227 键/1996 条，partial 117/761，unsupported 580/1665。
-- ✅ 效果覆盖记录（当前规程 V3_1_1）：1307 个键/5516 条；supported 574 键/3178 条，partial 371/1641，unsupported 338/642，not_applicable 24/55；已将 `batch_max_target`、`Summon.cnt`、普通攻击多段/跳跃/冻结/延迟投射物以及召唤物连锁命中等已有运行时消费者的 P0 字段修正为 supported。当前改用 P0/P1/P2 收敛策略：优先真实战斗结果和通用语义，暂缓无运行时证据的 WP13/WP14 长尾。详见 [`backlog/data01-convergence-plan.md`](backlog/data01-convergence-plan.md) 与 [`backlog/coverage-domains.json`](backlog/coverage-domains.json)。
+- ✅ 效果覆盖记录（当前规程 V3_1_1）：1307 个键/5516 条；supported 581 键/3187 条，partial 368/1639，unsupported 334/635，not_applicable 24/55；已批量收口 `batch_max_target`、召唤/死亡云、普通攻击多段/跳跃/冻结/延迟投射物、技能专属冷却/持续时间和 Flame 持续区域间隔等已有运行时消费者的 P0 字段。当前改用 P0/P1/P2 收敛策略，并按语义家族而非单 key 推进，暂缓无运行时证据的 WP13/WP14 长尾。详见 [`backlog/data01-convergence-plan.md`](backlog/data01-convergence-plan.md) 与 [`backlog/coverage-domains.json`](backlog/coverage-domains.json)。
 - 🟡 召唤、元素 gauge、地图装置、弹道和多段伤判链已接入；持续地形（blower/mire/coldWind）与 turret 攻击仍是长尾。
 - ❌ 没有可用 `train=True` 秒算训练房；真实训练用普通 solo 房间，每回合约 30–60 秒。
 

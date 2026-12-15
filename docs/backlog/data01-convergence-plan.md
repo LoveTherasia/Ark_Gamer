@@ -7,9 +7,9 @@
 当前版本为 `act3autochess@V3_1_1`：
 
 - 1307 keys / 5516 entries
-- supported：574 keys / 3178 entries
-- partial：371 keys / 1641 entries
-- unsupported：338 keys / 642 entries
+- supported：581 keys / 3187 entries
+- partial：368 keys / 1639 entries
+- unsupported：334 keys / 635 entries
 
 本轮将已经存在运行时消费者的 P0 字段从 partial/unsupported 提升为 supported：
 
@@ -21,6 +21,15 @@
 - `Summon.attack@hit_times`：召唤物额外连锁命中。
 
 这些字段之前不是缺少模拟器实现，而是覆盖分类没有登记对应的运行时路径。
+
+本轮继续批量收口了：
+
+- 死亡云的 `1.projectile_range` / `1.projectile_life_time`；
+- `Summon.duration` 的受击减速持续时间；
+- 技能专属 `[cd].cooldown` / `[cd].duration`；
+- `Flame` 持续区域的 `hit_interval`。
+
+这些字段均按具体记录或技能 prefab 判断，未把同名字段全局强行标记为 supported。
 
 ## 优先级
 
@@ -53,6 +62,16 @@ P2 保留为 `unsupported` 或 `not_applicable`，不为了提高数字而猜测
 4. 覆盖报告中的 entries 有实际提升，或明确把字段归入 `not_applicable`。
 
 未满足这些条件的 key 不继续扩展实现，转入长尾记录。
+
+## 每轮工作量控制
+
+每轮不以单个 key 为工作单位。一次审计至少覆盖一个完整语义家族，目标是：
+
+- 同时检查解析器、场景模型、确定性消费者和覆盖分类；
+- 批量处理同一运行时路径上的所有字段；
+- 一次只保留一个全量测试和报告收口点。
+
+平台当前能够运行完整测试和多次脚本调用；此前进度慢的主要原因是工作拆分过细和过早停止，不是工具执行时长限制。
 
 ## 下一步
 
