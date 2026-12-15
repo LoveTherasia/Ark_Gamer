@@ -126,12 +126,79 @@ def _run(
 
 
 def test_registry_covers_first_batch() -> None:
-    assert len(kitted_char_ids()) == 142
+    assert len(kitted_char_ids()) == 143
     assert "char_4207_branch" in kitted_char_ids()
     assert "char_237_gravel" in kitted_char_ids()
     assert "char_135_halo" in kitted_char_ids()
     assert "char_4169_caledo" in kitted_char_ids()
     assert build_kit(_operator("char_unknown_operator")) is None
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_wp13_b08_b09_b10_runtime_values() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+
+    lemuen = build_kit(make_operator(data, "chess_char_6_18_a", GridPosition(row=9, col=5)))
+    assert lemuen is not None
+    assert lemuen.skills["skchr_lemuen_3"].zone_radius == pytest.approx(1.5)
+    assert any("attack@limited_hit_time 1" in note for note in lemuen.notes)
+
+    clemnt = build_kit(make_operator(data, "chess_char_6_04_a", GridPosition(row=9, col=5)))
+    assert clemnt is not None
+    assert clemnt.skills["skchr_clemnt_2"].atk_scale == pytest.approx(2.65)
+    assert any("max_passenger_cnt 15" in note for note in clemnt.notes)
+
+    whitw = build_kit(make_operator(data, "chess_char_6_06_a", GridPosition(row=9, col=5)))
+    assert whitw is not None
+    assert whitw.skills["skchr_whitw2_3"].damage_type == "arts"
+    assert any("silence_duration 2s" in note for note in whitw.notes)
+
+    logos_operator = make_operator(data, "chess_char_6_08_a", GridPosition(row=9, col=5))
+    logos_operator = logos_operator.model_copy(
+        update={
+            "skills": [
+                skill_from_record(skill) for skill in data.chess["chess_char_6_08_a"]["skills"]
+            ]
+        }
+    )
+    logos = build_kit(logos_operator)
+    assert logos is not None
+    assert any("kill_atk_scale 0.9" in note and "kill_damage 1e+07" in note for note in logos.notes)
+
+    haruka = build_kit(make_operator(data, "chess_char_6_11_a", GridPosition(row=9, col=5)))
+    assert haruka is not None
+    assert haruka.skills["skchr_haruka_2"].max_targets == 2
+
+    pallas = build_kit(make_operator(data, "chess_char_6_20_a", GridPosition(row=9, col=5)))
+    assert pallas is not None
+    assert any("peak_performance.hp_ratio 0.8" in note for note in pallas.notes)
+
+
+@pytest.mark.skipif(
+    not _has_stronghold_data(ACT3_1_1_DATA),
+    reason="Stronghold V3_1_1 data is not installed",
+)
+def test_real_wp13_b09_closur_and_lmlee_hooks() -> None:
+    data = load_stronghold_data(ACT3_1_1_DATA)
+    closur = build_kit(make_operator(data, "chess_char_5_21_a", GridPosition(row=9, col=5)))
+    assert closur is not None
+    assert closur.skills["skchr_closur_3"].on_hit == (
+        OnHitStatus(key="slow", duration=3.0, value=0.04),
+    )
+    lmlee_operator = make_operator(data, "chess_char_5_19_a", GridPosition(row=9, col=5))
+    lmlee_operator = lmlee_operator.model_copy(
+        update={
+            "skills": [
+                skill_from_record(skill) for skill in data.chess["chess_char_5_19_a"]["skills"]
+            ]
+        }
+    )
+    lmlee = build_kit(lmlee_operator)
+    assert lmlee is not None
+    assert lmlee.skills["skchr_lmlee_3"].push_force == 1
 
 
 @pytest.mark.skipif(not _has_stronghold_data(ACT3_DATA), reason="Stronghold data is not installed")
