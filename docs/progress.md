@@ -75,6 +75,7 @@
 - ✅ 数据已实际进入引擎：雷蛇「反击电弧」、战术防御、装备/盟约数值、敌人技能与眩晕状态均有 `applied_effects` 记录。
 - ✅ 效果覆盖记录（0.3.3）：924 个键/4422 条；supported 227 键/1996 条，partial 117/761，unsupported 580/1665。
 - ✅ 效果覆盖记录（当前规程 V3_1_1）：1307 个键/5516 条；key 级 supported 582/3189、partial 368/1642、unsupported 333/630；来源级实际执行 3515/5516，partial 778，unsupported 1222，not_applicable 1。已批量收口敌人 P0 运行时消费者，并确认干员技能通用控制概率、HP 比例、持续时间、范围、溅射倍率和投射物运动参数的记录级消费；新增来源级效率指标，避免混合来源导致 key 数变化被低估。当前按语义家族而非单 key 推进，暂缓无运行时证据的 WP13/WP14 长尾。详见 [`backlog/data01-convergence-plan.md`](backlog/data01-convergence-plan.md) 与 [`backlog/coverage-domains.json`](backlog/coverage-domains.json)。
+- ✅ 已新增父级 coverage 审计：当前识别 38 个 mixed incomplete keys、442 个有源码引用候选、51 个高影响候选；源码引用不自动等于运行时支持，必须逐记录验证。审计结果见 [`backlog/coverage-audit.json`](backlog/coverage-audit.json)。
 - 🟡 召唤、元素 gauge、地图装置、弹道和多段伤判链已接入；持续地形（blower/mire/coldWind）与 turret 攻击仍是长尾。
 - ❌ 没有可用 `train=True` 秒算训练房；真实训练用普通 solo 房间，每回合约 30–60 秒。
 

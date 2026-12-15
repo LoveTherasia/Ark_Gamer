@@ -11,6 +11,8 @@
 - partial：368 keys / 1642 entries
 - unsupported：334 keys / 635 entries
 - 来源级实际执行：3515 supported / 778 partial / 1222 unsupported entries
+- 父级审计：38 个 mixed incomplete keys，442 个有源码引用的候选，
+  其中 51 个命中高影响筛选；这些候选仍需逐记录消费者验证，不能仅凭字符串引用提升。
 
 本轮将已经存在运行时消费者的 P0 字段从 partial/unsupported 提升为 supported：
 
@@ -94,6 +96,15 @@ key 级状态是保守聚合：同一个 key 在一个来源中已执行、在�
 - 来源级执行数：用于衡量本轮是否真的扩大了运行时覆盖。
 
 如果一轮只改变覆盖分类、没有增加来源级执行数或代表性场景，不视为有效推进。
+
+父级审计命令：
+
+```powershell
+python scripts/audit_coverage.py
+```
+
+输出写入 [`coverage-audit.json`](coverage-audit.json)，作为子任务合并后的
+唯一 coverage 提升入口。
 
 ## 下一步
 

@@ -1,0 +1,5051 @@
+{
+  "schema": 1,
+  "summary": {
+    "keys": 1307,
+    "entries": 5516,
+    "supported_keys": 582,
+    "partial_keys": 368,
+    "unsupported_keys": 333,
+    "not_applicable_keys": 24,
+    "supported_entries": 3189,
+    "partial_entries": 1642,
+    "unsupported_entries": 630,
+    "not_applicable_entries": 55,
+    "source_supported_entries": 3515,
+    "source_partial_entries": 778,
+    "source_unsupported_entries": 1222,
+    "source_not_applicable_entries": 1
+  },
+  "mixed_incomplete_keys": 38,
+  "source_referenced_candidates": 442,
+  "high_impact_candidates": 51,
+  "candidates": [
+    {
+      "key": "prob",
+      "count": 92,
+      "status": "partial",
+      "sources": [
+        "bond",
+        "chess.skill",
+        "chess.talent",
+        "chess.trait",
+        "enemy.skill",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "interval",
+      "count": 91,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent",
+        "chess.trait",
+        "enemy.skill",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "duration",
+      "count": 89,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent",
+        "chess.trait",
+        "enemy.skill",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "cnt",
+      "count": 86,
+      "status": "partial",
+      "sources": [
+        "band",
+        "chess.skill",
+        "chess.talent",
+        "chess.trait",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "hp_ratio",
+      "count": 75,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent",
+        "chess.trait",
+        "enemy.skill",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "value",
+      "count": 56,
+      "status": "partial",
+      "sources": [
+        "band",
+        "chess.skill",
+        "chess.talent",
+        "chess.trait",
+        "enemy.skill",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "count",
+      "count": 55,
+      "status": "partial",
+      "sources": [
+        "band",
+        "bond",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "cost",
+      "count": 52,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent",
+        "chess.trait"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_stack_cnt",
+      "count": 51,
+      "status": "partial",
+      "sources": [
+        "band",
+        "chess.skill",
+        "chess.talent",
+        "chess.trait",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ep_damage_ratio",
+      "count": 45,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent",
+        "chess.trait",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "range_radius",
+      "count": 36,
+      "status": "partial",
+      "sources": [
+        "bond",
+        "chess.skill",
+        "chess.talent",
+        "enemy.skill",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "sp",
+      "count": 35,
+      "status": "partial",
+      "sources": [
+        "bond",
+        "chess.skill",
+        "chess.talent",
+        "chess.trait",
+        "enemy.skill",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "round",
+      "count": 30,
+      "status": "partial",
+      "sources": [
+        "band"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "sluggish",
+      "count": 29,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent",
+        "chess.trait"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "projectile_delay_time",
+      "count": 28,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "projectile_range",
+      "count": 27,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "talent_scale",
+      "count": 24,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@sluggish",
+      "count": 18,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent",
+        "chess.trait"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "cold",
+      "count": 14,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@cnt",
+      "count": 12,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_scale_2",
+      "count": 10,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@hp_ratio",
+      "count": 10,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@interval",
+      "count": 8,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@max_stack_cnt",
+      "count": 8,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@projectile_range",
+      "count": 8,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "min_hp_ratio",
+      "count": 8,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "not_combat",
+      "count": 8,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage",
+      "count": 7,
+      "status": "partial",
+      "sources": [
+        "chess.talent",
+        "enemy.skill",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "dist",
+      "count": 7,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill",
+        "chess.trait",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "dynamic",
+      "count": 7,
+      "status": "partial",
+      "sources": [
+        "chess.talent",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "hit_duration",
+      "count": 7,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max",
+      "count": 7,
+      "status": "partial",
+      "sources": [
+        "band",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_base",
+      "count": 6,
+      "status": "partial",
+      "sources": [
+        "bond",
+        "chess.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@cold",
+      "count": 6,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@duration",
+      "count": 6,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_hp_ratio",
+      "count": 6,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "skill_max_trigger_time",
+      "count": 6,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.hp_ratio",
+      "count": 5,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "coin",
+      "count": 5,
+      "status": "partial",
+      "sources": [
+        "band"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "cooldown",
+      "count": 5,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill",
+        "chess.talent",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "delay",
+      "count": 5,
+      "status": "partial",
+      "sources": [
+        "chess.talent",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "dot_duration",
+      "count": 5,
+      "status": "partial",
+      "sources": [
+        "bond",
+        "chess.talent",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "min",
+      "count": 5,
+      "status": "partial",
+      "sources": [
+        "band",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "mode",
+      "count": 5,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "projectile_life_time",
+      "count": 5,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_scale_m",
+      "count": 4,
+      "status": "partial",
+      "sources": [
+        "chess.trait"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_step",
+      "count": 4,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@atk_scale_2",
+      "count": 4,
+      "status": "partial",
+      "sources": [
+        "chess.trait"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@chain.extra_value",
+      "count": 4,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@fly_duration",
+      "count": 4,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@fly_end_duration",
+      "count": 4,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@fly_height",
+      "count": 4,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@height_offset",
+      "count": 4,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@magic_atk_scale",
+      "count": 4,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@projectile_delay_time",
+      "count": 4,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@value",
+      "count": 4,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "bonus_duration",
+      "count": 4,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "buff_duration",
+      "count": 4,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_resistance_scale",
+      "count": 4,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "delta",
+      "count": 4,
+      "status": "partial",
+      "sources": [
+        "band",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "hp_recovery_per_sec_ratio",
+      "count": 4,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_count",
+      "count": 4,
+      "status": "partial",
+      "sources": [
+        "band",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_trigger_cnt",
+      "count": 4,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "n",
+      "count": 4,
+      "status": "partial",
+      "sources": [
+        "band",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "offset_bound",
+      "count": 4,
+      "status": "unsupported",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "scale",
+      "count": 4,
+      "status": "partial",
+      "sources": [
+        "chess.talent",
+        "chess.trait"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "select_count",
+      "count": 4,
+      "status": "partial",
+      "sources": [
+        "band",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "trait_scale",
+      "count": 4,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "trig_cnt",
+      "count": 4,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.dynamic",
+      "count": 3,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.interval",
+      "count": 3,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.regenerate_duration",
+      "count": 3,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "SelfFear.speed_duration",
+      "count": 3,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "add_count",
+      "count": 3,
+      "status": "unsupported",
+      "sources": [
+        "band",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_scale_base",
+      "count": 3,
+      "status": "partial",
+      "sources": [
+        "bond",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atkup.atk",
+      "count": 3,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "aura.enemy_talent_disabled",
+      "count": 3,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "aura.range_radius",
+      "count": 3,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "hit_interval",
+      "count": 3,
+      "status": "partial",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "magic_resist_penetrate",
+      "count": 3,
+      "status": "partial",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "sp_ratio",
+      "count": 3,
+      "status": "unsupported",
+      "sources": [
+        "bond",
+        "chess.talent"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "0.cnt",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "0.hp_ratio",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "0.interval",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "0.offset_bound",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "0.prob1",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "0.prob2",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.acduml_t_1[high_hp].interval",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.acduml_t_1[low_hp].interval",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.prob",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.range_radius",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "2.max_stack_cnt",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "2.max_valid_stack_cnt",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "3.duration",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "3.hp_ratio",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "3.range_radius",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Aura.range_radius",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "DeadBoom.interval",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Empty.attack@chuang_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "OrigAura.sp_recover_ratio",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Passive.atk",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Passive.attack@atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "add_times",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "amiya3_s_2[debuff].duration",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ammo_recover",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "arcane_idle_delay",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "arcane_max",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "arcane_step",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_addition",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_buff_cnt",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_ladder",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_per_interval",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_scale_1",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_scale_e",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.trait"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_scale_ep",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_scale_extra",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_scale_link",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_scale_per_interval",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_scale_s1",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_scale_up",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_speed_layer_max",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atkboostCore.attack@stun_duration",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atkboostCore.max_stack_count",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@aim_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@aim_interval",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@atk_scale_base",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@atk_scale_delta",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@atk_scale_ex",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@atk_scale_s2",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@atk_scale_s3",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@atk_scale_twice",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@atk_share",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@base_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@bounce_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@buffed_attack_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@cetsyr_s_3[cal_hp_ratio].interval",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@cetsyr_s_3[collect_hp_ratio].interval",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@chain.atk_scale_2",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@cooldown",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@cut_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@cut_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@damage",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@debuff_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@def_dec_duration",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@def_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@delay",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@demetr_s3[bonus].prob_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@demetr_s3[target_timer].interval",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@demetr_s3[target_timer].time_stack",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@dist_1",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@dist_2",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@emit_offset",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@ex_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@extrabomb.projectile_range",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@fin_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@final_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@finish_listener_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@frozen_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@heal_continuously_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@heal_scale_2",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@kill_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@kill_damage",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@limited_hit_time",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@limited_stack_cnt",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@magic_resistance_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@main_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@max_hp_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@max_passenger_cnt",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@max_passenger_mass",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@max_target_heal",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.trait"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@max_target_heal_add",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@max_walk_target",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@min_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@physical_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@prob_knockback",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@prob_once",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@prob_twice",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@proj_atk_scale_1",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@proj_atk_scale_2",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@s2_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@s2_limited_stack_cnt",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@shield_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@silence_duration",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@slow_down",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@slow_down_max",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@slow_down_time",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@splash_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@splash_num",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@split_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@steal_atk_speed",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@steal_atk_speed_max",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@steal_hp",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@steal_hp_max",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@t2_atk",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@t2_buff_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@t2_magic_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@tokenduration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@trait_mul",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@trig_cnt",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@water_element",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack_speed_ally",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack_speed_ally_extra",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack_speed_extra",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack_trigger_cnt",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attract_time",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "aura.interval",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "bird_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "blkkgt_s_2[blocked].trig_cnt",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "blkkgt_s_2[not_blocked].trig_cnt",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "bonus_atk_dec_per_sec",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "bonus_init_atk",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "bonus_sp",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "born_hp_ratio",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "bridge_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "c2e_freeze",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "chain.atk_scale_2",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "charge_atk_speed_on_evade.duration",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "d_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage[normal]",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage[ranged]",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_remaining_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_resistance_normal",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_resistance_pm",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_resistance_seamonster",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_scale_m",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_scale_minus",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_seamonster",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "debuff",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "def_per_interval",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "def_reduce.change1_stack_cnt",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "def_reduce.change2_stack_cnt",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "default_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "dot_damage",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "dot_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "double_damage",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "e_atk",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "e_atk_scale_end",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "e_attack_speed",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "e_force",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ep_damage_ratio_m",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ep_damage_ratio_token",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "epdamage.attack@projectile_range",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ex_add_count",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ex_atk_scale_base",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ex_atk_scale_max",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ex_atk_scale_per_stack",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "extra_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "extra_damage_ratio",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "extra_extend_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "factor_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "fake_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "field_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "flag",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "frncat_s_1[debuff].duration",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "frozen_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "halo2_t_1[weak].damage_scale_add",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "halo2_t_1[weak].damage_scale_max",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "heal_ratio",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "heatwave_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "heavy_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "hp",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "hp_ratio_1",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "hp_ratio_2",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "indigo_s_2[damage].interval",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "inside.atk_scale_normal",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "interval_damage",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "interval_projectile_trigger",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "levitate_duration",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "lose_hp_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "lumen_t_1[special].status_resistance[limit]",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "magic_resistance_per_interval",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_add_on_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_atk",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_def",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_layer",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_magic_resistance",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_projectile_count",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_respawn_cnt",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_target_attack",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_target_extra",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "min_add_on_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "min_target_cnt",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "mlyss_s_3[token_melee_trigger].interval",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "mlyss_s_3[unmoveable].duration",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "multi_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "p_force",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "peak_performance.hp_ratio",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "projectile_extend",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "projectile_extend_max",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "projectile_move_speed",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "radius",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "remaining_time",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "resistance_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "s1_atk",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "s1_def",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "s3_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "same_wave_repeat_damage_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "scale_bonus",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "scale_delta_to_one",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "shield_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "shield_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "shield_scale_skill",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "shotbuff.attack@headshot_trapdamage",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "skill_index",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "skill_target_chess",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "band"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "slow_down_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "sp_recover_ratio",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.trait"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "special_stun_duration",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "splash_atk_scale_bonus",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "stack_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "status_resistance[limit]",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "super_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "sword_begin_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "sword_end_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "t1_atk_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "talent@max_cast_tile_count",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "talent@s2_magic_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "talent_magic_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "talent_range_flag",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "talent_scale_multiplier",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "time_each_tile",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "times_2",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "traitAbility.taunt_level",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "trigger_damage_count",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "unmove",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "unmoveable_duration",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "wave_speed",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.acdumm_t_1[high_hp].interval",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.acdumm_t_1[low_hp].interval",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.disarmed_duration",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.hit_times_to_switch",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.scale_attribute",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "1.shield_ratio",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "2.hit_times_to_switch",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "2.not_combat",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "2.range_radius",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "2.value",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "2.vtshld.dynamic",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "2.vtswd.dynamic",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "2.vtwand.disarmed_duration",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "2.vtwand.dynamic",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "2.work_time",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "4.ep_damage_ratio_depassion",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "4.ep_damage_ratio_passion",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Armor.hp_ratio",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "AtkUp.damage_resistance",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Attack.attack@offset_bound",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Aura.stackStep",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "AuraAttributeUp.range_radius",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "BlockEnemy.block_cnt",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "BmbcarBuff.range_radius",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Bundling.duration",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Bundling.hp_ratio",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Bundling.taunt_level",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ColdShield.max_stack_cnt",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "DamageOrBullet.attack@minus_bullet",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "DamageUp.add_on",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "DamageUp.scale_ratio",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "DmgUp.sheltr_atk_scale",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Init.damage_threshold",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "M0Shield.attack_speed",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "M0Shield.damage_resistance",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "M0SpeedUp.duration",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "M1SpeedUp.duration",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Mode_Fuchou_Anger.atk",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "MoveSpeedUp.speed_up_duration",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Overload.block_volume",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Passive.sp",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Shield.max_stack_cnt",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "SwitchMode.interval",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_1",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "band"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_2",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "band"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_3",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "band"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_per_cnt",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "band"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_per_hammer",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_scale_per_stack",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atk_when_born",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atkup.attack_speed",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "atkup.max_stack_cnt",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@enable_third_attack",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "chess.trait"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "base_damage",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "base_damage_value",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "base_ex_damage_scale",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "base_max_atk_when_born",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "base_time",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "big_prob_base",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "big_prob_max",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "big_prob_per_stack",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "block_free_time",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "blockee_atk_scale",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "bond_eff_kjerag[storm].base_time",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "bond_eff_kjerag[storm].interval",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "bond_eff_kjerag[storm].time_per_stack",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "check_block.hit",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "combat_atk_scale",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_per_stack",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_scale_extra",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_scale_normal",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_value",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_value_per_stack",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "dekght_2[aoe].interval",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "dot.duration",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "dot.interval",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "duration_s",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "end_duration",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ex_bond_char_cnt",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ex_char_cnt",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ex_damage_duration",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "fixed_duration",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "have_splash_damage",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "inside.atk_scale_crhro",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "inside.atk_scale_crvln",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "magic_res_add",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "magic_res_max_base",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "magic_res_max_min",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "magic_res_max_per_stack",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_atk_when_born_per_stack",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_cnt",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_free_respawn_cnt",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_hp_1",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "band"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_hp_per_cnt",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "band"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "max_valid_stack_cnt",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "maxweight",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "band"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "minweight",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "band"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "periodic_damage.damage",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "pow.add_max_atk",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "prob_base",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "range.attack@atk_scale_range",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "reborn.sp",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "selector.extra_per_stack",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "selector.stack_per_extra",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "shield.attack_speed",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "shield.max_hp",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "summon.hp_ratio",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "summon_cnt_max_1",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "summon_cnt_max_2",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "time_per_stack",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "use_count",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "band"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "value_1",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "band"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "vampire.heal_scale",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    }
+  ],
+  "high_impact": [
+    {
+      "key": "ep_damage_ratio",
+      "count": 45,
+      "status": "partial",
+      "sources": [
+        "chess.skill",
+        "chess.talent",
+        "chess.trait",
+        "enemy.skill"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage",
+      "count": 7,
+      "status": "partial",
+      "sources": [
+        "chess.talent",
+        "enemy.skill",
+        "item"
+      ],
+      "mixed_source": true,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_resistance_scale",
+      "count": 4,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@damage",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@kill_damage",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "attack@water_element",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage[normal]",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage[ranged]",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_remaining_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_resistance_normal",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_resistance_pm",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_resistance_seamonster",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_scale_m",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_scale_minus",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_seamonster",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "dot_damage",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "double_damage",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ep_damage_ratio_m",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ep_damage_ratio_token",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "epdamage.attack@projectile_range",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "extra_damage_ratio",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "halo2_t_1[weak].damage_scale_add",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "halo2_t_1[weak].damage_scale_max",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "indigo_s_2[damage].interval",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "interval_damage",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "same_wave_repeat_damage_scale",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "chess.skill"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "shotbuff.attack@headshot_trapdamage",
+      "count": 2,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "trigger_damage_count",
+      "count": 2,
+      "status": "unsupported",
+      "sources": [
+        "chess.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "4.ep_damage_ratio_depassion",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "4.ep_damage_ratio_passion",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "AtkUp.damage_resistance",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "DamageOrBullet.attack@minus_bullet",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "DamageUp.add_on",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "DamageUp.scale_ratio",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "Init.damage_threshold",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "M0Shield.damage_resistance",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "base_damage",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "base_damage_value",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "base_ex_damage_scale",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "bond_eff_kjerag[storm].base_time",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "bond_eff_kjerag[storm].interval",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "bond_eff_kjerag[storm].time_per_stack",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_per_stack",
+      "count": 1,
+      "status": "unsupported",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_scale_extra",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_scale_normal",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_value",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "damage_value_per_stack",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ex_bond_char_cnt",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "ex_damage_duration",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "bond"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "have_splash_damage",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "item"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    },
+    {
+      "key": "periodic_damage.damage",
+      "count": 1,
+      "status": "partial",
+      "sources": [
+        "enemy.talent"
+      ],
+      "mixed_source": false,
+      "needs_record_consumer_check": true
+    }
+  ]
+}
