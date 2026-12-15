@@ -2886,6 +2886,10 @@ def test_conditional_enemy_batch_reports_its_coverage_status() -> None:
         "Passive.attack@projectile_range",
     ):
         assert rows[key] == "supported", key
+    # ``batch_max_target`` is read by enemy_skills() and enforced by the
+    # deterministic cross-lane target selector.
+    if "batch_max_target" in rows:
+        assert rows["batch_max_target"] == "supported"
     # 清算时刻 / 血债账款 / taunt are not modelled: never claim support.
     for key in (
         "Passive.atk",

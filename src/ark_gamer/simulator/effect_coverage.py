@@ -210,6 +210,10 @@ SUPPORTED_ENEMY_KEYS = {
     "fear",
     "times",
     "max_target",
+    # Enemy skill parser and deterministic target selection apply this as the
+    # cross-lane cap for one resolution.  Keep it distinct from max_target:
+    # the latter is the per-lane cap.
+    "batch_max_target",
     "damage",
     "def_penetrate",
     "def_penetrate_fixed",
